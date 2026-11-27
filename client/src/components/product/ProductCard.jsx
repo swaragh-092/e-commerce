@@ -37,7 +37,7 @@ const badgePositionSx = (position = 'top-right', offset = 8) => {
   };
 };
 
-const ProductCard = React.memo(({ product, fromCategory, compact = false }) => {
+const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = false }) => {
   const navigate = useNavigate();
   const { formatPrice } = useCurrency();
   const { settings } = useSettings();
@@ -171,7 +171,7 @@ const ProductCard = React.memo(({ product, fromCategory, compact = false }) => {
       <Box
         component={Link}
         to={productPath}
-        state={fromCategory ? { fromCategory } : undefined}
+        state={fromCategory || fromCatalog ? { fromCategory, fromCatalog } : undefined}
         sx={{ color: 'inherit', textDecoration: 'none', display: 'flex', flexDirection: 'column', flexGrow: 1 }}
       >
       <Box

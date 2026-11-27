@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
     announcement: { enabled: false },
   },
   menuItems: [{ id: 'shop', label: 'Shop', url: '/products', targetType: 'page', placement: 'center' }],
+  categories: [],
 }));
 
 vi.mock('../../hooks/useSettings', () => ({
@@ -27,7 +28,7 @@ vi.mock('../../hooks/useSettings', () => ({
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ isAuthenticated: false, logout: vi.fn(), hasAnyPermission: () => false, user: null }) }));
 vi.mock('../../hooks/useCart', () => ({ useCart: () => ({ cartCount: 0 }) }));
 vi.mock('../../context/WishlistContext', () => ({ useWishlist: () => ({ wishlistCount: 0 }) }));
-vi.mock('../../context/CategoryContext', () => ({ useCategories: () => ({ error: null }) }));
+vi.mock('../../context/CategoryContext', () => ({ useCategories: () => ({ error: null, categories: state.categories }) }));
 vi.mock('../../services/menuService', () => ({
   default: { getPublicMenu: async () => ({ data: { items: state.menuItems } }) },
 }));
@@ -57,6 +58,8 @@ describe('StoreLayout responsive header settings', () => {
       showStoreName: true,
       showMenu: true,
     };
+    delete state.settings.storefrontDesign;
+    state.categories = [];
   });
 
   it('uses Designer logo settings and renders both desktop and mobile menu controls', async () => {
@@ -97,5 +100,34 @@ describe('StoreLayout responsive header settings', () => {
 
     expect(container.querySelector('nav[aria-label="Main navigation"]')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open navigation menu' })).not.toBeInTheDocument();
+  });
+
+  it('keeps category navigation and submenu drill-down separate in the editorial drawer', async () => {
+    state.settings.storefrontDesign = { document: {
+      schemaVersion: 1,
+      shell: { header: 'editorial-header' },
+      parts: { 'editorial-header': { region: 'header', blocks: [{ id: 'header', type: 'native-header',
+        props: { headerLayout: 'editorial', mobileMenu: 'drawer' }, children: [{ id: 'products', type: 'menu-link',
+          props: { label: 'Our Products', url: '/products', menuSource: 'catalogue-categories' } }],
+      }] } },
+    } };
+    state.categories = [{ id: 'vegetables', slug: 'vegetables', name: 'Vegetables',
+      children: Array.from({ length: 21 }, (_, index) => ({ id: `crop-${index}`, slug: `crop-${index}`, name: `Crop ${index}` })),
+    }];
+    renderStoreLayout();
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    const menu = within(await screen.findByRole('navigation', { name: 'Mobile navigation' }));
+    expect(menu.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    expect(menu.getByRole('link', { name: 'Our Products' })).toHaveAttribute('href', '/products');
+    fireEvent.click(menu.getByRole('button', { name: 'Open Our Products submenu' }));
+    expect(menu.queryByRole('link', { name: 'Home' })).toBeNull();
+    const vegetables = menu.getByRole('button', { name: 'Open Vegetables submenu' });
+    fireEvent.click(vegetables);
+    expect(menu.queryByRole('link', { name: 'Crop 20' })).toBeNull();
+    fireEvent.click(menu.getByRole('button', { name: 'Show more' }));
+    expect(menu.getByRole('link', { name: 'Crop 20' })).toHaveAttribute('href', '/products?category=crop-20');
+    expect(menu.getByRole('link', { name: 'Crop 20' })).toHaveFocus();
+    fireEvent.click(menu.getByRole('button', { name: 'Back to previous menu' }));
+    expect(menu.getByRole('button', { name: 'Open Vegetables submenu' })).toHaveFocus();
   });
 });

@@ -1,0 +1,2804 @@
+{
+  "schemaVersion": 4,
+  "meta": {
+    "slug": "orbi-seeds",
+    "name": "Orbi Seeds",
+    "version": "1.3.1",
+    "author": "Swaragh",
+    "description": "Orbi Seeds’ full editorial storefront with a seed catalogue, company pages and editable homepage sections.",
+    "category": "general",
+    "previewImage": "/themes/orbi/home-banner-2.jpg",
+    "tags": [
+      "storefront-layouts"
+    ]
+  },
+  "capabilities": {
+    "storefrontDesign": true,
+    "customCode": false
+  },
+  "design": {
+    "theme": {}
+  },
+  "storefrontDesign": {
+    "schemaVersion": 1,
+    "styles": {
+      "primaryColor": "#2AC2E8",
+      "secondaryColor": "#275037",
+      "backgroundColor": "#FFFFFF",
+      "surfaceColor": "#FFFFFF",
+      "textColor": "#032630",
+      "fontFamily": "Zen Maru Gothic",
+      "headingFont": "Plus Jakarta Sans",
+      "headerStyle": "glass"
+    },
+    "shell": {
+      "header": "seed-header",
+      "footer": "seed-footer"
+    },
+    "parts": {
+      "seed-header": {
+        "label": "Social bar and editorial navigation",
+        "region": "header",
+        "blocks": [
+          {
+            "id": "socials",
+            "type": "social-bar",
+            "props": {
+              "title": "Orbi Seeds social media"
+            },
+            "children": [
+              {
+                "id": "linkedin",
+                "type": "social-link",
+                "props": {
+                  "label": "LinkedIn",
+                  "url": "https://www.linkedin.com/company/orbi-seeds-international-pvt-ltd/",
+                  "socialIcon": "linkedin"
+                }
+              },
+              {
+                "id": "facebook",
+                "type": "social-link",
+                "props": {
+                  "label": "Facebook",
+                  "url": "https://www.facebook.com/OrbiSeeds/",
+                  "socialIcon": "facebook"
+                }
+              },
+              {
+                "id": "youtube",
+                "type": "social-link",
+                "props": {
+                  "label": "YouTube",
+                  "url": "https://www.youtube.com/@OrbiSeeds",
+                  "socialIcon": "youtube"
+                }
+              }
+            ]
+          },
+          {
+            "id": "navigation",
+            "type": "native-header",
+            "props": {
+              "title": "ORBI SEEDS INTERNATIONAL",
+              "image": "/themes/orbi/orbi-seeds-logo.png",
+              "mobileMenu": "drawer",
+              "headerLayout": "editorial",
+              "color": "#032630"
+            },
+            "children": [
+              {
+                "id": "about",
+                "type": "menu-link",
+                "props": {
+                  "label": "About",
+                  "url": "/about-orbis"
+                }
+              },
+              {
+                "id": "products",
+                "type": "menu-link",
+                "props": {
+                  "label": "Our Products",
+                  "url": "/products",
+                  "menuSource": "catalogue-categories"
+                }
+              },
+              {
+                "id": "research",
+                "type": "menu-link",
+                "props": {
+                  "label": "R & D",
+                  "url": "/research-and-development"
+                }
+              },
+              {
+                "id": "partnerships",
+                "type": "menu-link",
+                "props": {
+                  "label": "Partners",
+                  "url": "/partners"
+                }
+              },
+              {
+                "id": "resources",
+                "type": "menu-link",
+                "props": {
+                  "label": "Resources",
+                  "url": "/resources"
+                }
+              },
+              {
+                "id": "gallery",
+                "type": "menu-link",
+                "props": {
+                  "label": "Gallery",
+                  "url": "/gallery"
+                }
+              },
+              {
+                "id": "contact",
+                "type": "menu-link",
+                "props": {
+                  "label": "Contact Us",
+                  "url": "/contact-us"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "seed-footer": {
+        "label": "Two-office footer",
+        "region": "footer",
+        "blocks": [
+          {
+            "id": "company-and-offices",
+            "type": "group",
+            "props": {
+              "width": "wide",
+              "spacing": "comfortable",
+              "columns": "3",
+              "tone": "dark",
+              "anchor": "contact",
+              "panelStyle": "footer-columns"
+            },
+            "children": [
+              {
+                "id": "company",
+                "type": "group",
+                "props": {
+                  "width": "wide",
+                  "spacing": "none"
+                },
+                "children": [
+                  {
+                    "id": "logo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/orbi-seeds-logo.png",
+                      "imageSize": "icon",
+                      "alt": "Orbi Seeds",
+                      "url": "/"
+                    }
+                  },
+                  {
+                    "id": "name",
+                    "type": "text",
+                    "props": {
+                      "title": "ORBI SEEDS INTERNATIONAL PVT LTD",
+                      "text": "Orbi Seeds International Pvt Ltd was formed by Dr. Sanjay Dwivedi in October 2016 as proprietor company and later in October 2018 it became a private limited company."
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "india",
+                "type": "contact-office",
+                "props": {
+                  "title": "India office",
+                  "address": "2073, 4th Cross Rd, Bengaluru, 560065, KA, IN",
+                  "email": "info@orbiseeds.com",
+                  "phone": "+91 83163 72149",
+                  "url": "https://maps.app.goo.gl/aJMdXwMyNMD7sE7q6",
+                  "officeStyle": "icon-links"
+                }
+              },
+              {
+                "id": "us",
+                "type": "contact-office",
+                "props": {
+                  "title": "US office",
+                  "address": "7600 Fairview Road, Hollister, CA 95023, USA",
+                  "email": "remo@orbiseeds.com",
+                  "phone": "+1 831 637 2148",
+                  "contactLinks": "+1 831 637 2149 | tel:+18316372149",
+                  "url": "https://maps.app.goo.gl/ezjHhfFk9SNsYJqr7",
+                  "officeStyle": "icon-links"
+                }
+              }
+            ]
+          },
+          {
+            "id": "footer-links",
+            "type": "group",
+            "props": {
+              "width": "wide",
+              "spacing": "compact",
+              "columns": "3",
+              "tone": "accent",
+              "panelStyle": "footer-links"
+            },
+            "children": [
+              {
+                "id": "copyright",
+                "type": "text",
+                "props": {
+                  "text": "Copyright © {year} Orbi Seeds. All rights reserved."
+                }
+              },
+              {
+                "id": "sitemap",
+                "type": "link",
+                "props": {
+                  "label": "Sitemap",
+                  "url": "/sitemap"
+                }
+              },
+              {
+                "id": "website-credit",
+                "type": "link",
+                "props": {
+                  "label": "Website Design Company: Swaragh",
+                  "url": "https://swaragh.com"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "seed-support": {
+        "label": "Seed catalogue support",
+        "region": "body",
+        "blocks": [
+          {
+            "id": "support",
+            "type": "group",
+            "props": {
+              "tone": "surface",
+              "width": "wide",
+              "spacing": "comfortable",
+              "columns": "2"
+            },
+            "children": [
+              {
+                "id": "support-title",
+                "type": "text",
+                "props": {
+                  "title": "Need help choosing a variety?",
+                  "text": "Talk to our team about the right seeds for your region and season."
+                }
+              },
+              {
+                "id": "support-link",
+                "type": "link",
+                "props": {
+                  "label": "Contact the Orbi team",
+                  "url": "/contact-us"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "patterns": {
+      "office-contact": {
+        "label": "Office contact",
+        "region": "footer",
+        "blocks": [
+          {
+            "id": "new-office",
+            "type": "contact-office",
+            "props": {
+              "title": "Office"
+            }
+          }
+        ]
+      }
+    },
+    "templates": {
+      "seed-home": {
+        "label": "Orbi homepage",
+        "route": "home",
+        "blocks": [
+          {
+            "id": "highlights",
+            "type": "slideshow",
+            "props": {
+              "title": "Best Quality Seeds for the World",
+              "label": "Know More",
+              "url": "/about-orbis",
+              "slideshowLayout": "immersive",
+              "color": "#9FC755"
+            },
+            "children": [
+              {
+                "id": "slide-1",
+                "type": "hero",
+                "props": {
+                  "image": "/themes/orbi/home-banner.jpg",
+                  "caption": "Discover True\nAgriculture of Orbi Seeds",
+                  "title": "Discover True Agriculture of Orbi Seeds",
+                  "variant": "banner"
+                }
+              },
+              {
+                "id": "slide-2",
+                "type": "hero",
+                "props": {
+                  "image": "/themes/orbi/home-banner-2.jpg",
+                  "caption": "Innovating\nSustainable Farming Solutions",
+                  "title": "Innovating Sustainable Farming Solutions",
+                  "variant": "banner"
+                }
+              },
+              {
+                "id": "slide-3",
+                "type": "hero",
+                "props": {
+                  "image": "/themes/orbi/home-banner-3.jpg",
+                  "caption": "Empowering Farmers\nWith Premium Hybrid Seeds",
+                  "title": "Empowering Farmers With Premium Hybrid Seeds",
+                  "variant": "banner"
+                }
+              },
+              {
+                "id": "stat-1",
+                "type": "metric",
+                "props": {
+                  "label": "Years of Collective Seed Industry Experience",
+                  "statValue": "100+"
+                }
+              },
+              {
+                "id": "stat-2",
+                "type": "metric",
+                "props": {
+                  "label": "Countries",
+                  "statValue": "25+"
+                }
+              },
+              {
+                "id": "stat-3",
+                "type": "metric",
+                "props": {
+                  "label": "Clients",
+                  "statValue": "500+"
+                }
+              },
+              {
+                "id": "stat-4",
+                "type": "metric",
+                "props": {
+                  "label": "Hybrids/Varieties",
+                  "statValue": "1000+"
+                }
+              }
+            ]
+          },
+          {
+            "id": "store-updates",
+            "type": "store-announcement"
+          },
+          {
+            "id": "about",
+            "type": "feature-story",
+            "props": {
+              "title": "About Orbi",
+              "text": "Orbi Seeds International Pvt Ltd was formed by Dr. Sanjay Dwivedi in October 2016 as proprietor company and later in October 2018 it became a private limited company. The aim of forming this company was to give knowledge to the Indian & Asian farmers on how to do commercial processing tomato growing and effective cultivation to encourage processing industries in India. As the scope increased and ORBI Seeds started small scale seeds sale/ distribution operations in Bangalore and Thailand which later became a full-fledged Seed company with Research and Development, Production and Marketing teams getting added over the time.",
+              "image": "/themes/orbi/about-us.jpg",
+              "alt": "Orbi Seeds research and cultivation",
+              "label": "Know More",
+              "url": "/about-orbis",
+              "storyStyle": "orbit",
+              "tone": "surface"
+            },
+            "children": [
+              {
+                "id": "research-photo",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/editorial/about-us-small-img-1.webp",
+                  "alt": "Seed research"
+                }
+              },
+              {
+                "id": "cultivation-photo",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/editorial/about-us-small-img-2.webp",
+                  "alt": "Seed cultivation"
+                }
+              }
+            ]
+          },
+          {
+            "id": "crop-categories",
+            "type": "category-links",
+            "props": {
+              "title": "Our Huge Variety Of Seeds",
+              "columns": "4",
+              "categoryStyle": "crop-groups",
+              "image": "/themes/orbi/editorial/seeds-variety-bg.webp",
+              "label": "Explore our products",
+              "url": "/products"
+            },
+            "children": [
+              {
+                "id": "default",
+                "type": "category-image",
+                "props": {
+                  "label": "default",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-tomato.webp"
+                }
+              },
+              {
+                "id": "cherry-tomato",
+                "type": "category-image",
+                "props": {
+                  "label": "cherry-tomato",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-tomato.webp"
+                }
+              },
+              {
+                "id": "watermelon",
+                "type": "category-image",
+                "props": {
+                  "label": "watermelon",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-watermelon.webp"
+                }
+              },
+              {
+                "id": "watermelon-1",
+                "type": "category-image",
+                "props": {
+                  "label": "watermelon-1",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-watermelon.webp"
+                }
+              },
+              {
+                "id": "muskmelon",
+                "type": "category-image",
+                "props": {
+                  "label": "muskmelon",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-watermelon-2.webp"
+                }
+              },
+              {
+                "id": "okra",
+                "type": "category-image",
+                "props": {
+                  "label": "okra",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-okra.webp"
+                }
+              },
+              {
+                "id": "cucumber",
+                "type": "category-image",
+                "props": {
+                  "label": "cucumber",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-cucumber.webp"
+                }
+              },
+              {
+                "id": "pumpkin",
+                "type": "category-image",
+                "props": {
+                  "label": "pumpkin",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-pumpkin.webp"
+                }
+              },
+              {
+                "id": "cabbage",
+                "type": "category-image",
+                "props": {
+                  "label": "cabbage",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-cabbage.webp"
+                }
+              },
+              {
+                "id": "cauliflower",
+                "type": "category-image",
+                "props": {
+                  "label": "cauliflower",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-cauliflower.webp"
+                }
+              },
+              {
+                "id": "bottle-gourd",
+                "type": "category-image",
+                "props": {
+                  "label": "bottle-gourd",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-pumpkin.webp"
+                }
+              },
+              {
+                "id": "chillie",
+                "type": "category-image",
+                "props": {
+                  "label": "chillie",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-chillie.webp"
+                }
+              },
+              {
+                "id": "sweet-corn",
+                "type": "category-image",
+                "props": {
+                  "label": "sweet-corn",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-sweet-corn.webp"
+                }
+              },
+              {
+                "id": "eggplant",
+                "type": "category-image",
+                "props": {
+                  "label": "eggplant",
+                  "image": "/themes/orbi/editorial/variety-of-seeds-eggplant.webp"
+                }
+              }
+            ]
+          },
+          {
+            "id": "history",
+            "type": "group",
+            "props": {
+              "width": "wide",
+              "spacing": "spacious",
+              "columns": "2",
+              "tone": "surface",
+              "columnRatio": "equal"
+            },
+            "children": [
+              {
+                "id": "founded",
+                "type": "hero",
+                "props": {
+                  "title": "Founded In October 2016",
+                  "variant": "banner",
+                  "coverStyle": "editorial",
+                  "image": "/themes/orbi/editorial/founded-bg.webp",
+                  "bannerStyle": "captioned"
+                }
+              },
+              {
+                "id": "principles",
+                "type": "group",
+                "props": {
+                  "width": "wide",
+                  "spacing": "none",
+                  "columns": "2",
+                  "panelStyle": "divided"
+                },
+                "children": [
+                  {
+                    "id": "principle-1",
+                    "type": "group",
+                    "props": {
+                      "width": "wide",
+                      "spacing": "compact",
+                      "alignment": "center"
+                    },
+                    "children": [
+                      {
+                        "id": "icon",
+                        "type": "image",
+                        "props": {
+                          "image": "/themes/orbi/editorial/founded-global-network.webp",
+                          "alt": "",
+                          "imageSize": "icon"
+                        }
+                      },
+                      {
+                        "id": "title",
+                        "type": "text",
+                        "props": {
+                          "title": "Global Vegetable Seed Company"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "principle-2",
+                    "type": "group",
+                    "props": {
+                      "width": "wide",
+                      "spacing": "compact",
+                      "alignment": "center"
+                    },
+                    "children": [
+                      {
+                        "id": "icon",
+                        "type": "image",
+                        "props": {
+                          "image": "/themes/orbi/editorial/founded-quality.webp",
+                          "alt": "",
+                          "imageSize": "icon"
+                        }
+                      },
+                      {
+                        "id": "title",
+                        "type": "text",
+                        "props": {
+                          "title": "Assured Seed Quality Standards"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "principle-3",
+                    "type": "group",
+                    "props": {
+                      "width": "wide",
+                      "spacing": "compact",
+                      "alignment": "center"
+                    },
+                    "children": [
+                      {
+                        "id": "icon",
+                        "type": "image",
+                        "props": {
+                          "image": "/themes/orbi/editorial/founded-delivery.webp",
+                          "alt": "",
+                          "imageSize": "icon"
+                        }
+                      },
+                      {
+                        "id": "title",
+                        "type": "text",
+                        "props": {
+                          "title": "Adhere to Seed Delivery Protocols"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "principle-4",
+                    "type": "group",
+                    "props": {
+                      "width": "wide",
+                      "spacing": "compact",
+                      "alignment": "center"
+                    },
+                    "children": [
+                      {
+                        "id": "icon",
+                        "type": "image",
+                        "props": {
+                          "image": "/themes/orbi/editorial/founded-grade.webp",
+                          "alt": "",
+                          "imageSize": "icon"
+                        }
+                      },
+                      {
+                        "id": "title",
+                        "type": "text",
+                        "props": {
+                          "title": "Premium Breeding for Global Markets"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "vision",
+            "type": "hero",
+            "props": {
+              "title": "We Turn Your Dream Into Reality",
+              "text": "Looking for premium-quality seeds for higher yields and successful farming? You’ve come to the right place!",
+              "label": "Know More",
+              "url": "/research-and-development",
+              "variant": "banner",
+              "coverStyle": "editorial",
+              "image": "/themes/orbi/editorial/dream-reality.webp",
+              "alignment": "center",
+              "bannerStyle": "centered"
+            }
+          },
+          {
+            "id": "world-operations",
+            "type": "group",
+            "props": {
+              "width": "wide",
+              "spacing": "spacious",
+              "title": "World Operations",
+              "alignment": "center",
+              "tone": "surface",
+              "panelStyle": "map"
+            },
+            "children": [
+              {
+                "id": "map",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/editorial/world-map.webp",
+                  "alt": "Orbi Seeds global operations map"
+                }
+              },
+              {
+                "id": "regions",
+                "type": "group",
+                "props": {
+                  "width": "wide",
+                  "spacing": "none",
+                  "columns": "3",
+                  "panelStyle": "numbered"
+                },
+                "children": [
+                  {
+                    "id": "region-1",
+                    "type": "text",
+                    "props": {
+                      "title": "Africa",
+                      "alignment": "center"
+                    }
+                  },
+                  {
+                    "id": "region-2",
+                    "type": "text",
+                    "props": {
+                      "title": "Middle East",
+                      "alignment": "center"
+                    }
+                  },
+                  {
+                    "id": "region-3",
+                    "type": "text",
+                    "props": {
+                      "title": "Europe",
+                      "alignment": "center"
+                    }
+                  },
+                  {
+                    "id": "region-4",
+                    "type": "text",
+                    "props": {
+                      "title": "South America",
+                      "alignment": "center"
+                    }
+                  },
+                  {
+                    "id": "region-5",
+                    "type": "text",
+                    "props": {
+                      "title": "Mexico",
+                      "alignment": "center"
+                    }
+                  },
+                  {
+                    "id": "region-6",
+                    "type": "text",
+                    "props": {
+                      "title": "Asia",
+                      "alignment": "center"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "research",
+            "type": "feature-story",
+            "props": {
+              "title": "Research & Development",
+              "text": "Our Research & Development programme focuses on innovation in genetics, breeding and seed technology to develop high-performing, market-oriented and climate-resilient seed products. Our activities encompass germplasm collection, characterization and evaluation, parental line development, inbred advancement, hybrid development and trait-based selection in most of the vegetable crops. Breeding materials are systematically evaluated for yield, quality, earliness, adaptability, disease and pest resistance, abiotic stress tolerance and other commercially important traits. We also undertake molecular characterization, marker-assisted approaches and crop physiology studies to accelerate the development of superior genetic materials.",
+              "label": "Know More",
+              "url": "/research-and-development",
+              "storyStyle": "staggered"
+            },
+            "children": [
+              {
+                "id": "field-research",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/editorial/research-1.webp",
+                  "alt": "Field research"
+                }
+              },
+              {
+                "id": "lab-research",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/editorial/research-2.webp",
+                  "alt": "Seed laboratory"
+                }
+              }
+            ]
+          },
+          {
+            "id": "catalogue-downloads",
+            "type": "hero",
+            "props": {
+              "title": "Discover the ORBI Seed Collection",
+              "text": "Explore innovative seed varieties designed to support quality crops and successful farming.",
+              "variant": "banner",
+              "coverStyle": "editorial",
+              "image": "/themes/orbi/editorial/orbi-collection.webp",
+              "alignment": "center",
+              "bannerStyle": "centered"
+            },
+            "children": [
+              {
+                "id": "orbi-catalogue",
+                "type": "link",
+                "props": {
+                  "label": "ORBI Catalogue",
+                  "url": "/themes/orbi/downloads/orbi-catalouge.pdf",
+                  "linkStyle": "download"
+                }
+              },
+              {
+                "id": "exotic-catalogue",
+                "type": "link",
+                "props": {
+                  "label": "Exotic ORBI Catalogue",
+                  "url": "/themes/orbi/downloads/exotic-catalouge.pdf",
+                  "linkStyle": "download"
+                }
+              }
+            ]
+          },
+          {
+            "id": "home-contact",
+            "type": "group",
+            "props": {
+              "width": "wide",
+              "spacing": "comfortable",
+              "columns": "2",
+              "anchor": "home-contact",
+              "tone": "surface",
+              "panelStyle": "contact"
+            },
+            "children": [
+              {
+                "id": "contact-illustration",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/editorial/contact-us.webp",
+                  "alt": "Contact Orbi Seeds",
+                  "imageSize": "portrait"
+                }
+              },
+              {
+                "id": "inquiry",
+                "type": "contact-form",
+                "props": {
+                  "title": "Contact Us",
+                  "label": "Send Message",
+                  "formStyle": "underlined"
+                }
+              }
+            ]
+          },
+          {
+            "id": "testimonials",
+            "type": "group",
+            "props": {
+              "width": "wide",
+              "spacing": "spacious",
+              "columns": "2",
+              "columnRatio": "narrow-first",
+              "tone": "surface",
+              "panelStyle": "testimonials",
+              "image": "/themes/orbi/editorial/dream-reality.webp"
+            },
+            "children": [
+              {
+                "id": "heading",
+                "type": "group",
+                "props": {
+                  "width": "wide",
+                  "spacing": "comfortable"
+                },
+                "children": [
+                  {
+                    "id": "heading",
+                    "type": "text",
+                    "props": {
+                      "title": "Clients Testimonials"
+                    }
+                  },
+                  {
+                    "id": "all-testimonials",
+                    "type": "link",
+                    "props": {
+                      "label": "Know More",
+                      "url": "/testimonials",
+                      "linkStyle": "button"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "quote",
+                "type": "group",
+                "props": {
+                  "width": "wide",
+                  "spacing": "none",
+                  "panelStyle": "quote",
+                  "columns": "2"
+                },
+                "children": [
+                  {
+                    "id": "portrait",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/umit-abca-66ad1ab0c2.webp",
+                      "alt": "Umit Abca",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "testimonial",
+                    "type": "text",
+                    "props": {
+                      "title": "Umit Abca",
+                      "text": "We highly value our cooperation with Orbs Seeds, a reliable and experienced partner in seed production and commercial seed supply."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "return-to-top",
+            "type": "back-to-top",
+            "props": {
+              "label": "Back to top",
+              "image": "/themes/orbi/editorial/back-to-top.webp"
+            }
+          }
+        ]
+      },
+      "seed-catalogue": {
+        "label": "Editorial seed catalogue",
+        "route": "collection",
+        "blocks": [
+          {
+            "id": "main-content",
+            "type": "page-content",
+            "props": {
+              "title": "Our Products",
+              "image": "/themes/orbi/pages/company-cover.avif"
+            }
+          }
+        ],
+        "layout": "editorial-cover-catalogue"
+      },
+      "seed-product": {
+        "label": "Seed product detail",
+        "route": "product",
+        "blocks": [
+          {
+            "id": "product-overview",
+            "type": "group",
+            "props": {
+              "columns": "2",
+              "spacing": "compact",
+              "width": "wide",
+              "panelStyle": "card",
+              "columnRatio": "narrow-first"
+            },
+            "children": [
+              {
+                "id": "gallery",
+                "type": "product-media",
+                "props": {
+                  "mediaFit": "cover"
+                }
+              },
+              {
+                "id": "buying",
+                "type": "group",
+                "props": {
+                  "spacing": "none",
+                  "width": "wide"
+                },
+                "children": [
+                  {
+                    "id": "summary",
+                    "type": "product-summary"
+                  },
+                  {
+                    "id": "purchase",
+                    "type": "product-purchase",
+                    "props": {
+                      "purchaseStyle": "editorial"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "product-information",
+            "type": "group",
+            "props": {
+              "spacing": "comfortable",
+              "width": "wide",
+              "tone": "surface"
+            },
+            "children": [
+              {
+                "id": "details",
+                "type": "product-details",
+                "props": {
+                  "detailStyle": "profile"
+                }
+              },
+              {
+                "id": "reviews",
+                "type": "product-reviews"
+              },
+              {
+                "id": "recommendations",
+                "type": "product-related"
+              }
+            ]
+          },
+          {
+            "id": "product-support",
+            "type": "part",
+            "props": {
+              "part": "seed-support"
+            }
+          }
+        ],
+        "layout": "media-left-details-right"
+      },
+      "seed-category": {
+        "label": "Seed category",
+        "route": "category",
+        "blocks": [
+          {
+            "id": "main-content",
+            "type": "page-content"
+          },
+          {
+            "id": "category-support",
+            "type": "part",
+            "props": {
+              "part": "seed-support"
+            }
+          }
+        ]
+      },
+      "seed-gallery": {
+        "label": "Editorial gallery",
+        "route": "gallery",
+        "blocks": [
+          {
+            "id": "main-content",
+            "type": "page-content",
+            "props": {
+              "coverStyle": "editorial",
+              "title": "Gallery",
+              "image": "/themes/orbi/pages/company-cover.avif"
+            }
+          }
+        ]
+      },
+      "seed-resources": {
+        "label": "Editorial resources",
+        "route": "blog",
+        "blocks": [
+          {
+            "id": "main-content",
+            "type": "page-content",
+            "props": {
+              "coverStyle": "editorial",
+              "title": "Resources",
+              "image": "/themes/orbi/pages/company-cover.avif"
+            }
+          }
+        ]
+      },
+      "seed-search": {
+        "label": "Editorial search",
+        "route": "search",
+        "blocks": [
+          {
+            "id": "main-content",
+            "type": "page-content",
+            "props": {
+              "coverStyle": "editorial",
+              "title": "Find the right seed.",
+              "text": "Explore seeds, crops and varieties for your next harvest.",
+              "label": "Browse all products",
+              "url": "/products"
+            }
+          }
+        ]
+      }
+    },
+    "routes": {
+      "home": "seed-home",
+      "collection": "seed-catalogue",
+      "product": "seed-product",
+      "category": "seed-category",
+      "gallery": "seed-gallery",
+      "blog": "seed-resources",
+      "search": "seed-search"
+    },
+    "pages": {
+      "about-orbis": {
+        "title": "About Orbi Seeds",
+        "description": "Learn about Orbi Seeds, our breeding teams, vision, values and seed processing.",
+        "blocks": [
+          {
+            "id": "overview",
+            "type": "group",
+            "props": {
+              "columns": "2",
+              "spacing": "spacious",
+              "width": "wide",
+              "columnRatio": "equal",
+              "panelStyle": "alternating"
+            },
+            "children": [
+              {
+                "id": "photos",
+                "type": "gallery",
+                "props": {
+                  "galleryStyle": "mosaic",
+                  "columns": "2"
+                },
+                "children": [
+                  {
+                    "id": "photo-1",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/about-us-34ebe0417a.webp",
+                      "alt": "Orbi Seeds facilities 1"
+                    }
+                  },
+                  {
+                    "id": "photo-2",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/about-us-2-93a3185d3d.webp",
+                      "alt": "Orbi Seeds facilities 2"
+                    }
+                  },
+                  {
+                    "id": "photo-3",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/about-orbi-seeds-1-aa811ec125.webp",
+                      "alt": "Orbi Seeds facilities 3"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "story",
+                "type": "text",
+                "props": {
+                  "title": "About Orbi",
+                  "text": "Orbi Seeds International Pvt Ltd is a company with difference. We innovate and breed seeds that match the needs of the global farming community. We harness the best talent in vegetable breeding and consistently supply the best quality seeds to farmers at affordable prices. Hence our tagline reads \"Talent for Breeding and Innovation\".\n\nOrbi has a strong R&D base in India, Thailand, and the USA. The stations in India and Thailand cater to breeding vegetable seeds for the Asian markets whereas, the station in the USA focuses on the American and European markets. In USA R&D we do produce and breed organic seeds suitable for the organic producers worldwide. The Bangalore station has a state of art molecular marker and DH facility. In addition, there are three R&D stations in Karnataka equipped with the latest breeding facilities. While recognizing the increasing interest in protected cultivation, the company has launched a strong program on protected cultivation that focuses on sweet peppers, other exotic peppers, melons, watermelons, tomatoes, cucumbers, jalapenos, etc.",
+                  "textStyle": "feature"
+                }
+              }
+            ]
+          },
+          {
+            "id": "vision",
+            "type": "group",
+            "props": {
+              "title": "Vision and Mission",
+              "columns": "3",
+              "spacing": "comfortable",
+              "width": "wide",
+              "tone": "surface",
+              "panelStyle": "mission",
+              "alignment": "center",
+              "color": "#58AE68"
+            },
+            "children": [
+              {
+                "id": "item-1",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "alignment": "center"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/drone-a2e7a34f23.webp",
+                      "alt": "",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "text": "High-tech solutions for farmers feeding the world.",
+                      "title": "High Tech Solutions",
+                      "alignment": "center"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-2",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "alignment": "center"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/productivity-197135a2ee.webp",
+                      "alt": "",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "text": "Enhancing productivity and farmers’ incomes while bridging the yield gap.",
+                      "title": "Productivity Growth",
+                      "alignment": "center"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-3",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "alignment": "center"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/global-network-e2abd6f4b0.webp",
+                      "alt": "",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "text": "A global network transforming agriculture to secure a sustainable future for food, nature and rural communities.",
+                      "title": "Global Agricultural Future",
+                      "alignment": "center"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "values",
+            "type": "group",
+            "props": {
+              "title": "Meet CoreValues",
+              "columns": "1",
+              "spacing": "comfortable",
+              "width": "wide",
+              "tone": "inherit",
+              "panelStyle": "timeline",
+              "alignment": "center",
+              "image": "/themes/orbi/editorial/core-values.webp"
+            },
+            "children": [
+              {
+                "id": "item-1",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/clipboard-980ba5a559.webp",
+                      "alt": "",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Accountability",
+                      "text": "We will take responsibility for our area of influence in professions, We will commit to excellence."
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-2",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/integrity-3546e94929.webp",
+                      "alt": "",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Integrity",
+                      "text": "We will walk the talk. We will be committed to a consistent, honest and reliable way of action."
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-3",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/communication-7a45a39eea.webp",
+                      "alt": "",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Respect",
+                      "text": "We appreciate other individuals with their own cultural identities. We embrace the differences."
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-4",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/social-62b1a02529.webp",
+                      "alt": "",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Team Spirit",
+                      "text": "We actively contribute to overcoming challenges as a team."
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-5",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/security-285b71266c.webp",
+                      "alt": "",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Transparency",
+                      "text": "We will provide the full information as required. We will communicate openly and sincerely. We appreciate feedback."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "team",
+            "type": "group",
+            "props": {
+              "columns": "2",
+              "spacing": "comfortable",
+              "width": "wide",
+              "panelStyle": "framed-split",
+              "color": "#58AE68"
+            },
+            "children": [
+              {
+                "id": "story",
+                "type": "text",
+                "props": {
+                  "title": "Meet Our Team",
+                  "text": "Our team consists of very experienced seedsmen from India and USA, Dr. Sanjay has been in the seed industry for the last 25 years and has held responsible positions in various companies, Remo Ludergnani and Norma Lundergnani founders of UG and have almost 45 years of experience in the seed industry and he brings vast knowledge of seed production breeding and distribution throughout the world. Dr Remo is well known for his contribution to the seed industry worldwide and his presence and guidance in guiding the company will take Orbi to newer heights very soon.",
+                  "textStyle": "accent-heading",
+                  "alignment": "center"
+                }
+              },
+              {
+                "id": "photo",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/pages/our-team-438e81513c.webp",
+                  "alt": "Meet Our Team"
+                }
+              }
+            ]
+          },
+          {
+            "id": "team-members",
+            "type": "group",
+            "props": {
+              "title": "Here is our awesome team!",
+              "columns": "3",
+              "spacing": "comfortable",
+              "width": "wide",
+              "tone": "surface",
+              "panelStyle": "portrait-grid",
+              "alignment": "center"
+            },
+            "children": [
+              {
+                "id": "item-1",
+                "type": "portrait",
+                "props": {
+                  "title": "Dr. Sanjay Dwivedi",
+                  "text": "Managing Director",
+                  "image": "/themes/orbi/pages/team-1-cd0f963b12.webp",
+                  "alt": "Dr. Sanjay Dwivedi"
+                }
+              },
+              {
+                "id": "item-2",
+                "type": "portrait",
+                "props": {
+                  "title": "Norma Ludergnani",
+                  "text": "Finance Director",
+                  "image": "/themes/orbi/pages/team-2-438344c596.webp",
+                  "alt": "Norma Ludergnani"
+                }
+              },
+              {
+                "id": "item-3",
+                "type": "portrait",
+                "props": {
+                  "title": "Dr. Remo Ludergnani",
+                  "text": "Chairman",
+                  "image": "/themes/orbi/pages/team-3-cfc9fe7799.webp",
+                  "alt": "Dr. Remo Ludergnani"
+                }
+              }
+            ]
+          },
+          {
+            "id": "passion",
+            "type": "group",
+            "props": {
+              "spacing": "comfortable",
+              "width": "narrow",
+              "alignment": "center",
+              "panelStyle": "intro"
+            },
+            "children": [
+              {
+                "id": "story",
+                "type": "text",
+                "props": {
+                  "title": "Seeds developed with passion",
+                  "text": "Every harvest begins with a promise. A promise of better crops. Better productivity. Better livelihoods. And behind every successful crop… lies something much smaller, yet far more powerful - a seed.\n\nA seed carries the potential to transform a field, strengthen a farmer’s livelihood, and contribute to feeding a growing world.",
+                  "textStyle": "standard",
+                  "alignment": "center"
+                }
+              }
+            ]
+          },
+          {
+            "id": "who",
+            "type": "group",
+            "props": {
+              "columns": "2",
+              "spacing": "comfortable",
+              "width": "wide",
+              "tone": "surface",
+              "panelStyle": "alternating"
+            },
+            "children": [
+              {
+                "id": "photo",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/pages/who-we-are-2b04774ad3.webp",
+                  "alt": "A young seedling growing in fertile soil"
+                }
+              },
+              {
+                "id": "story",
+                "type": "text",
+                "props": {
+                  "title": "Who we are",
+                  "text": "Orbi Seeds International Pvt. Ltd. is a company with a difference. Established in 2016 by Dr. Sanjay Dwivedi, a professional with more than 25 years of experience in the seed industry, Orbi was founded with a clear vision - to innovate, breed and deliver seeds that respond to the evolving needs of the global farming community."
+                }
+              }
+            ]
+          },
+          {
+            "id": "strength",
+            "type": "group",
+            "props": {
+              "columns": "2",
+              "spacing": "comfortable",
+              "width": "wide",
+              "panelStyle": "alternating"
+            },
+            "children": [
+              {
+                "id": "story",
+                "type": "group",
+                "props": {
+                  "spacing": "none"
+                },
+                "children": [
+                  {
+                    "id": "research-overview",
+                    "type": "text",
+                    "props": {
+                      "title": "Research is our strength",
+                      "text": "At Orbi Seeds, research and development is at the heart of everything we do.\n\nOur R&D stations at Bengaluru in India, Hollister in the USA and Chiang Mai in Thailand focus on the requirements of different global markets.\n\nIndia and Thailand focus primarily on Asian markets, while the USA station serves American and European markets and also develops and produces organic seeds to support organic farming.",
+                      "textStyle": "feature"
+                    }
+                  },
+                  {
+                    "id": "production-interview",
+                    "type": "text",
+                    "props": {
+                      "title": "Interview of Production Head",
+                      "text": "With advanced molecular marker, DH and other breeding facilities, Orbi combines modern science with practical breeding expertise.\n\nOur strong R&D team works on superior hybrids and varieties across major crops including tomato, chilli, brinjal, okra, hot peppers, sweet peppers, melons, watermelons, maize, flowers, cotton, cucumber and gourds.\n\nWe also focus on developing product lines for worldwide markets, with special emphasis on processing markets and niche products of heritage importance."
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "photo",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/pages/research-28e3187ba6.webp",
+                  "alt": "Seed research and development at Orbi Seeds"
+                }
+              }
+            ]
+          },
+          {
+            "id": "processing",
+            "type": "group",
+            "props": {
+              "columns": "2",
+              "spacing": "comfortable",
+              "width": "wide",
+              "tone": "surface",
+              "panelStyle": "alternating"
+            },
+            "children": [
+              {
+                "id": "photo",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/pages/seed-89197fc733.webp",
+                  "alt": "Seed processing and quality control"
+                }
+              },
+              {
+                "id": "story",
+                "type": "text",
+                "props": {
+                  "title": "Excellence in Seed Processing",
+                  "text": "To ensure quality from seed to market, Orbi Seeds has established a dedicated seed processing and packing facility, equipped with advanced systems for testing, sorting, grading, packing and storage—ensuring precision, consistency and quality at every stage. Our well-equipped molecular laboratory strengthens breeding programmes and helps develop new hybrids and combinations faster. A centralised nursery further supports seedling production, completing the journey from advanced breeding to healthy planting material."
+                }
+              }
+            ]
+          },
+          {
+            "id": "global",
+            "type": "group",
+            "props": {
+              "spacing": "comfortable",
+              "width": "wide",
+              "alignment": "center"
+            },
+            "children": [
+              {
+                "id": "markets",
+                "type": "text",
+                "props": {
+                  "text": "Today, Orbi Seeds supplies high-quality seeds to major markets around the world, earning the trust of farmers and partners across the globe.\n\nAs a growing global seed brand, Orbi continues to innovate and develop new seed solutions in response to the changing needs of farming sector. Because the future of farming demands better seeds, better solutions and continuous innovation.",
+                  "alignment": "center"
+                }
+              },
+              {
+                "id": "tagline",
+                "type": "group",
+                "props": {
+                  "panelStyle": "gradient",
+                  "alignment": "center"
+                },
+                "children": [
+                  {
+                    "id": "copy",
+                    "type": "text",
+                    "props": {
+                      "title": "Orbi Seeds - Seeds developed with passion",
+                      "text": "As our tagline explains “talent for breeding and innovation” is our motto of development",
+                      "alignment": "center"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "coverImage": "/themes/orbi/pages/company-cover.avif",
+        "coverStyle": "editorial",
+        "coverTitle": "About Orbi Seeds: Breeding Quality Vegetable Seeds for Global Growers"
+      },
+      "research-and-development": {
+        "title": "Research & Development",
+        "description": "Explore Orbi’s breeding stations, laboratory equipment and vegetable seed breeding programs.",
+        "blocks": [
+          {
+            "id": "overview",
+            "type": "group",
+            "props": {
+              "columns": "2",
+              "spacing": "comfortable",
+              "width": "wide",
+              "panelStyle": "alternating"
+            },
+            "children": [
+              {
+                "id": "story",
+                "type": "text",
+                "props": {
+                  "title": "Research & Development",
+                  "text": "Our Research & Development programme focuses on innovation in genetics, breeding and seed technology to develop high-performing, market-oriented and climate-resilient seed products. Our activities encompass germplasm collection, characterization and evaluation, parental line development, inbred advancement, hybrid development and trait-based selection in most of the vegetable crops. Breeding materials are systematically evaluated for yield, quality, earliness, adaptability, disease and pest resistance, abiotic stress tolerance and other commercially important traits. We also undertake molecular characterization, marker-assisted approaches and crop physiology studies to accelerate the development of superior genetic materials.\n\nOur R&D activities extend across seed production, seed quality, seed health and technology development. We optimize hybrid seed production protocols, including parental synchronization, pollination, crop management and seed yield improvement. Comprehensive seed quality research includes germination, vigour, viability, genetic purity, seed health, storability and seed deterioration studies. We also develop and validate seed treatment, priming, dormancy-breaking and seed quality enhancement technologies, along with laboratory and field protocols and SOPs to ensure consistent seed performance and quality.\n\nProduct performance is evaluated through preliminary, advanced, multi-location, adaptive, on-farm and farmer demonstration trials across diverse agro-climatic environments. Trial data are systematically analysed to assess genotype × environment interactions, stability, adaptability, yield and market potential, enabling informed advancement of promising hybrids and varieties. By integrating conventional breeding, molecular tools, seed technology, plant health, field research and data-driven decision-making, our R&D programme supports the development of reliable, innovative and farmer-focused seed solutions from research to commercial product development."
+                }
+              },
+              {
+                "id": "photos",
+                "type": "gallery",
+                "props": {
+                  "title": "Research facilities",
+                  "columns": "3"
+                },
+                "children": [
+                  {
+                    "id": "photo-1",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/about-orbi-seeds-4-c0fd365828.webp",
+                      "alt": "Research facilities 1"
+                    }
+                  },
+                  {
+                    "id": "photo-2",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/r-d-3-e6ab1b3050.webp",
+                      "alt": "Research facilities 2"
+                    }
+                  },
+                  {
+                    "id": "photo-3",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/about-orbi-seeds-3-ab64dbc9b4.webp",
+                      "alt": "Research facilities 3"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "stations",
+            "type": "group",
+            "props": {
+              "spacing": "comfortable",
+              "width": "wide",
+              "tone": "surface",
+              "panelStyle": "tabs-panel"
+            },
+            "children": [
+              {
+                "id": "locations",
+                "type": "tabs",
+                "props": {
+                  "title": "Breeding Stations and Expertise"
+                },
+                "children": [
+                  {
+                    "id": "station-1",
+                    "type": "group",
+                    "props": {
+                      "title": "Karnataka, India",
+                      "spacing": "compact",
+                      "width": "wide"
+                    },
+                    "children": [
+                      {
+                        "id": "photos",
+                        "type": "gallery",
+                        "props": {
+                          "title": "Karnataka, India",
+                          "columns": "4"
+                        },
+                        "children": [
+                          {
+                            "id": "photo-1",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/karnataka-farm-1-293da5851a.webp",
+                              "alt": "Karnataka, India 1"
+                            }
+                          },
+                          {
+                            "id": "photo-2",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/karnataka-farm-303bd0871d.webp",
+                              "alt": "Karnataka, India 2"
+                            }
+                          },
+                          {
+                            "id": "photo-3",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/india-2-0297e60c78.webp",
+                              "alt": "Karnataka, India 3"
+                            }
+                          },
+                          {
+                            "id": "photo-4",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/india-5-8d44e4e57d.webp",
+                              "alt": "Karnataka, India 4"
+                            }
+                          },
+                          {
+                            "id": "photo-5",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/india-14-1fee3635d1.webp",
+                              "alt": "Karnataka, India 5"
+                            }
+                          },
+                          {
+                            "id": "photo-6",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/india-13-c7528f5a36.webp",
+                              "alt": "Karnataka, India 6"
+                            }
+                          },
+                          {
+                            "id": "photo-7",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/india-18-ec0e581649.webp",
+                              "alt": "Lab Chemicals"
+                            }
+                          },
+                          {
+                            "id": "photo-8",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/india-19-5089cc511e.webp",
+                              "alt": "Gel Documentation Unit"
+                            }
+                          },
+                          {
+                            "id": "photo-9",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/india-20-4641cd5ac1.webp",
+                              "alt": "Vortex"
+                            }
+                          },
+                          {
+                            "id": "photo-10",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/india-21-ab36316e63.webp",
+                              "alt": "Gel Electrophoresis Unit"
+                            }
+                          },
+                          {
+                            "id": "photo-11",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/india-22-16b1c9acc2.webp",
+                              "alt": "Working Table"
+                            }
+                          },
+                          {
+                            "id": "photo-12",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/india-23-fa4cdedb67.webp",
+                              "alt": "PCR Machines"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "station-2",
+                    "type": "group",
+                    "props": {
+                      "title": "Hollister, California, USA",
+                      "spacing": "compact",
+                      "width": "wide"
+                    },
+                    "children": [
+                      {
+                        "id": "photos",
+                        "type": "gallery",
+                        "props": {
+                          "title": "Hollister, California, USA",
+                          "columns": "4"
+                        },
+                        "children": [
+                          {
+                            "id": "photo-1",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/california-1-46c6294c4b.webp",
+                              "alt": "Hollister, California, USA 1"
+                            }
+                          },
+                          {
+                            "id": "photo-2",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/california-2-a178234d06.webp",
+                              "alt": "Hollister, California, USA 2"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "station-3",
+                    "type": "group",
+                    "props": {
+                      "title": "Thailand",
+                      "spacing": "compact",
+                      "width": "wide"
+                    },
+                    "children": [
+                      {
+                        "id": "photos",
+                        "type": "gallery",
+                        "props": {
+                          "title": "Thailand",
+                          "columns": "4"
+                        },
+                        "children": [
+                          {
+                            "id": "photo-1",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/thailand-1-8249dbeedc.webp",
+                              "alt": "Thailand 1"
+                            }
+                          },
+                          {
+                            "id": "photo-2",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/thailand-2-9263921638.webp",
+                              "alt": "Thailand 2"
+                            }
+                          },
+                          {
+                            "id": "photo-3",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/thailand-3-3759358ec5.webp",
+                              "alt": "Thailand 3"
+                            }
+                          },
+                          {
+                            "id": "photo-4",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/thailand-4-98a8c1986c.webp",
+                              "alt": "Thailand 4"
+                            }
+                          },
+                          {
+                            "id": "photo-5",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/thailand-5-4949e5ca3b.webp",
+                              "alt": "Thailand 5"
+                            }
+                          },
+                          {
+                            "id": "photo-6",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/thailand-6-1bc8d4e352.webp",
+                              "alt": "Thailand 6"
+                            }
+                          },
+                          {
+                            "id": "photo-7",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/thailand-7-368a89f867.webp",
+                              "alt": "Thailand 7"
+                            }
+                          },
+                          {
+                            "id": "photo-8",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/thailand-8-e4090007f0.webp",
+                              "alt": "Thailand 8"
+                            }
+                          },
+                          {
+                            "id": "photo-9",
+                            "type": "image",
+                            "props": {
+                              "image": "/themes/orbi/pages/thailand-9-be854febb4.webp",
+                              "alt": "Thailand 9"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "marker-lab",
+            "type": "group",
+            "props": {
+              "spacing": "comfortable",
+              "width": "narrow",
+              "alignment": "center"
+            },
+            "children": [
+              {
+                "id": "overview",
+                "type": "text",
+                "props": {
+                  "title": "Markerlab for precision breeding",
+                  "text": "Established in 2017, our state-of-the-art molecular laboratory has built a strong reputation for excellence and deep expertise in agricultural research and commercial testing services. We offer a comprehensive range of custom solutions in genomics, molecular biology, and biotechnology specifically designed to support crop improvement. Our primary mission is to deliver high-quality, reliable results tailored to each client's unique requirements, helping advance agricultural efficiency and crop performance.\n\nOur core capabilities center around advanced genetic purity testing for crop varieties, hybrids, and parental lines, utilizing a diverse suite of molecular markers such as RAPD, SSRs, and SNPs. Beyond genetic similarity testing, we provide essential quality assurance services, including standard germination tests, seed health evaluations, and specialized testing (using Real-time PCR) to detect seed-borne pathogens. Through this combination of cutting-edge technology and agricultural expertise, we ensure our clients receive the precise data necessary to secure seed quality and integrity.",
+                  "textStyle": "feature",
+                  "alignment": "center"
+                }
+              }
+            ]
+          },
+          {
+            "id": "equipment",
+            "type": "group",
+            "props": {
+              "title": "Laboratory equipment",
+              "columns": "1",
+              "spacing": "comfortable",
+              "width": "wide",
+              "tone": "surface",
+              "panelStyle": "equipment-list"
+            },
+            "children": [
+              {
+                "id": "item-1",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "columns": "2",
+                  "panelStyle": "alternating",
+                  "columnRatio": "narrow-first"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/india-19-4c395939fe.webp",
+                      "alt": "Gel Documentation Unit",
+                      "imageSize": "full"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Gel Documentation Unit",
+                      "text": "Gel documentation unit is used for the visualization, capturing, documenting and analysis of the gel image after separation of Nucleic acids (DNA/RNA) and proteins through gel electrophoresis method.\n\nFollowing gel electrophoresis, the gel is placed inside a trans illuminator platform equipped with a UV light source. When switched on, the UV light excites the ethidium bromide bound to the DNA, causing the bands to fluoresce. An integrated camera captures the gel image, which is then transmitted to a connected computer and saved for downstream analysis."
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-2",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "columns": "2",
+                  "panelStyle": "alternating",
+                  "columnRatio": "narrow-first"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/india-21-512d43fc70.webp",
+                      "alt": "Gel Electrophoresis Unit",
+                      "imageSize": "full"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Gel Electrophoresis Unit",
+                      "text": "Gel Electrophoresis Unit is very much used in our lab to separate charged macromolecules—such as DNA, RNA, and proteins—based on their size and electrical charge.\n\nIt consists of two main equipment’s, electrophoresis tank is filled with buffer and it is connected to the power bank By applying an electric current across a porous matrix (gel) which is loaded with the macro-molecules(DNA/RNA/Proteins) migrate toward opposing electrodes, filtering through the matrix at speeds inversely proportional to their molecular weight."
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-3",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "columns": "2",
+                  "panelStyle": "alternating",
+                  "columnRatio": "narrow-first"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/india-20-76b3475241.webp",
+                      "alt": "Vortex Mixer",
+                      "imageSize": "full"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Vortex Mixer",
+                      "text": "Enables rapid and homogeneous mixing of experimental samples, liquid reagents, and assay extracts to support consistent laboratory results."
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-4",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "columns": "2",
+                  "panelStyle": "alternating",
+                  "columnRatio": "narrow-first"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/india-22-0aa3238177.webp",
+                      "alt": "Laboratory Workstation",
+                      "imageSize": "full"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Laboratory Workstation",
+                      "text": "Features precision micropipettes, analytical instruments, and clean preparation surfaces for careful handling of seed DNA extracts and reagents."
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-5",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "columns": "2",
+                  "panelStyle": "alternating",
+                  "columnRatio": "narrow-first"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/india-18-adca2d0ca8.webp",
+                      "alt": "Reagents and Solution Preparation",
+                      "imageSize": "full"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Reagents & Solution Preparation",
+                      "text": "Supports accurate preparation of molecular buffers, primers, and laboratory chemicals required for reliable genomic purity assays."
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-6",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "columns": "2",
+                  "panelStyle": "alternating",
+                  "columnRatio": "narrow-first"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/india-23-79c88611b2.webp",
+                      "alt": "Polymerase Chain Reaction Machine",
+                      "imageSize": "full"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Polymerase Chain Reaction (PCR)",
+                      "text": "Our molecular biology laboratory specializes in comprehensive plant genetic analysis utilizing diverse molecular marker technologies, including RAPD, SSRs, and SNPs. We leverage advanced Polymerase Chain Reaction (PCR) workflows to support critical research and development (R&D) initiatives. Our core capabilities include high-throughput genotyping, hybrid genetic purity testing, and DNA profiling. Additionally, our R&D team utilizes these molecular tools for advanced trait verification and the targeted screening of disease-resistant crop varieties.\n\nA Polymerase Chain Reaction (PCR) Machine and it is also referred to as a Thermal Cycler is an indispensable laboratory instrument used to amplify specific segments of DNA or RNA. By rapidly and precisely cycling through distinct temperature phases, the machine replicates a targeted genetic sequence millions to billions of times. This automated process provides the high concentration of nucleic acids required for downstream molecular applications, ranging from agricultural genetic purity testing to medical diagnostics."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "team-and-programs",
+            "type": "group",
+            "props": {
+              "spacing": "comfortable",
+              "width": "wide",
+              "tone": "surface",
+              "panelStyle": "accordion-panel"
+            },
+            "children": [
+              {
+                "id": "team",
+                "type": "text",
+                "props": {
+                  "title": "Team Development and Program Expansion",
+                  "text": "The breeding team at ORBI SEEDS now consists of many young breeders, each dedicated to different crops. With the foundational work on most crops complete, the team has shifted its attention to specialized breeding programs and product development. There has been significant progress in peppers and tomatoes, and, over the past year, there has been steady advancement within the cucumber program. This work targets both Indian (Asiatic and Pickling) and Middle Eastern (Beith Alpha, Pickling) markets, as well as programs for bitter gourd, eggplant, and okra.",
+                  "textStyle": "feature",
+                  "alignment": "center"
+                }
+              },
+              {
+                "id": "programs",
+                "type": "accordion",
+                "props": {
+                  "title": "Breeding programs"
+                },
+                "children": [
+                  {
+                    "id": "program-1",
+                    "type": "group",
+                    "props": {
+                      "title": "01. Tomato and Pepper Breeding Programs",
+                      "spacing": "compact",
+                      "width": "wide"
+                    },
+                    "children": [
+                      {
+                        "id": "details",
+                        "type": "text",
+                        "props": {
+                          "text": "ORBI SEEDS has focused considerable effort on breeding tomatoes and hot peppers for Asian and Middle Eastern markets. Over the past five to six years, the company has conducted extensive breeding programs, continually advancing seed material to develop hybrids for these regions as rapidly as possible. Tomato hybrids that were developed in 2018 have already reached markets in India, Asia, and Africa. Current breeding efforts are now supporting expansion into Europe and the United States. Several hybrids of tomatoes, hot peppers, and sweet peppers have been well received in Middle Eastern and African markets."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program-2",
+                    "type": "group",
+                    "props": {
+                      "title": "02. Sweet Corn Breeding Program",
+                      "spacing": "compact",
+                      "width": "wide"
+                    },
+                    "children": [
+                      {
+                        "id": "details",
+                        "type": "text",
+                        "props": {
+                          "text": "Initiated in 2019 by Dr. Cheunjit, the sweet corn breeding program has led to the development of many hybrids suited for Asian and Middle Eastern markets. The program is presently focused on creating hybrids for semi-tropical and temperate climates, particularly targeting super sweet types. ORBI SEEDS expects to introduce these varieties to the market by 2027."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program-3",
+                    "type": "group",
+                    "props": {
+                      "title": "03. Melon and Watermelon Programs",
+                      "spacing": "compact",
+                      "width": "wide"
+                    },
+                    "children": [
+                      {
+                        "id": "details",
+                        "type": "text",
+                        "props": {
+                          "text": "The melon and watermelon breeding programs have seen notable progress in the past year. By 2027, ORBI SEEDS anticipates the launch of strong products in both crop categories for the Indian, Asian, and European markets."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program-4",
+                    "type": "group",
+                    "props": {
+                      "title": "04. Okra Breeding Program",
+                      "spacing": "compact",
+                      "width": "wide"
+                    },
+                    "children": [
+                      {
+                        "id": "details",
+                        "type": "text",
+                        "props": {
+                          "text": "Significant advancements have been made within the okra program, with plans to introduce several hybrids suitable for Clemson and Asiatic markets. The company is optimistic about the acceptance of these products in additional Asian markets, including Thailand, Vietnam, and Japan, in the coming years."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program-5",
+                    "type": "group",
+                    "props": {
+                      "title": "05. Cucumber Breeding Program",
+                      "spacing": "compact",
+                      "width": "wide"
+                    },
+                    "children": [
+                      {
+                        "id": "details",
+                        "type": "text",
+                        "props": {
+                          "text": "The cucumber breeding program has taken shape over the past year, with a focused effort aimed at the Indian, Asian, and pickling markets. Early-stage trials across India have already shown promise for products from last year's crosses, such as 2506 and 2507, which display good potential."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program-6",
+                    "type": "group",
+                    "props": {
+                      "title": "06. Gourds Breeding Program",
+                      "spacing": "compact",
+                      "width": "wide"
+                    },
+                    "children": [
+                      {
+                        "id": "details",
+                        "type": "text",
+                        "props": {
+                          "text": "Breeding work on gourds has been ongoing for the past four to five years. This year, ORBI SEEDS expects to introduce hybrids intended for both its own markets and those in Asia. We have already done two hybrids on Bottle gourds which are under extensive trialing now. In pumpkin we are making some hybrids this year for trialing. Ridgegourd and sponge"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "program-7",
+                    "type": "group",
+                    "props": {
+                      "title": "07. Eggplant Breeding Program",
+                      "spacing": "compact",
+                      "width": "wide"
+                    },
+                    "children": [
+                      {
+                        "id": "details",
+                        "type": "text",
+                        "props": {
+                          "text": "The eggplant program was launched last year, and there is confidence that hybrids suitable for Asian, Middle Eastern, and European markets will be ready by 2027."
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "coverImage": "/themes/orbi/pages/company-cover.avif",
+        "coverStyle": "editorial",
+        "coverTitle": "Seed Research & Development: Developing High-Performing, Climate-Resilient Hybrids"
+      },
+      "partners": {
+        "title": "Partner with Orbi Seeds",
+        "description": "Explore collaboration opportunities with Orbi Seeds in research, quality seed production and distribution.",
+        "blocks": [
+          {
+            "id": "overview",
+            "type": "group",
+            "props": {
+              "columns": "2",
+              "spacing": "comfortable",
+              "width": "wide",
+              "panelStyle": "alternating"
+            },
+            "children": [
+              {
+                "id": "photo",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/pages/founded-bg-cc214c6fcd.webp",
+                  "alt": "Partners"
+                }
+              },
+              {
+                "id": "story",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide"
+                },
+                "children": [
+                  {
+                    "id": "intro",
+                    "type": "text",
+                    "props": {
+                      "title": "Growing Together Through Innovation",
+                      "text": "Work with Orbi Seeds on vegetable seed research, production and distribution.\n\nWe collaborate with seed businesses and growers on breeding programmes, field trials and the distribution of vegetable seed varieties. Contact our team to discuss how we can work together.",
+                      "textStyle": "feature"
+                    }
+                  },
+                  {
+                    "id": "contact",
+                    "type": "link",
+                    "props": {
+                      "label": "Become a Partner",
+                      "url": "/contact-us",
+                      "linkStyle": "button"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "highlights",
+            "type": "group",
+            "props": {
+              "title": "Partnership Highlights",
+              "columns": "3",
+              "spacing": "comfortable",
+              "width": "wide",
+              "tone": "surface",
+              "panelStyle": "icon-cards",
+              "alignment": "center",
+              "text": "Creating strong collaborations through innovation, sustainability, and global expertise."
+            },
+            "children": [
+              {
+                "id": "item-1",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "alignment": "center"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/search-ca8cd14727.webp",
+                      "alt": "Research",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Research Collaboration",
+                      "text": "Collaborate on vegetable seed breeding and field trials across different growing conditions.",
+                      "alignment": "center"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-2",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "alignment": "center"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/global-network-e2abd6f4b0.webp",
+                      "alt": "Global",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Global Network",
+                      "text": "Work with our research and distribution network in India, Thailand and the United States.",
+                      "alignment": "center"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "item-3",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide",
+                  "tone": "surface",
+                  "alignment": "center"
+                },
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/themes/orbi/pages/quality-5f084c3313.webp",
+                      "alt": "Quality",
+                      "imageSize": "icon"
+                    }
+                  },
+                  {
+                    "id": "description",
+                    "type": "text",
+                    "props": {
+                      "title": "Quality Standards",
+                      "text": "Partner with a team focused on seed quality, performance and consistency.",
+                      "alignment": "center"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "associations",
+            "type": "group",
+            "props": {
+              "title": "Our Associations",
+              "columns": "3",
+              "spacing": "comfortable",
+              "width": "wide",
+              "panelStyle": "logo-strip",
+              "alignment": "center"
+            },
+            "children": [
+              {
+                "id": "association-1",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/pages/logo-1-63ff6ca5e9.webp",
+                  "alt": "Association logo 1",
+                  "imageSize": "logo"
+                }
+              },
+              {
+                "id": "association-2",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/pages/logo-2-0303ef4f75.webp",
+                  "alt": "Association logo 2",
+                  "imageSize": "logo"
+                }
+              },
+              {
+                "id": "association-3",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/pages/logo-3-df9dba714b.webp",
+                  "alt": "Association logo 3",
+                  "imageSize": "logo"
+                }
+              }
+            ]
+          }
+        ],
+        "coverImage": "/themes/orbi/pages/company-cover.avif",
+        "coverStyle": "editorial",
+        "coverTitle": "Partner with Orbi Seeds: Grow Your Business with Quality Vegetable Seeds"
+      },
+      "testimonials": {
+        "title": "Grower & Client Testimonials",
+        "description": "Read feedback from a seed production partner working with Orbi Seeds.",
+        "blocks": [
+          {
+            "id": "testimonial",
+            "type": "group",
+            "props": {
+              "columns": "2",
+              "spacing": "comfortable",
+              "width": "wide",
+              "panelStyle": "quote"
+            },
+            "children": [
+              {
+                "id": "portrait",
+                "type": "image",
+                "props": {
+                  "image": "/themes/orbi/pages/umit-abca-66ad1ab0c2.webp",
+                  "alt": "Shierley Thompson",
+                  "imageSize": "portrait"
+                }
+              },
+              {
+                "id": "quote",
+                "type": "text",
+                "props": {
+                  "title": "Umit Abca",
+                  "text": "Abca Tohum A.S, Turkiye\n\nWe highly value our cooperation with Orbs Seeds, a reliable and experienced partner in seed production and commercial seed supply.\n\nOrbi Seeds has demonstrated a strong commitment to produce high quality seeds that meet our requirements and expected quality standards .Their ability to manage production according to agreed schedules, meet delivery timelines and maintain consistent quality makes them a valuable partner in our business operations.\n\nBeyond their production capabilities, we appreciate the commercial value of their seed varieties, their professional approach, and their understanding of market seeds. Their experienced team, strong communication and responsive attitude contributes significantly to a smooth and effective business relationship.\n\nWe believe that successful seed production requires not only technical expertise and high quality standards but also trust, transparency, clear understanding of commercial expectations. Orbi Seeds has proven to be a dependable partner in theses area, supporting our commitment to providing quality seeds and creating value for our customers.\n\nWe look forward to further strengthening our partnership with Orbi Seeds through long term cooperation, shared growth and continued commercial success."
+                }
+              }
+            ]
+          }
+        ],
+        "coverImage": "/themes/orbi/pages/company-cover.avif",
+        "coverStyle": "editorial"
+      },
+      "contact-us": {
+        "title": "Contact Us",
+        "description": "Contact the Orbi Seeds team in India or the United States.",
+        "blocks": [
+          {
+            "id": "contact",
+            "type": "group",
+            "props": {
+              "columns": "2",
+              "spacing": "spacious",
+              "width": "wide",
+              "panelStyle": "illustrated",
+              "image": "/themes/orbi/editorial/contact-leaf.webp",
+              "columnRatio": "wide-first"
+            },
+            "children": [
+              {
+                "id": "offices",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "width": "wide"
+                },
+                "children": [
+                  {
+                    "id": "intro",
+                    "type": "text",
+                    "props": {
+                      "title": "Let's Talk",
+                      "text": "To request a quote or to meet up for coffee, contact us directly or fill out the form and we will get back to you promptly",
+                      "textStyle": "feature"
+                    }
+                  },
+                  {
+                    "id": "india",
+                    "type": "contact-office",
+                    "props": {
+                      "title": "",
+                      "address": "2073, 4th Cross Rd, Bengaluru, 560065, KA, IN",
+                      "email": "info@orbiseeds.com",
+                      "phone": "+91 83163 72149",
+                      "url": "https://maps.app.goo.gl/aJMdXwMyNMD7sE7q6",
+                      "officeStyle": "icon-links"
+                    }
+                  },
+                  {
+                    "id": "us",
+                    "type": "contact-office",
+                    "props": {
+                      "title": "US office",
+                      "address": "7600 Fairview Road, Hollister, CA 95023, USA",
+                      "email": "remo@orbiseeds.com",
+                      "phone": "+1 831 637 2148",
+                      "contactLinks": "+1 831 637 2149 | tel:+18316372149",
+                      "url": "https://maps.app.goo.gl/ezjHhfFk9SNsYJqr7",
+                      "officeStyle": "icon-links"
+                    },
+                    "enabled": false
+                  },
+                  {
+                    "id": "facebook",
+                    "type": "link",
+                    "props": {
+                      "label": "Facebook",
+                      "url": "https://www.facebook.com/OrbiSeeds/"
+                    }
+                  },
+                  {
+                    "id": "linkedin",
+                    "type": "link",
+                    "props": {
+                      "label": "LinkedIn",
+                      "url": "https://www.linkedin.com/company/orbi-seeds-international-pvt-ltd/"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "send",
+                "type": "contact-form",
+                "props": {
+                  "title": "",
+                  "label": "Send Message",
+                  "formStyle": "filled"
+                }
+              }
+            ]
+          }
+        ],
+        "coverImage": "/themes/orbi/pages/company-cover.avif",
+        "coverStyle": "editorial",
+        "coverTitle": "Get in Touch with Orbi Seeds"
+      },
+      "sitemap": {
+        "title": "Sitemap",
+        "description": "Find Orbi Seeds pages, product categories, resources and galleries.",
+        "blocks": [
+          {
+            "id": "directory",
+            "type": "group",
+            "props": {
+              "spacing": "comfortable",
+              "width": "wide"
+            },
+            "children": [
+              {
+                "id": "links",
+                "type": "sitemap-links",
+                "props": {
+                  "directoryStyle": "searchable"
+                }
+              }
+            ]
+          }
+        ],
+        "coverImage": "/themes/orbi/pages/company-cover.avif",
+        "coverStyle": "editorial"
+      }
+    }
+  },
+  "layout": {
+    "nav": {
+      "sticky": true,
+      "showMenu": true,
+      "showStoreName": true,
+      "showSearch": true,
+      "showCart": true,
+      "showWishlist": true,
+      "showAccount": true,
+      "showCategoryBar": false,
+      "showCategoryDropdown": false
+    }
+  },
+  "pageTemplates": {
+    "collection": {
+      "layout": "sidebar-filters-grid",
+      "productsPerRow": 3,
+      "filterLayout": "sidebar",
+      "showFilters": true,
+      "showBreadcrumbs": true
+    },
+    "product": {
+      "layout": "media-left-details-right",
+      "showSKU": true,
+      "showBreadcrumbs": true,
+      "showTrustBadges": false,
+      "showStockBadge": false
+    }
+  }
+}

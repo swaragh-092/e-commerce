@@ -130,7 +130,7 @@ const SchemaField = ({ field, value, onChange }) => {
  * The callback keeps the existing shallow settings object contract so this can
  * be introduced incrementally without changing draft or API persistence.
  */
-export const DesignSchemaFields = ({ schema, value = {}, onChange }) => {
+export const DesignSchemaFields = ({ schema, value = {}, onChange, hiddenFields = [] }) => {
   if (!schema) return null;
 
   const update = (key, nextValue) => onChange({ ...value, [key]: nextValue });
@@ -143,7 +143,7 @@ export const DesignSchemaFields = ({ schema, value = {}, onChange }) => {
             {group.label}
           </Typography>
           <Stack spacing={1.25}>
-            {group.fields.map((field) => (
+            {group.fields.filter((field) => !hiddenFields.includes(field.key)).map((field) => (
               <SchemaField key={field.key} field={field} value={value} onChange={update} />
             ))}
           </Stack>

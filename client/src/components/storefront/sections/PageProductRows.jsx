@@ -95,7 +95,7 @@ export function RoutedProductRows({ page, children }) {
     {renderSections(below, 'below')}{insertion('below')}
   </>;
   return alternate
-    ? <SettingsContext.Provider value={{ ...settingsContext, settings: pageSettings, productTemplateId: page === 'product' ? alternate.id : undefined }}>
+    ? <SettingsContext.Provider value={{ ...settingsContext, settings: pageSettings }}>
         {layout}
       </SettingsContext.Provider>
     : layout;

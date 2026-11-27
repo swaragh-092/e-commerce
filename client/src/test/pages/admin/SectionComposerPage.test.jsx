@@ -38,7 +38,8 @@ vi.mock('../../../components/admin/sections/AddSectionDialog', () => ({ default:
 vi.mock('../../../components/admin/settings/LiveStorefrontPreview', () => ({ default: ({ path, device, settings, onSelectSection, onSelectBlock, selectedBlockId, inspectorActions }) => {
   const nestedSection = settings?.homepage?.sections?.find((section) => section.heroBlocks?.[0]?.children);
   const productInfo = onSelectBlock && settings?.productPage?.sections?.find((section) => section.type === 'product-info');
-  return <div data-testid="live-preview" data-device={device} data-interactive={Boolean(onSelectSection)}>Real storefront {path}
+  return <div data-testid="live-preview" data-device={device} data-interactive={Boolean(onSelectSection)}
+    data-has-custom-layout={Boolean(settings?.storefrontDesign?.document)}>Real storefront {path}
     {onSelectSection && settings?.homepage?.sections?.map((section) => (
       <button key={section.id} onClick={() => onSelectSection(section.id)}>Preview {section.title}</button>
     ))}
@@ -175,6 +176,46 @@ describe('Store Designer section editing', () => {
     expect(screen.getByText('Draft saved')).toBeInTheDocument();
     expect(screen.getByText('Based on a library template')).toBeInTheDocument();
   });
+
+  it('passes the staged layout reset to the preview and retains it when saving subsequent edits', async () => {
+    const layoutReset = { group: 'storefrontDesign', key: 'document', operation: 'delete' };
+    service.getSettingsGroup.mockImplementation(async (group) => group === 'storefrontDesign'
+      ? { document: { schemaVersion: 1, styles: { primaryColor: '#007A9B' } } }
+      : settings.homepage);
+    service.getDesignDraft.mockResolvedValue({ draft: { revision: 2, payload: [layoutReset] } });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Hide Homepage hero' }));
+    expect(screen.getByTestId('live-preview')).toHaveAttribute('data-has-custom-layout', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(service.saveDesignDraft).toHaveBeenCalledOnce());
+    expect(service.saveDesignDraft.mock.calls[0][0]).toContainEqual(layoutReset);
+  });
+
+  it('opens custom pages directly and includes layout edits in undo and redo', async () => {
+    const document = {
+      schemaVersion: 1, pages: { 'about-us': { title: 'About us', blocks: [] } },
+    };
+    service.getSettingsGroup.mockImplementation(async (group) => group === 'storefrontDesign' ? { document } : settings.homepage);
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Custom pages', exact: true }));
+    const layout = within(await screen.findByRole('dialog', { name: 'Storefront layouts' }));
+    const title = layout.getByRole('textbox', { name: 'Page title' });
+    expect(title).toHaveValue('About us');
+    fireEvent.change(title, { target: { value: 'About our store' } });
+    fireEvent.click(layout.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo section change' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Custom pages', exact: true }));
+    const reopened = within(await screen.findByRole('dialog', { name: 'Storefront layouts' }));
+    expect(reopened.getByRole('textbox', { name: 'Page title' })).toHaveValue('About us');
+    fireEvent.click(reopened.getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Redo section change' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(service.saveDesignDraft).toHaveBeenCalledOnce());
+    expect(service.saveDesignDraft.mock.calls[0][0]).toContainEqual(expect.objectContaining({
+      group: 'storefrontDesign', key: 'document', value: { ...document, pages: { 'about-us': { title: 'About our store', blocks: [] } } },
+    }));
+  });
+
   it.each([
     ['Product', 'productPage', 'productSlugs', '/products'],
     ['Category', 'categoryPage', 'categorySlugs', '/category'],
@@ -212,7 +253,7 @@ describe('Store Designer section editing', () => {
     service.getDesignDraft.mockResolvedValueOnce({ draft: oldDraft, conflicts });
     mount();
     await screen.findByRole('button', { name: 'Preview Old template hero' });
-    expect(screen.getByText(/editor is showing your draft, not the live design/)).toBeInTheDocument();
+    expect(screen.getByText(/published storefront changed after this draft/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled();
     expect(screen.getByRole('status')).toHaveTextContent('Publishing unavailable: resolve design conflicts.');
     fireEvent.click(await screen.findByRole('button', { name: 'Use live storefront' }));
@@ -224,7 +265,7 @@ describe('Store Designer section editing', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Archive draft and load live' }));
     await waitFor(() => expect(service.discardDesignDraft).toHaveBeenCalledWith(46));
     expect(await screen.findByRole('button', { name: 'Preview Homepage hero' })).toBeInTheDocument();
-    expect(screen.queryByText(/editor is showing your draft, not the live design/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/published storefront changed after this draft/)).not.toBeInTheDocument();
     expect(service.publishDesignDraft).not.toHaveBeenCalled();
   });
 

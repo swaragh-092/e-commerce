@@ -1,11 +1,26 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Box, CardMedia, Grid, Typography } from '@mui/material';
+import { useCallback, useEffect, useState } from 'react';
+import { Box, CardMedia, Grid } from '@mui/material';
+import OpenInFullRoundedIcon from '@mui/icons-material/OpenInFullRounded';
 import { getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import ProductImageViewer from './ProductImageViewer';
 
-const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnailAlignment = 'horizontal', productName }) => {
-  const clamp = (value) => Math.min(100, Math.max(0, value));
+function followImagePointer(event) {
+  if (event.pointerType !== 'mouse') return;
+  const frame = event.currentTarget;
+  const { left, top, width, height } = frame.getBoundingClientRect();
+  frame.style.setProperty('--product-zoom-x', `${(event.clientX - left) / width * 100}%`);
+  frame.style.setProperty('--product-zoom-y', `${(event.clientY - top) / height * 100}%`);
+  frame.setAttribute('data-zooming', '');
+}
+
+function resetImageZoom(event) {
+  event.currentTarget.removeAttribute('data-zooming');
+}
+
+const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnailAlignment = 'horizontal', productName, mediaFit = 'contain', wideGallery = false }) => {
   const imageKey = (img) => img.id || img.mediaId || img.media?.id || img.url;
   const isVertical = thumbnailAlignment === 'vertical';
+  const cover = mediaFit === 'cover';
   const thumbnailSize = isVertical ? 64 : 74;
 
   // Global product images should always remain visible for every selected variant.
@@ -24,6 +39,7 @@ const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnai
     .map((img) => ({ ...img, scope: 'variant', url: getMediaUrl(img.url || img.media?.url) || PLACEHOLDER_PRODUCT }));
   const sortedImages = [...globalImages, ...selectedVariantImages]
     .filter((img, index, allImages) => allImages.findIndex((candidate) => imageKey(candidate) === imageKey(img)) === index);
+  const showThumbnails = sortedImages.length > (cover ? 1 : 0);
   
   const variantDisplayImage = selectedVariantImages.find((i) => i.isPrimary) || selectedVariantImages[0];
   const globalDisplayImage = globalImages.find((i) => i.isPrimary) || globalImages[0];
@@ -31,19 +47,18 @@ const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnai
   const defaultImage = primaryImage?.url || PLACEHOLDER_PRODUCT;
 
   const [selectedImage, setSelectedImage] = useState(defaultImage);
-  const [zoom, setZoom] = useState({ active: false, x: 50, y: 50 });
+  const [failedImage, setFailedImage] = useState(null);
+  const [viewerImage, setViewerImage] = useState(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const canPreview = selectedImage !== PLACEHOLDER_PRODUCT && selectedImage !== failedImage;
+  const displayedImage = canPreview ? selectedImage : PLACEHOLDER_PRODUCT;
+  const viewerImages = sortedImages.filter(({ url }, index) => url !== PLACEHOLDER_PRODUCT && url !== failedImage
+    && index === sortedImages.findIndex((image) => image.url === url));
 
   useEffect(() => {
     setSelectedImage(defaultImage);
-    setZoom({ active: false, x: 50, y: 50 });
-  }, [defaultImage, selectedVariantId]); 
-
-  const handleZoomMove = useCallback((event) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = clamp(((event.clientX - rect.left) / rect.width) * 100);
-    const y = clamp(((event.clientY - rect.top) / rect.height) * 100);
-    setZoom({ active: true, x, y });
-  }, []);
+    setViewerOpen(false);
+  }, [defaultImage, selectedVariantId]);
 
   const handleThumbnailKeyDown = useCallback((event, url) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -62,7 +77,7 @@ const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnai
         alignItems: { xs: 'stretch', md: isVertical ? 'flex-start' : 'stretch' },
       }}
     >
-      {sortedImages.length > 0 && isVertical && (
+      {showThumbnails && isVertical && (
         <Box
           sx={{
             order: { xs: 2, md: 1 },
@@ -117,103 +132,86 @@ const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnai
         </Box>
       )}
       <Box
-        onMouseEnter={() => setZoom((prev) => ({ ...prev, active: true }))}
-        onMouseMove={handleZoomMove}
-        onMouseLeave={() => setZoom((prev) => ({ ...prev, active: false }))}
+        component={canPreview ? 'button' : 'div'}
+        {...(canPreview && {
+          type: 'button',
+          'aria-label': 'View full product image',
+          'aria-haspopup': 'dialog',
+          onPointerEnter: followImagePointer,
+          onPointerMove: followImagePointer,
+          onPointerLeave: resetImageZoom,
+          onPointerCancel: resetImageZoom,
+          onClick: (event) => {
+            resetImageZoom(event);
+            setViewerImage(selectedImage);
+            setViewerOpen(true);
+          },
+        })}
         sx={{
+          display: 'block',
           order: { xs: 1, md: isVertical ? 2 : 1 },
           flex: 1,
           width: '100%',
-          aspectRatio: '1 / 1',
-          minHeight: { xs: 320, sm: 460, md: 560 },
+          p: 0,
+          aspectRatio: wideGallery ? { xs: '1 / 1', md: '16 / 9' } : '1 / 1',
+          minHeight: cover || wideGallery ? 0 : { xs: 320, sm: 460, md: 560 },
           position: 'relative',
           backgroundColor: 'background.paper',
-          borderRadius: 1.5,
+          borderRadius: cover ? '16px' : 1.5,
           overflow: 'hidden',
-          cursor: { xs: 'default', md: 'zoom-in' },
+          cursor: canPreview ? 'zoom-in' : undefined,
+          touchAction: canPreview ? 'manipulation' : undefined,
           border: '1px solid',
           borderColor: 'divider',
-          boxShadow: '0 18px 48px rgba(15, 23, 42, 0.12)',
+          boxShadow: cover ? 'none' : '0 18px 48px rgba(15, 23, 42, 0.12)',
+          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 3 },
+          '@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)': {
+            '& img': {
+              transition: 'transform 200ms ease-out',
+              transformOrigin: 'var(--product-zoom-x, 50%) var(--product-zoom-y, 50%)',
+            },
+            '&[data-zooming]:hover img': { transform: 'scale(1.6)' },
+          },
         }}
       >
         <CardMedia
           component="img"
-          image={selectedImage}
+          image={displayedImage}
           alt={productName || 'Product image'}
           loading="eager"
           fetchpriority="high"
-          onError={onImageError(PLACEHOLDER_PRODUCT)}
+          onError={canPreview ? () => setFailedImage(selectedImage) : undefined}
           sx={{
             position: 'absolute',
-            top: 0,
+            inset: 0,
             width: '100%',
             height: '100%',
-            objectFit: 'contain',
-            p: { xs: 1, md: 2 },
-            transition: 'transform 180ms ease',
-            transform: { xs: 'none', md: zoom.active ? 'scale(1.035)' : 'scale(1)' },
-            '@media (prefers-reduced-motion: reduce)': {
-              transition: 'none',
-              transform: 'none',
-            },
+            objectFit: cover ? 'cover' : 'contain',
+            p: cover ? 0 : { xs: 1, md: 2 },
           }}
         />
-        <Box
+        {canPreview && <Box
+          component="span"
+          aria-hidden="true"
           sx={{
-            display: { xs: 'none', md: zoom.active ? 'block' : 'none' },
+            display: 'grid',
+            placeItems: 'center',
             position: 'absolute',
-            width: 128,
-            height: 128,
-            left: `calc(${zoom.x}% - 64px)`,
-            top: `calc(${zoom.y}% - 64px)`,
-            border: '2px solid',
-            borderColor: 'primary.main',
-            bgcolor: 'rgba(124, 92, 255, 0.12)',
-            boxShadow: '0 0 0 999px rgba(0,0,0,0.02)',
-            pointerEvents: 'none',
-          }}
-        />
-        <Typography
-          variant="caption"
-          sx={{
-            display: { xs: 'none', md: zoom.active ? 'none' : 'block' },
-            position: 'absolute',
-            left: '50%',
-            bottom: 12,
-            transform: 'translateX(-50%)',
-            px: 1.25,
-            py: 0.5,
-            borderRadius: 99,
-            bgcolor: 'rgba(0,0,0,0.72)',
+            insetBlockStart: { xs: 10, md: 14 },
+            insetInlineEnd: { xs: 10, md: 14 },
+            width: 36,
+            height: 36,
+            borderRadius: '50%',
+            border: '1px solid rgb(255 255 255 / 24%)',
+            bgcolor: 'rgb(12 22 27 / 74%)',
             color: '#fff',
             pointerEvents: 'none',
           }}
         >
-          Hover to zoom
-        </Typography>
+          <OpenInFullRoundedIcon fontSize="small" />
+        </Box>}
       </Box>
-      <Box
-        sx={{
-          display: { xs: 'none', md: zoom.active ? 'block' : 'none' },
-          position: 'absolute',
-          left: 'calc(100% + 20px)',
-          top: 0,
-          width: { md: 'clamp(280px, 30vw, 360px)', lg: 'clamp(320px, 32vw, 420px)' },
-          height: { md: 'clamp(380px, 42vw, 460px)', lg: 'clamp(460px, 48vw, 560px)' },
-          zIndex: 20,
-          borderRadius: 1.5,
-          border: '1px solid',
-          borderColor: 'divider',
-          bgcolor: 'background.paper',
-          backgroundImage: `url(${selectedImage})`,
-          backgroundRepeat: 'no-repeat',
-          backgroundSize: '260% 260%',
-          backgroundPosition: `${zoom.x}% ${zoom.y}%`,
-          boxShadow: '0 24px 70px rgba(15, 23, 42, 0.28)',
-          pointerEvents: 'none',
-        }}
-      />
-      {sortedImages.length > 0 && !isVertical && (
+      {showThumbnails && !isVertical && (
         <Grid container spacing={1} sx={{ order: 2 }}>
           {sortedImages.map((img) => (
             <Grid item key={`${img.scope}-${img.id || img.url}`}>
@@ -254,6 +252,14 @@ const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnai
           ))}
         </Grid>
       )}
+      <ProductImageViewer
+        open={viewerOpen}
+        images={viewerImages}
+        productName={productName}
+        selectedUrl={viewerImage}
+        onSelect={setViewerImage}
+        onClose={() => setViewerOpen(false)}
+      />
     </Box>
   );
 };

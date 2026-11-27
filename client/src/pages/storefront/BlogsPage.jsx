@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   Box,
   Breadcrumbs,
   Button,
@@ -12,10 +13,13 @@ import {
   Pagination,
   Skeleton,
   Stack,
+  TextField,
+  MenuItem,
   Typography,
 } from '@mui/material';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useMatch, useSearchParams } from 'react-router-dom';
 import PageSEO from '../../components/common/PageSEO';
+import EditorialPageBanner, { usePageContentDesign } from '../../components/storefront/EditorialPageBanner';
 import BlogService from '../../services/blogService';
 import { getMediaUrl } from '../../utils/media';
 import { useSettings } from '../../hooks/useSettings';
@@ -41,11 +45,18 @@ const BlogCardSkeleton = () => (
 );
 
 const BlogsPage = () => {
+  const resources = Boolean(useMatch('/resources'));
+  const basePath = resources ? '/resources' : '/blogs';
+  const design = usePageContentDesign('blog');
+  const editorial = design?.coverStyle === 'editorial';
+  const title = design?.title || (resources ? 'Resources' : 'Blogs');
   const [searchParams, setSearchParams] = useSearchParams();
   const [posts, setPosts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const { settings } = useSettings();
   const blogPage = settings?.blogPage || {};
   const listLayout = blogPage.listLayout || 'grid';
@@ -58,27 +69,33 @@ const BlogsPage = () => {
   const categorySlug = searchParams.get('category') || '';
 
   useEffect(() => {
+    let active = true;
     const fetchData = async () => {
       setLoading(true);
+      setLoadError(false);
       try {
         const [postsRes, categoriesRes] = await Promise.all([
           BlogService.getPublicPosts({ page, limit: 9, categorySlug }),
           BlogService.getPublicCategories(),
         ]);
+        if (!active) return;
         setPosts(postsRes.data || []);
         setMeta(postsRes.meta || { page: 1, totalPages: 1, total: 0 });
         setCategories(categoriesRes.data || []);
       } catch (error) {
+        if (!active) return;
+        setLoadError(true);
         setPosts([]);
         setCategories([]);
         setMeta({ page: 1, totalPages: 1, total: 0 });
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchData();
-  }, [page, categorySlug]);
+    return () => { active = false; };
+  }, [page, categorySlug, retry]);
 
   const updateParams = (nextPage, nextCategory) => {
     const params = new URLSearchParams();
@@ -94,28 +111,35 @@ const BlogsPage = () => {
   }, [isListLayout, isMasonryLayout]);
 
   return (
-    <Container maxWidth="xl" sx={{ py: { xs: 4, md: 6 } }}>
-      <PageSEO title="Blogs" description="Read the latest stories, updates, and guides from our store." />
+    <>
+    {editorial && <EditorialPageBanner title={title} image={design.image} compact />}
+    <Container maxWidth={editorial ? 'lg' : 'xl'} sx={{ py: { xs: 4, md: 6 } }}>
+      <PageSEO title={title} description="Read the latest stories, updates, and guides from our store." />
 
-      <Breadcrumbs aria-label="breadcrumb" sx={{ mb: 2 }}>
+      {!editorial && <><Breadcrumbs aria-label="breadcrumb" sx={{ mb: 2 }}>
         <MuiLink component={RouterLink} underline="hover" color="inherit" to="/">
           Home
         </MuiLink>
-        <Typography color="text.primary">Blogs</Typography>
+        <Typography color="text.primary">{title}</Typography>
       </Breadcrumbs>
 
       <Box sx={{ mb: 4 }}>
         <Typography variant="h4" component="h1" fontWeight="bold" gutterBottom>
-          Blogs
+          {title}
         </Typography>
         {!loading && (
           <Typography variant="body2" color="text.secondary">
             {meta.total} post{meta.total === 1 ? '' : 's'}{categorySlug ? ' in this category' : ''}
           </Typography>
         )}
-      </Box>
+      </Box></>}
 
-      <Stack direction="row" spacing={1} sx={{ mb: 4, flexWrap: 'wrap', gap: 1 }}>
+      {editorial ? (categories.length > 0 && <TextField select size="small" label="Category"
+        value={categories.some(({ slug }) => slug === categorySlug) ? categorySlug : ''}
+        onChange={(event) => updateParams(1, event.target.value)} sx={{ mb: 4, minWidth: 220 }}>
+        <MenuItem value="">All {resources ? 'resources' : 'posts'}</MenuItem>
+        {categories.map(({ id, slug, name }) => <MenuItem key={id || slug} value={slug}>{name}</MenuItem>)}
+      </TextField>) : <Stack direction="row" spacing={1} sx={{ mb: 4, flexWrap: 'wrap', gap: 1 }}>
         <Chip
           label="All"
           clickable
@@ -133,7 +157,7 @@ const BlogsPage = () => {
             sx={{ fontWeight: 600 }}
           />
         ))}
-      </Stack>
+      </Stack>}
 
       <Grid container spacing={3}>
         {loading
@@ -145,6 +169,7 @@ const BlogsPage = () => {
           : posts.map((post) => (
               <Grid item {...gridSize} key={post.id}>
                 <Card
+                  className={editorial ? 'editorial-resource-card' : undefined}
                   sx={{
                     height: '100%',
                     borderRadius: 4,
@@ -197,7 +222,7 @@ const BlogsPage = () => {
                     </Typography>
                     <Button
                       component={RouterLink}
-                      to={`/blogs/${post.slug}`}
+                      to={`${basePath}/${encodeURIComponent(post.slug)}`}
                       variant="contained"
                       sx={{ mt: 2.5, alignSelf: 'flex-start', borderRadius: 2.5, textTransform: 'none', fontWeight: 700 }}
                     >
@@ -209,10 +234,13 @@ const BlogsPage = () => {
             ))}
       </Grid>
 
-      {!loading && posts.length === 0 && (
+      {loadError && <Alert severity="error" action={<Button color="inherit" onClick={() => setRetry((value) => value + 1)}>Retry</Button>}>
+        {resources ? 'Resources could not be loaded.' : 'Blog posts could not be loaded.'}
+      </Alert>}
+      {!loading && !loadError && posts.length === 0 && (
         <Box sx={{ py: 10, textAlign: 'center' }}>
           <Typography variant="h5" component="h2" fontWeight={800} gutterBottom>
-            No blog posts found
+            {resources ? 'No resources found' : 'No blog posts found'}
           </Typography>
           <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
             There are no published posts in this section yet.
@@ -237,6 +265,7 @@ const BlogsPage = () => {
         </Box>
       )}
     </Container>
+    </>
   );
 };
 

@@ -47,6 +47,7 @@ describe('API refresh retry behavior', () => {
     await expect(api.get('/users/me')).rejects.toThrow('Unauthorized');
     expect(api.defaults.adapter).toHaveBeenCalledTimes(2);
     expect(unauthorized).toHaveBeenCalledTimes(1);
+    expect(unauthorized.mock.calls[0][0].detail).toEqual({ hadSession: false });
     window.removeEventListener('auth:unauthorized', unauthorized);
   });
   it('does not replay a stale request under a newly signed-in account', async () => {

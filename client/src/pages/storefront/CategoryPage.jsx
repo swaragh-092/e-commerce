@@ -1,3 +1,4 @@
+import { StorefrontTemplate } from '../../components/storefront/TemplateBlocks';
 import React, { useState, useEffect } from 'react';
 import {
     Box, Breadcrumbs, Container, Grid, Link as MuiLink,
@@ -292,6 +293,7 @@ const CategoryPage = () => {
     const customSchema = parseSchemaOverride(category?.schemaOverride, 'category');
 
     return (
+        <StorefrontTemplate page="category" recordId={category?.id}>
         <Container maxWidth={isCompact ? 'lg' : 'xl'} sx={{ py: 4 }}>
             <PageSEO
                 title={category?.metaTitle || pageTitle}
@@ -479,6 +481,7 @@ const CategoryPage = () => {
                 </Box>
             </Drawer>
         </Container>
+        </StorefrontTemplate>
     );
 };
 

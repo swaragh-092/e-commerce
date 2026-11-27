@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Box, Typography, Button, Chip, Paper, Stack, Dialog, DialogTitle, DialogContent, DialogActions } from '@mui/material';
 import RestoreIcon from '@mui/icons-material/Restore';
+import { Link } from 'react-router-dom';
 
 const ThemeHistoryPanel = ({ activations, onRollback, loading }) => {
   const [pendingRollback, setPendingRollback] = useState(null);
@@ -12,14 +13,18 @@ const ThemeHistoryPanel = ({ activations, onRollback, loading }) => {
   }, [onRollback, pendingRollback]);
 
   if (!activations?.length) {
-    return <Typography color="text.secondary">No theme installations yet.</Typography>;
+    return <Paper variant="outlined" sx={{ p: 3 }}>
+      <Typography variant="subtitle1" fontWeight={700}>No direct installs</Typography>
+      <Typography color="text.secondary">Designs published from a draft appear in Store Designer’s version history.</Typography>
+      {onRollback && <Button component={Link} to="/admin/store-designer" sx={{ mt: 1 }}>Open Store Designer</Button>}
+    </Paper>;
   }
 
   return (
     <Stack spacing={1.5}>
       {activations.map((a) => (
         <Paper key={a.id} variant="outlined" sx={{ p: 2 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
             <Box>
               <Typography variant="subtitle2">{a.themeName} {a.themeVersion && `v${a.themeVersion}`}</Typography>
               <Typography variant="caption" color="text.secondary">

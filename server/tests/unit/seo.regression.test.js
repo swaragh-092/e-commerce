@@ -75,6 +75,22 @@ describe('SEO regression coverage', () => {
     expect(db.Category.findAll.mock.calls[0][0].include[0].where).toEqual({ status: 'published', isEnabled: true });
     expect(db.Brand.findAll.mock.calls[0][0].where).toEqual({ isActive: true });
   });
+  it('resolves published custom page metadata and filters noindex pages from the sitemap', async () => {
+    db.Setting.findAll.mockResolvedValue([{ key: 'pages', value: true }]);
+    db.Setting.findOne.mockImplementation(async ({ where }) => where.group === 'storefrontDesign' ? {
+      value: { schemaVersion: 1, pages: {
+        'our-story': { title: 'Our story', description: 'Meet our growers', blocks: [] },
+        'private-note': { title: 'Private note', blocks: [] },
+      } },
+    } : null);
+    db.SeoOverride.findAll.mockResolvedValue([{ path: '/private-note', noIndex: true }]);
+    const metadata = await seo.getMetadataByPath('/our-story/');
+    expect(metadata).toMatchObject({ type: 'website', title: 'Our story', description: 'Meet our growers', canonicalUrl: 'https://shop.test/our-story' });
+    const xml = await seo.generateSitemap();
+    expect(xml).toContain('<loc>https://shop.test/our-story</loc>');
+    expect(xml).not.toContain('/private-note');
+    expect(await seo.getMetadataByPath('/unpublished-story')).toMatchObject({ noIndex: true });
+  });
   it('applies product overrides after checking public visibility and preserves the product schema', async () => {
     db.SeoOverride.findOne.mockResolvedValue({ metaTitle: 'Better seed title' });
     await expect(seo.getMetadataByPath('/products/draft')).rejects.toMatchObject({ statusCode: 404 });

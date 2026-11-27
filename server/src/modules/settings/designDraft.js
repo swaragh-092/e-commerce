@@ -1,5 +1,6 @@
 'use strict';
 
+const { registry, target } = require('./storefrontDesign');
 const DESIGN_DRAFT_KEY = 'store';
 
 // These are the groups the Store Designer can stage. Payment, shipping,
@@ -25,10 +26,13 @@ const DESIGN_DRAFT_GROUPS = Object.freeze([
   'ordersPage',
   'accountPage',
   'advanced',
+  registry.group,
 ]);
 
 const isDesignDraftTarget = (group, key) => (
-  DESIGN_DRAFT_GROUPS.includes(group) && (group !== 'advanced' || key === 'customCSS')
+  DESIGN_DRAFT_GROUPS.includes(group)
+  && (group !== 'advanced' || key === 'customCSS')
+  && (group !== registry.group || target(group, key))
 );
 
 module.exports = {

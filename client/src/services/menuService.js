@@ -6,6 +6,11 @@ const MenuService = {
     return response.data;
   },
 
+  getPublicMenuBySlug: async (slug, params) => {
+    const response = await api.get(`/menus/slug/public/${encodeURIComponent(slug)}`, { params });
+    return response.data;
+  },
+
   getPublicMenuChildren: async (menuId, itemId, params) => {
     const response = await api.get(`/menus/public/${encodeURIComponent(menuId)}/items/${encodeURIComponent(itemId)}/children`, { params });
     return response.data;

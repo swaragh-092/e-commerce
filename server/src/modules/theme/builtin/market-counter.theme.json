@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 4,
+  "meta": {
+    "slug": "market-counter",
+    "name": "Market Counter",
+    "version": "1.0.0",
+    "author": "Swaragh",
+    "description": "A compact, catalogue-first design with minimal page introductions.",
+    "category": "general",
+    "tags": [
+      "storefront-layouts"
+    ]
+  },
+  "capabilities": {
+    "storefrontDesign": true,
+    "customCode": false
+  },
+  "design": {
+    "theme": {}
+  },
+  "storefrontDesign": {
+    "schemaVersion": 1,
+    "styles": {
+      "primaryColor": "#72331C",
+      "secondaryColor": "#847133",
+      "backgroundColor": "#FBF7EF",
+      "surfaceColor": "#FFFFFF",
+      "textColor": "#272019",
+      "headerStyle": "solid"
+    },
+    "shell": {
+      "header": "market-header",
+      "footer": "market-footer"
+    },
+    "parts": {
+      "market-header": {
+        "label": "Compact header",
+        "region": "header",
+        "blocks": [
+          {
+            "id": "market-nav",
+            "type": "native-header"
+          },
+          {
+            "id": "market-announcement",
+            "type": "native-announcement"
+          }
+        ]
+      },
+      "market-footer": {
+        "label": "Market footer",
+        "region": "footer",
+        "blocks": [
+          {
+            "id": "footer-list",
+            "type": "group",
+            "props": {
+              "tone": "surface",
+              "width": "wide",
+              "columns": "2",
+              "spacing": "comfortable"
+            },
+            "children": [
+              {
+                "id": "shop-link",
+                "type": "link",
+                "props": {
+                  "label": "Shop the catalogue",
+                  "url": "/products"
+                }
+              },
+              {
+                "id": "shop-visit",
+                "type": "contact-office",
+                "props": {
+                  "title": "Market counter",
+                  "address": "25 Market Street"
+                }
+              }
+            ]
+          },
+          {
+            "id": "existing-footer",
+            "type": "native-footer"
+          }
+        ]
+      }
+    },
+    "templates": {
+      "market-home": {
+        "label": "Catalogue-first home",
+        "route": "home",
+        "blocks": [
+          {
+            "id": "market-categories",
+            "type": "category-links",
+            "props": {
+              "title": "Shop by category",
+              "columns": "3"
+            }
+          },
+          {
+            "id": "main-content",
+            "type": "page-content"
+          }
+        ]
+      },
+      "market-catalogue": {
+        "label": "Compact catalogue",
+        "route": "collection",
+        "blocks": [
+          {
+            "id": "main-content",
+            "type": "page-content"
+          },
+          {
+            "id": "shop-links",
+            "type": "group",
+            "props": {
+              "tone": "surface",
+              "width": "narrow",
+              "spacing": "compact"
+            },
+            "children": [
+              {
+                "id": "return-home",
+                "type": "link",
+                "props": {
+                  "label": "Browse categories",
+                  "url": "/"
+                }
+              }
+            ]
+          }
+        ],
+        "layout": "compact-b2b-list"
+      },
+      "market-product": {
+        "label": "Product with purchase panel",
+        "route": "product",
+        "blocks": [
+          {
+            "id": "main-content",
+            "type": "page-content"
+          }
+        ],
+        "layout": "sticky-purchase-panel"
+      }
+    },
+    "routes": {
+      "home": "market-home",
+      "collection": "market-catalogue",
+      "product": "market-product"
+    }
+  }
+}

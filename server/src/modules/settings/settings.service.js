@@ -11,6 +11,7 @@ const { buildFeatures, isTier1Feature, TIER1_KEYS } = require('../../config/mode
 const { getPermissionsForUser, PERMISSIONS } = require('../../config/permissions');
 const { invalidateFeature } = require('../../middleware/featureGate.middleware');
 const { DESIGN_SETTINGS_GROUPS, isDesignSettingTarget } = require('./designSettings');
+const { registry: storefrontDesign, target: isStorefrontDesign, assertStorefrontDesign } = require('./storefrontDesign');
 const {
   PUBLIC_SETTING_GROUP_NAMES,
   pickPublicSettings,
@@ -280,6 +281,7 @@ const getAll = async () => {
     theme: { ...defaultSettings.theme },
     componentStyles: { ...defaultSettings.componentStyles },
     sectionPresets: { ...defaultSettings.sectionPresets },
+    [storefrontDesign.group]: {},
     features: { ...defaultSettings.features },
     visibility: { ...defaultSettings.visibility },
     payments: { ...defaultSettings.payments },
@@ -364,7 +366,7 @@ const getPublicGroup = async (groupName) => {
 const getByGroup = async (groupName, options = {}) => {
   const { maskSensitive = true } = options;
   const validGroups = ['theme', 'componentStyles', 'sectionPresets', 'features', 'visibility', 'payments', 'sales', 'seo', 'general', 'orders', 'shipping', 'tax', 'sku', 'logo', 'hero', 'auth', 'footer', 'announcement', 'nav', 'catalog', 'homepage', 'productPage', 'categoryPage', 'blogPage', 'brandsPage', 'cartPage', 'accountPage', 'checkoutPage', 'wishlistPage', 'searchPage', 'notFoundPage', 'ordersPage', 'admin', 'invoice', 'gateway_credentials', 'messaging_credentials', 'messaging', 'ai', 'ai_credentials', 'advanced', 'analytics_reports'];
-  if (!validGroups.includes(groupName)) {
+  if (groupName !== storefrontDesign.group && !validGroups.includes(groupName)) {
     throw new AppError('VALIDATION_ERROR', 400, 'Invalid setting group');
   }
 
@@ -488,6 +490,9 @@ const resetDesignSetting = async ({ group, key }, actingUserId, actingUser = nul
 
 const updateKey = async (key, value, group, actingUserId, actingUser = null) => {
   const resolvedGroup = resolveSettingGroup(key, group);
+  if (resolvedGroup === storefrontDesign.group) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Publish storefront layouts through Store Designer.');
+  }
   validateUnitCatalogSetting(key, value, resolvedGroup);
   ensureNotificationRecipientsAllowed([{ key, group: resolvedGroup, value }], actingUser);
   validateOrderSettings([{ key, value, group: resolvedGroup }]);
@@ -566,7 +571,7 @@ const updateKey = async (key, value, group, actingUserId, actingUser = null) => 
 };
 
 const bulkUpdate = async (settingsInput, actingUserId, actingUser = null, options = {}) => {
-  const { transaction: outerTransaction = null } = options;
+  const { transaction: outerTransaction = null, allowStorefrontDesign = false } = options;
   const validGroups = ['theme', 'componentStyles', 'sectionPresets', 'features', 'visibility', 'payments', 'sales', 'seo', 'general', 'orders', 'shipping', 'tax', 'sku', 'logo', 'hero', 'auth', 'footer', 'announcement', 'nav', 'catalog', 'homepage', 'productPage', 'categoryPage', 'blogPage', 'brandsPage', 'cartPage', 'accountPage', 'checkoutPage', 'wishlistPage', 'searchPage', 'notFoundPage', 'ordersPage', 'admin', 'invoice', 'gateway_credentials', 'messaging_credentials', 'messaging', 'ai', 'ai_credentials', 'advanced', 'analytics_reports'];
   const credentialGroups = ['gateway_credentials', 'messaging_credentials', 'ai_credentials'];
 
@@ -580,6 +585,12 @@ const bulkUpdate = async (settingsInput, actingUserId, actingUser = null, option
     validateOrderSettings(settingsArray);
     validateEnquiryEmailSettings(settingsArray);
     for (const setting of settingsArray) {
+        if (setting.group === storefrontDesign.group) {
+            if (!allowStorefrontDesign || !outerTransaction || !isStorefrontDesign(setting.group, setting.key)) {
+                throw new AppError('VALIDATION_ERROR', 400, 'Publish storefront layouts through Store Designer.');
+            }
+            assertStorefrontDesign(setting.value);
+        }
         validateUnitCatalogSetting(setting.key, setting.value, setting.group);
         if (setting.group === 'shipping') validateShippingSetting(setting.key, setting.value);
         if (setting.group === 'shipping' && setting.key === 'defaultPackage') validateDefaultPackage(setting.value);

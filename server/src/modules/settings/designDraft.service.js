@@ -8,6 +8,7 @@ const AuditService = require('../audit/audit.service');
 const AppError = require('../../utils/AppError');
 const { getPermissionsForUser, PERMISSIONS } = require('../../config/permissions');
 const { DESIGN_DRAFT_KEY, DESIGN_DRAFT_GROUPS, isDesignDraftTarget } = require('./designDraft');
+const { registry: storefrontDesign, target: isStorefrontDesign, assertStorefrontDesign, lockStorefrontDesign } = require('./storefrontDesign');
 
 const { TEMPLATE_ASSIGNMENT_KEYS, buildAlternateTemplatesSchema } = require('./alternateTemplates');
 const { productBlockPlacementSchema, productDetailsOrderSchema, themeHeaderLinksSchema } = require('../theme/theme.validation');
@@ -99,6 +100,7 @@ const normalizePayload = (settings) => {
     if (operation === 'upsert' && !Object.prototype.hasOwnProperty.call(entry, 'value')) {
       throw new AppError('VALIDATION_ERROR', 400, `Design draft setting '${group}.${key}' is missing a value.`);
     }
+    if (operation === 'upsert' && isStorefrontDesign(group, key)) assertStorefrontDesign(entry.value);
     const templateSchema = alternateTemplateSchemas[group];
     if (operation === 'upsert' && group === 'nav' && key === 'headerLinks') {
       const { error } = themeHeaderLinksSchema.validate(entry.value, { convert: false });
@@ -296,6 +298,8 @@ const publishDraft = async ({ expectedRevision, conflictToken, draftKey = DESIGN
   assertRevision(draft, expectedRevision);
   assertDraftPermissions(draft.payload || [], user);
 
+  const designChange = draft.payload?.find(({ group, key }) => isStorefrontDesign(group, key));
+  if (designChange) await lockStorefrontDesign(sequelize, t);
   const currentSnapshot = await readLiveSnapshot(t, { lock: true });
   const conflicts = findPublishConflicts(draft.baseSnapshot || {}, currentSnapshot, draft.payload || []);
   const reviewedToken = conflicts.length
@@ -315,7 +319,10 @@ const publishDraft = async ({ expectedRevision, conflictToken, draftKey = DESIGN
 
   const writes = (draft.payload || []).filter((entry) => entry.operation !== 'delete');
   const deletes = (draft.payload || []).filter((entry) => entry.operation === 'delete');
-  if (writes.length) await SettingsService.bulkUpdate(writes, user.id, user, { transaction: t });
+  if (writes.length) await SettingsService.bulkUpdate(writes, user.id, user, {
+    transaction: t,
+    ...(designChange && { allowStorefrontDesign: true }),
+  });
   for (const { group, key } of deletes) {
     await Setting.destroy({ where: { group, key }, transaction: t });
   }
@@ -327,9 +334,13 @@ const publishDraft = async ({ expectedRevision, conflictToken, draftKey = DESIGN
     transaction: t,
   });
   const publishedRevision = Math.max(Number(draft.revision) || 1, (Number(lastPublishedRevision) || 0) + 1);
+  const previousDesign = currentSnapshot[storefrontDesign.group]?.[storefrontDesign.key];
+  const versionPayload = !designChange && previousDesign
+    ? [...(draft.payload || []), { group: storefrontDesign.group, key: storefrontDesign.key, operation: 'upsert', value: previousDesign }]
+    : draft.payload;
   const version = await DesignDraftVersion.create(buildPublishedVersion({
     revision: publishedRevision,
-    payload: draft.payload,
+    payload: versionPayload,
   }, user.id, publishedAt), { transaction: t });
   const published = await draft.update({
     status: 'published',
@@ -365,17 +376,22 @@ const restorePublishedVersion = async ({ versionId, expectedRevision }, user) =>
   });
   if (!version) throw new AppError('NOT_FOUND', 404, 'Published design version not found.');
 
-  const payload = normalizePayload(version.payload || []);
-  assertDraftPermissions(payload, user);
-
   const draft = await findDraft(t, { lock: true });
   if (draft?.status === 'draft') assertRevision(draft, expectedRevision);
 
   if (draft?.status === 'draft') await archiveDraft(draft, user.id, t);
+  const currentSnapshot = await readLiveSnapshot(t, { lock: true });
   const baseSnapshot = { ...(draft?.status === 'draft'
     ? draft.baseSnapshot
-    : await readLiveSnapshot(t, { lock: true })) };
+    : currentSnapshot) };
   delete baseSnapshot.templateSource;
+  const payload = normalizePayload(version.payload || []);
+  const hasDesignEntry = payload.some(({ group, key }) => isStorefrontDesign(group, key));
+  if (!hasDesignEntry && (currentSnapshot[storefrontDesign.group]?.[storefrontDesign.key]
+      || draft?.payload?.some(({ group, key }) => isStorefrontDesign(group, key)))) {
+    payload.push({ group: storefrontDesign.group, key: storefrontDesign.key, operation: 'delete' });
+  }
+  assertDraftPermissions(payload, user);
 
   const nextRevision = (Number(draft?.revision) || 0) + 1;
   const restored = draft

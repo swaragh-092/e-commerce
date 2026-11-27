@@ -1,76 +1,121 @@
-import { useState, useContext } from 'react';
-import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Box, Typography, ToggleButtonGroup, ToggleButton, FormControlLabel, MenuItem, Switch, TextField } from '@mui/material';
+import { useState, useContext, useEffect } from 'react';
+import {
+  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle,
+  FormControlLabel, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  useMediaQuery, useTheme,
+} from '@mui/material';
 import DesktopWindowsIcon from '@mui/icons-material/DesktopWindows';
 import TabletMacIcon from '@mui/icons-material/TabletMac';
 import PhoneIphoneIcon from '@mui/icons-material/PhoneIphone';
 import { DESIGN_PAGE_REGISTRY } from '../../../utils/designRegistry';
-import StorefrontTemplatePreview from './StorefrontTemplatePreview';
 import { SettingsContext } from '../../../context/ThemeContext';
+import { registry } from '../../../utils/storefrontDesign';
+import { useDesignerPreviewPath } from '../../../hooks/useDesignerPreviewPath';
+import themeService from '../../../services/themeService';
+import LiveStorefrontPreview from '../settings/LiveStorefrontPreview';
 
-const ThemePreviewModal = ({ open, onClose, packageData, comparisonPackage, onApply }) => {
+const previewScopes = ['design', 'layoutStyle', 'homepageSections', 'pageTemplates', 'componentStyles', 'sectionPresets', 'storefrontDesign'];
+
+function ShopPreview({ template, device, path, settings, includeSample }) {
+  const [result, setResult] = useState(null);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!template) return undefined;
+    let active = true;
+    const scopes = includeSample ? [...previewScopes, 'demoContent'] : previewScopes;
+    themeService.previewTheme(template, scopes).then((preview) => {
+      if (active) setResult({ template, includeSample, preview });
+    }).catch((error) => {
+      if (active) setResult({ template, includeSample, error: error?.response?.data?.error?.message || 'Unable to load this template.' });
+    });
+    return () => { active = false; };
+  }, [template, includeSample, retry]);
+  if (template && (result?.template !== template || result.includeSample !== includeSample)) {
+    return <Box role="status" aria-label="Loading template preview" sx={{ p: 3 }}><CircularProgress size={24} /></Box>;
+  }
+  if (template && result?.error) {
+    return <Alert severity="error" action={<Button color="inherit" onClick={() => { setResult(null); setRetry((value) => value + 1); }}>Retry</Button>}>{result.error}</Alert>;
+  }
+  const preview = template ? result?.preview : null;
+  const merged = { ...settings };
+  for (const [group, values] of Object.entries(preview?.mergedSettings || {})) {
+    merged[group] = group === registry.group ? values : { ...merged[group], ...values };
+  }
+  return (
+    <Stack spacing={1}>
+      {preview?.warnings?.map((warning) => <Alert severity="warning" key={warning}>{warning}</Alert>)}
+      <LiveStorefrontPreview settings={merged} device={device} path={path}
+        showToolbar={false} showStatusText={false} frameHeight="min(66dvh, 800px)" />
+    </Stack>
+  );
+}
+
+function PreviewWorkspace({ packageData, comparisonPackage, onClose, onApply }) {
   const [mode, setMode] = useState('desktop');
-  const [compare, setCompare] = useState(false);
+  const [compareWithLive, setCompareWithLive] = useState(false);
+  const [includeSample, setIncludeSample] = useState(false);
   const [page, setPage] = useState('home');
+  const [retryPath, setRetryPath] = useState(0);
+  const theme = useTheme();
+  const small = useMediaQuery(theme.breakpoints.down('sm'));
   const { settings } = useContext(SettingsContext) || {};
-
-  if (!packageData) return null;
-
-  const pages = DESIGN_PAGE_REGISTRY.filter(({ key }) => key === 'home'
-    || Array.isArray(packageData.pageTemplates?.[key]?.productRows) || Array.isArray(packageData.pageTemplates?.[key]?.sections)
-    || Array.isArray(comparisonPackage?.pageTemplates?.[key]?.productRows) || Array.isArray(comparisonPackage?.pageTemplates?.[key]?.sections));
-  const activePage = pages.some(({ key }) => key === page) ? page : 'home';
+  const designs = [packageData, comparisonPackage].filter(Boolean);
+  const comparing = Boolean(comparisonPackage || compareWithLive);
+  const pages = Object.entries(registry.routes).filter(([key]) => key === 'home'
+    || designs.some((template) => template.storefrontDesign?.routes?.[key]
+      || template.pageTemplates?.[key]
+      || (key === 'brands' && template.pageTemplates?.brand)));
+  if (!comparing) Object.entries(packageData.storefrontDesign?.pages || {}).forEach(([slug, custom]) => {
+    pages.push([`custom:${slug}`, { path: `/${slug}`, label: custom.title }]);
+  });
+  const selectedPage = pages.some(([key]) => key === page) ? page : 'home';
+  const pageSpec = pages.find(([key]) => key === selectedPage)?.[1];
+  const path = useDesignerPreviewPath(selectedPage, pageSpec?.path || DESIGN_PAGE_REGISTRY.find(({ key }) => key === selectedPage)?.previewPath || '/', retryPath);
+  const columns = comparisonPackage ? designs : compareWithLive ? [packageData, null] : designs;
+  const columnMinWidth = mode === 'tablet' ? 768 : mode === 'mobile' ? 375 : 420;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xl" fullWidth PaperProps={{ sx: { height: '90vh' } }}>
-      <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
-        <span>{comparisonPackage ? 'Compare templates' : `Preview: ${packageData.meta?.name}`}</span>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          {pages.length > 1 && (
-            <TextField select size="small" label="Preview page" value={activePage}
-              onChange={(event) => setPage(event.target.value)} sx={{ minWidth: 140 }}>
-              {pages.map(({ key, label }) => <MenuItem key={key} value={key}>{label}</MenuItem>)}
-            </TextField>
-          )}
-          {!comparisonPackage && <FormControlLabel
-            control={<Switch size="small" checked={compare} onChange={(e) => setCompare(e.target.checked)} />}
-            label="Compare"
-            sx={{ mr: 0 }}
-          />}
-          <ToggleButtonGroup value={mode} exclusive onChange={(_, v) => v && setMode(v)} size="small">
-            <ToggleButton value="desktop" aria-label="Desktop"><DesktopWindowsIcon fontSize="small" /></ToggleButton>
-            <ToggleButton value="tablet" aria-label="Tablet"><TabletMacIcon fontSize="small" /></ToggleButton>
-            <ToggleButton value="mobile" aria-label="Mobile"><PhoneIphoneIcon fontSize="small" /></ToggleButton>
-          </ToggleButtonGroup>
-        </Box>
-      </DialogTitle>
-      <DialogContent dividers sx={{ p: 0, overflow: 'auto', bgcolor: '#f5f5f5' }}>
-        {comparisonPackage ? (
-          <Box sx={{ p: 2, display: 'flex', gap: 2 }}>
-            {[packageData, comparisonPackage].map((template, index) => (
-              <Box key={index} sx={{ flex: '1 0 0', minWidth: mode === 'mobile' ? 375 : mode === 'tablet' ? 768 : 480 }}>
-                <Typography variant="subtitle2" sx={{ mb: 1 }}>{template.meta?.name}</Typography>
-                <StorefrontTemplatePreview packageData={template} mode={mode} activePage={activePage} />
-              </Box>
+    <Dialog open onClose={onClose} maxWidth="xl" fullWidth fullScreen={small} aria-labelledby="template-preview-title"
+      PaperProps={{ sx: { height: { sm: '90dvh' }, m: { xs: 0, sm: 2 } } }}>
+      <DialogTitle id="template-preview-title" sx={{ pb: 1 }}>{comparisonPackage ? 'Compare templates' : packageData.meta?.name || 'Preview template'}</DialogTitle>
+      <Stack direction="row" flexWrap="wrap" useFlexGap gap={1.25} alignItems="center" sx={{ px: { xs: 2, md: 3 }, pb: 1.5 }}>
+        {pages.length > 1 && <TextField select size="small" label="Preview page" value={selectedPage}
+          onChange={(event) => setPage(event.target.value)} sx={{ minWidth: 145, maxWidth: '100%' }}>
+          {pages.map(([key, { label }]) => <MenuItem key={key} value={key}>{label}</MenuItem>)}
+        </TextField>}
+        <ToggleButtonGroup aria-label="Preview device" value={mode} exclusive onChange={(_, value) => value && setMode(value)} size="small">
+          <ToggleButton value="desktop" aria-label="Desktop"><DesktopWindowsIcon fontSize="small" /></ToggleButton>
+          <ToggleButton value="tablet" aria-label="Tablet"><TabletMacIcon fontSize="small" /></ToggleButton>
+          <ToggleButton value="mobile" aria-label="Mobile"><PhoneIphoneIcon fontSize="small" /></ToggleButton>
+        </ToggleButtonGroup>
+        {designs.some((template) => template.demoContent) && <FormControlLabel sx={{ m: 0 }}
+          control={<Switch size="small" checked={includeSample} onChange={(event) => setIncludeSample(event.target.checked)} />} label="Sample content" />}
+        {!comparisonPackage && <FormControlLabel sx={{ m: 0 }}
+          control={<Switch size="small" checked={compareWithLive} onChange={(event) => setCompareWithLive(event.target.checked)} />} label="Compare with published design" />}
+      </Stack>
+      <DialogContent dividers sx={{ p: { xs: 1, md: 2 }, bgcolor: 'background.default' }}>
+        {path.loading ? <Box role="status" aria-label="Loading preview page" sx={{ p: 2 }}><CircularProgress size={24} /></Box>
+          : path.error ? <Alert severity="info" action={<Button color="inherit" onClick={() => setRetryPath((value) => value + 1)}>Retry</Button>}>{path.error}</Alert>
+          : <Box sx={{
+            display: 'grid', gap: 2, alignItems: 'start',
+            gridTemplateColumns: comparing ? { xs: 'minmax(0, 1fr)', md: `repeat(2, minmax(${columnMinWidth}px, 1fr))` } : 'minmax(0, 1fr)',
+          }}>
+            {columns.map((template, index) => (
+              <Stack key={index} minWidth={0} spacing={1}>
+                {comparing && <Typography variant="subtitle2">{template?.meta?.name || 'Published design'}</Typography>}
+                <ShopPreview template={template} settings={settings} device={mode} path={path.path || '/'} includeSample={Boolean(template && includeSample)} />
+              </Stack>
             ))}
-          </Box>
-        ) : (
-          <Box sx={{ p: 2, display: 'flex', justifyContent: 'center' }}>
-            <StorefrontTemplatePreview
-              packageData={packageData}
-              mode={mode}
-              activePage={activePage}
-              currentSettings={compare ? settings : null}
-              compareMode={compare}
-            />
-          </Box>
-        )}
+          </Box>}
       </DialogContent>
-      <DialogActions>
+      <DialogActions sx={{ px: 2.5 }}>
         <Button onClick={onClose}>Close</Button>
-        {onApply && <Button variant="contained" onClick={() => onApply(packageData)}>Install Template</Button>}
+        {onApply && <Button variant="contained" onClick={() => onApply(packageData)}>Use template</Button>}
       </DialogActions>
     </Dialog>
   );
-};
+}
 
-export default ThemePreviewModal;
+export default function ThemePreviewModal({ open, packageData, ...props }) {
+  return open && packageData ? <PreviewWorkspace key={packageData.meta?.slug || packageData.meta?.name} packageData={packageData} {...props} /> : null;
+}

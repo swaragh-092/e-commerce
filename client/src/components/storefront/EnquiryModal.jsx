@@ -15,7 +15,7 @@ import { getVariantOptionLabel } from '../../utils/variantOptions';
 import api from '../../services/api';
 import { getCampaignAttribution } from '../../utils/campaignAttribution';
 
-const EnquiryModal = ({ open, onClose, product, cartItems }) => {
+const EnquiryModal = ({ open, onClose, product, cartItems, onSubmitted }) => {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -27,6 +27,7 @@ const EnquiryModal = ({ open, onClose, product, cartItems }) => {
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const timerRef = useRef(null);
+  const submittingRef = useRef(false);
   const variantLabel = getVariantOptionLabel(product?.selectedVariant);
 
   useEffect(() => {
@@ -45,6 +46,8 @@ const EnquiryModal = ({ open, onClose, product, cartItems }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submittingRef.current || successMsg) return;
+    submittingRef.current = true;
     setLoading(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -59,6 +62,10 @@ const EnquiryModal = ({ open, onClose, product, cartItems }) => {
 
     try {
       await api.post('/enquiries', payload);
+      if (onSubmitted) {
+        onSubmitted();
+        return;
+      }
       setSuccessMsg('Your enquiry has been submitted successfully! We will contact you soon.');
       
       timerRef.current = setTimeout(() => {
@@ -67,8 +74,9 @@ const EnquiryModal = ({ open, onClose, product, cartItems }) => {
         setFormData({ name: '', email: '', phone: '', message: '', quantity: 1 });
       }, 3000);
     } catch (err) {
-      setErrorMsg(err.response?.data?.message || 'Failed to submit enquiry. Please try again.');
+      setErrorMsg(err.response?.data?.error?.message || err.response?.data?.message || 'Failed to submit enquiry. Please try again.');
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -76,7 +84,7 @@ const EnquiryModal = ({ open, onClose, product, cartItems }) => {
   return (
     <Dialog open={open} onClose={loading ? undefined : onClose} maxWidth="sm" fullWidth>
       <DialogTitle>
-        {cartItems ? 'Enquire About Cart' : product ? `Enquire About ${product.name}` : 'General Enquiry'}
+        {onSubmitted ? 'Send enquiry' : cartItems ? 'Enquire About Cart' : product ? `Enquire About ${product.name}` : 'General Enquiry'}
       </DialogTitle>
       <DialogContent dividers>
         {variantLabel && <Typography sx={{ mb: 2 }}>Selected variant: {variantLabel}</Typography>}

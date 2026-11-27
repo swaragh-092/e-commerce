@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultSection, getSectionPresetGallery } from '../../../client/src/utils/sectionPresets';
 import { applyProductSourcePreset } from '../../../client/src/utils/productRowSources';
 import productRowContract from '../../../shared/product-row.json';
@@ -10,6 +10,103 @@ const fs = require('fs');
 const { packageSchema } = require('../../src/modules/theme/theme.validation');
 
 const BUILTIN_DIR = path.join(__dirname, '../../src/modules/theme/builtin');
+
+describe('Switching storefront layouts', () => {
+  const { sequelize, Setting, ThemePackage, ThemeActivation, DesignDraft, DesignDraftVersion } = require('../../src/modules');
+  const ThemeService = require('../../src/modules/theme/theme.service');
+  const drafts = require('../../src/modules/settings/designDraft.service');
+  const settings = require('../../src/modules/settings/settings.service');
+  const audit = require('../../src/modules/audit/audit.service');
+  const orbi = require('../../src/modules/theme/builtin/orbi-seeds.theme.json');
+  const market = require('../../src/modules/theme/builtin/market-counter.theme.json');
+  const legacy = require('../../src/modules/theme/builtin/b2b-catalog.theme.json');
+  const target = { group: 'storefrontDesign', key: 'document' };
+  const scopes = ['design', 'layoutStyle', 'homepageSections', 'storefrontDesign'];
+  const user = { id: 'designer' };
+  const tx = { LOCK: { UPDATE: 'UPDATE' } };
+  let live;
+
+  beforeEach(() => {
+    live = { [target.group]: { [target.key]: orbi.storefrontDesign } };
+    vi.spyOn(sequelize, 'transaction').mockImplementation((run) => run(tx));
+    vi.spyOn(sequelize, 'query').mockResolvedValue([]);
+    vi.spyOn(Setting, 'findAll').mockImplementation(async ({ where }) => where.group
+      .flatMap((group) => Object.entries(live[group] || {}).map(([key, value]) => ({ group, key, value }))));
+    vi.spyOn(Setting, 'destroy').mockImplementation(async ({ where: { group, key } }) => {
+      delete live[group]?.[key];
+      return 1;
+    });
+    vi.spyOn(settings, 'bulkUpdate').mockImplementation(async (rows) => {
+      for (const { group, key, value } of rows) (live[group] ||= {})[key] = value;
+    });
+    vi.spyOn(audit, 'log').mockResolvedValue(undefined);
+    vi.spyOn(ThemePackage, 'findOne').mockResolvedValue(null);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('previews and publishes an older template over Orbi and can stage another block-based layout', async () => {
+    let draft;
+    let versionPayload;
+    vi.spyOn(DesignDraft, 'findOne').mockImplementation(async () => draft);
+    vi.spyOn(DesignDraft, 'create').mockImplementation(async (values) => {
+      draft = {
+        ...values,
+        toJSON() { return { ...this }; },
+        async update(next) { return Object.assign(this, next); },
+      };
+      return draft;
+    });
+    vi.spyOn(DesignDraftVersion, 'max').mockResolvedValue(null);
+    vi.spyOn(DesignDraftVersion, 'create').mockImplementation(async (values) => {
+      versionPayload = values.payload;
+      return { toJSON: () => ({ ...values }) };
+    });
+
+    const preview = await ThemeService.preview(legacy, scopes);
+    expect(preview.mergedSettings[target.group]).toEqual({});
+    expect(preview.mergedSettings.homepage.sections).toEqual(legacy.layout.homepageSections);
+    expect(preview.changes).toContainEqual({ ...target, before: orbi.storefrontDesign, after: null });
+
+    const staged = await ThemeService.stageDraft(legacy, { scopes }, user);
+    expect(staged.payload).toContainEqual({ ...target, operation: 'delete' });
+    expect(live[target.group][target.key]).toEqual(orbi.storefrontDesign);
+    expect(Setting.destroy).not.toHaveBeenCalled();
+
+    await drafts.publishDraft({ expectedRevision: staged.revision }, user);
+    expect(live[target.group]).toEqual({});
+    expect(live.homepage.sections).toEqual(legacy.layout.homepageSections);
+    expect(versionPayload).toContainEqual({ ...target, operation: 'delete' });
+
+    const next = await ThemeService.stageDraft(market, { scopes }, user);
+    expect(next.payload).toContainEqual({
+      ...target, operation: 'upsert', value: { ...market.storefrontDesign, assignments: [] },
+    });
+  });
+
+  it('keeps the current layout on a style-only apply and restores it when a layout switch rolls back', async () => {
+    vi.spyOn(ThemeActivation, 'create').mockImplementation(async (values) => ({
+      ...values,
+      id: 'activation',
+      async update(next) { Object.assign(this, next); },
+      async reload() { return this; },
+      toJSON() { return { ...this }; },
+    }));
+
+    await ThemeService.apply(legacy, { scopes: ['design'] }, user);
+    expect(live[target.group][target.key]).toEqual(orbi.storefrontDesign);
+    expect(Setting.destroy).not.toHaveBeenCalled();
+
+    const activated = await ThemeService.apply(legacy, { scopes }, user);
+    expect(Setting.destroy).toHaveBeenCalledWith({ where: target, transaction: tx });
+    expect(activated.beforeSnapshot[target.group][target.key]).toEqual(orbi.storefrontDesign);
+    expect(activated.afterSnapshot[target.group]).toBeUndefined();
+
+    vi.spyOn(ThemeActivation, 'findByPk').mockResolvedValue(activated);
+    await ThemeService.rollback(activated.id, user);
+    expect(live[target.group][target.key]).toEqual(orbi.storefrontDesign);
+  });
+});
 
 describe('Theme JSON authoring files', () => {
   const { generateThemeJsonSchema, schemaPath } = require('../../src/scripts/generateThemeJsonSchema');
@@ -33,8 +130,9 @@ describe('Theme JSON authoring files', () => {
 describe('Theme package schema validation', () => {
   const builtinFiles = fs.readdirSync(BUILTIN_DIR).filter(f => f.endsWith('.theme.json'));
 
-  it('finds all 12 built-in templates', () => {
-    expect(builtinFiles.length).toBe(12);
+  it('finds the legacy and composable built-in templates', () => {
+    expect(builtinFiles.length).toBe(14);
+    expect(builtinFiles).toEqual(expect.arrayContaining(['orbi-seeds.theme.json', 'market-counter.theme.json']));
   });
 
   builtinFiles.forEach((file) => {

@@ -18,6 +18,7 @@ const {
 } = require('../index');
 const tagService = require('../product/tag.service');
 const { isGalleryPath, normalizeSeoPath } = require('./seoPaths');
+const { isDesignPageSlug, registry: designRegistry } = require('../settings/storefrontDesign');
 const { parseSchemaOverride } = require('./schemaOverride');
 const { buildFeatures } = require('../../config/modes');
 const featureGate = require('../../middleware/featureGate.middleware');
@@ -67,6 +68,11 @@ const toAbsoluteUrl = (baseUrl, pathname) => {
     return `${baseUrl}${pathname}`;
   }
 };
+
+async function getPublishedDesign() {
+  const row = await Setting.findOne({ where: { group: designRegistry.group, key: designRegistry.key } });
+  return row?.value?.schemaVersion === designRegistry.version ? row.value : null;
+}
 
 const formatPageTitle = (title, defaults = {}) => {
   const pageTitle = String(title || defaults.title || defaults.siteName || 'Store').trim();
@@ -153,6 +159,10 @@ class SeoService {
       attributes: ['slug', 'updatedAt'],
     }) : [];
     for (const page of pages) addUrl(`/p/${encodeURIComponent(page.slug)}`, page.updatedAt, 'monthly', '0.4');
+    if (features.pages) {
+      const design = await getPublishedDesign();
+      for (const slug of Object.keys(design?.pages || {}).filter(isDesignPageSlug)) addUrl(`/${slug}`, null, 'monthly', '0.4');
+    }
 
     const blogPosts = features.blogs ? await BlogPost.findAll({
       where: { status: 'published', publishedAt: { [Op.lte]: new Date() } },
@@ -227,9 +237,10 @@ class SeoService {
     if (tag) return formatEntity(tag, 'tag', `/tags/${encodeURIComponent(tag.slug)}`);
 
     const galleryUrl = new URL(urlPath, 'http://localhost');
-    if (isGalleryPath(galleryUrl.pathname)) {
+    const galleryMatch = galleryUrl.pathname.match(/^\/gallery(?:\/([a-z0-9-]+))?$/);
+    if (galleryMatch || isGalleryPath(galleryUrl.pathname)) {
       if (!(await featureGate.getResolvedFeature('gallery'))) throw new AppError('NOT_FOUND', 404, 'Gallery not found.');
-      const slug = galleryUrl.searchParams.get('album');
+      const slug = galleryMatch ? galleryMatch[1] : galleryUrl.searchParams.get('album');
       if (slug) {
         const gallery = await Gallery.findOne({
           where: { slug, isActive: true, isShowcase: true },
@@ -245,7 +256,7 @@ class SeoService {
     // Extract slug from common patterns: /products/slug or the legacy /product/slug
     const productMatch = urlPath.match(/^\/products?\/([^/]+)$/);
     const categoryMatch = urlPath.match(/^\/category\/([^/]+)$/);
-    const blogMatch = urlPath.match(/^\/blogs\/([^/]+)$/);
+    const blogMatch = urlPath.match(/^\/(?:blogs|resources)\/([^/]+)$/);
     const pageMatch = urlPath.match(/^\/p\/([^/]+)$/);
     const brandMatch = urlPath.match(/^\/brands\/([^/]+)$/);
 
@@ -332,11 +343,18 @@ class SeoService {
       throw new AppError('NOT_FOUND', 404, 'Brand not found.');
     }
 
-    if (urlPath === '/blogs' && !(await featureGate.getResolvedFeature('blogs'))) {
+    if (['/blogs', '/resources'].includes(urlPath) && !(await featureGate.getResolvedFeature('blogs'))) {
       throw new AppError('NOT_FOUND', 404, 'Blog page not found.');
     }
     if (urlPath === '/brands' && !(await featureGate.getResolvedFeature('brands'))) {
       throw new AppError('NOT_FOUND', 404, 'Brand page not found.');
+    }
+
+    const designSlug = urlPath.slice(1);
+    if (isDesignPageSlug(designSlug) && await featureGate.getResolvedFeature('pages')) {
+      const design = await getPublishedDesign();
+      const page = Object.hasOwn(design?.pages || {}, designSlug) && design.pages[designSlug];
+      if (page) return formatEntity({ metaTitle: page.title, metaDescription: page.description, ogImage: page.coverImage }, 'page', urlPath);
     }
 
     const defaults = await this._getGlobalDefaults();
@@ -344,6 +362,7 @@ class SeoService {
       '/': { title: defaults.homeTitle, description: defaults.homeDescription, path: '/' },
       '/products': { title: 'Products', description: 'Browse our products', path: '/products' },
       '/blogs': { title: 'Blogs', description: 'Read the latest stories, updates, and guides from our store.', path: '/blogs' },
+      '/resources': { title: 'Resources', description: 'Read the latest stories, updates, and guides from our store.', path: '/blogs' },
       '/brands': { title: 'Brands', description: 'Browse brands available in our store', path: '/brands' },
     }[urlPath];
     if (listingMetadata) {

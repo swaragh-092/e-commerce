@@ -7,7 +7,8 @@
       "enum": [
         1,
         2,
-        3
+        3,
+        4
       ]
     },
     "meta": {
@@ -37,6 +38,8 @@
     "sectionPresets": {
       "$ref": "#/definitions/schema101"
     },
+    "storefrontDesign": {},
+    "storefrontAssignments": {},
     "customCSS": false,
     "headScripts": false,
     "bodyScripts": false
@@ -47,6 +50,60 @@
     "design"
   ],
   "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "schemaVersion"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "enum": [
+              4
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "storefrontDesign": {
+            "$ref": "#/definitions/schema103"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "storefrontDesign": false
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "schemaVersion"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "enum": [
+              4
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "storefrontAssignments": {
+            "$ref": "#/definitions/schema119"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "storefrontAssignments": false
+        }
+      }
+    }
+  ],
   "definitions": {
     "schema2": {
       "type": "array",
@@ -138,8 +195,27 @@
                 {
                   "anyOf": [
                     {
-                      "type": "string",
-                      "maxLength": 2000
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 2000
+                            },
+                            {
+                              "enum": [
+                                "",
+                                null
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^\\/(?!\\/)[^\\\\\\s\"']*$",
+                          "maxLength": 2000
+                        }
+                      ]
                     },
                     {
                       "enum": [
@@ -171,8 +247,27 @@
                 {
                   "anyOf": [
                     {
-                      "type": "string",
-                      "maxLength": 2000
+                      "anyOf": [
+                        {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 2000
+                            },
+                            {
+                              "enum": [
+                                "",
+                                null
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^\\/(?!\\/)[^\\\\\\s\"']*$",
+                          "maxLength": 2000
+                        }
+                      ]
                     },
                     {
                       "enum": [
@@ -258,6 +353,9 @@
           "type": "boolean"
         },
         "sectionPresets": {
+          "type": "boolean"
+        },
+        "storefrontDesign": {
           "type": "boolean"
         },
         "customCode": {
@@ -17268,6 +17366,581 @@
         ]
       },
       "maxProperties": 30
+    },
+    "schema104": {
+      "type": "object",
+      "properties": {
+        "primaryColor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "enum": [
+                ""
+              ]
+            }
+          ]
+        },
+        "secondaryColor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "enum": [
+                ""
+              ]
+            }
+          ]
+        },
+        "backgroundColor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "enum": [
+                ""
+              ]
+            }
+          ]
+        },
+        "surfaceColor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "enum": [
+                ""
+              ]
+            }
+          ]
+        },
+        "textColor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "enum": [
+                ""
+              ]
+            }
+          ]
+        },
+        "fontFamily": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "enum": [
+                ""
+              ]
+            }
+          ]
+        },
+        "headingFont": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "enum": [
+                ""
+              ]
+            }
+          ]
+        },
+        "headerStyle": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "enum": [
+                ""
+              ]
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "schema105": {
+      "type": "object",
+      "properties": {
+        "header": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "footer": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "schema110": {
+      "type": "object",
+      "properties": {}
+    },
+    "schema111": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/schema110"
+      },
+      "maxItems": 24
+    },
+    "schema109": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "type": {
+          "enum": [
+            "native-announcement",
+            "store-announcement",
+            "back-to-top",
+            "native-header",
+            "menu-link",
+            "social-bar",
+            "social-link",
+            "native-footer",
+            "page-content",
+            "product-media",
+            "product-summary",
+            "product-purchase",
+            "product-details",
+            "product-reviews",
+            "product-related",
+            "group",
+            "hero",
+            "slideshow",
+            "metric",
+            "feature-story",
+            "text",
+            "image",
+            "portrait",
+            "gallery",
+            "tabs",
+            "accordion",
+            "link",
+            "contact-office",
+            "contact-form",
+            "sitemap-links",
+            "category-links",
+            "category-image",
+            "part"
+          ]
+        },
+        "props": {
+          "$ref": "#/definitions/schema110"
+        },
+        "children": {
+          "$ref": "#/definitions/schema111"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "visibility": {
+          "enum": [
+            "all",
+            "mobile",
+            "desktop"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "schema108": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/schema109"
+      },
+      "maxItems": 24
+    },
+    "schema107": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "region": {
+          "enum": [
+            "header",
+            "body",
+            "footer"
+          ]
+        },
+        "blocks": {
+          "$ref": "#/definitions/schema108"
+        }
+      },
+      "required": [
+        "label",
+        "region",
+        "blocks"
+      ],
+      "additionalProperties": false
+    },
+    "schema106": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/schema107"
+          }
+        ]
+      },
+      "maxProperties": 28
+    },
+    "schema113": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "route": {
+          "enum": [
+            "home",
+            "collection",
+            "product",
+            "category",
+            "search",
+            "brands",
+            "tags",
+            "sale",
+            "blog",
+            "content",
+            "gallery",
+            "wishlist",
+            "enquiry",
+            "cart",
+            "checkout",
+            "payment",
+            "auth",
+            "account",
+            "orders",
+            "not-found"
+          ]
+        },
+        "layout": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "blocks": {
+          "$ref": "#/definitions/schema108"
+        }
+      },
+      "required": [
+        "label",
+        "route",
+        "blocks"
+      ],
+      "additionalProperties": false
+    },
+    "schema112": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/schema113"
+          }
+        ]
+      },
+      "maxProperties": 42
+    },
+    "schema115": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 320
+            },
+            {
+              "enum": [
+                ""
+              ]
+            }
+          ]
+        },
+        "coverImage": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2048
+            },
+            {
+              "enum": [
+                ""
+              ]
+            }
+          ]
+        },
+        "coverStyle": {
+          "enum": [
+            "standard",
+            "editorial"
+          ]
+        },
+        "coverTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "blocks": {
+          "$ref": "#/definitions/schema108"
+        }
+      },
+      "required": [
+        "title",
+        "blocks"
+      ],
+      "additionalProperties": false
+    },
+    "schema114": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#/definitions/schema115"
+          }
+        ]
+      },
+      "maxProperties": 40
+    },
+    "schema116": {
+      "type": "object",
+      "properties": {
+        "home": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "collection": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "product": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "category": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "search": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "brands": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "tags": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "sale": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "blog": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "content": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "gallery": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "wishlist": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "enquiry": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "cart": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "checkout": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "payment": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "auth": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "account": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "orders": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "not-found": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "schema118": {
+      "type": "object",
+      "properties": {
+        "route": {
+          "enum": [
+            "home",
+            "collection",
+            "product",
+            "category",
+            "search",
+            "brands",
+            "tags",
+            "sale",
+            "blog",
+            "content",
+            "gallery",
+            "wishlist",
+            "enquiry",
+            "cart",
+            "checkout",
+            "payment",
+            "auth",
+            "account",
+            "orders",
+            "not-found"
+          ]
+        },
+        "recordId": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        }
+      },
+      "required": [
+        "route",
+        "recordId",
+        "template"
+      ],
+      "additionalProperties": false
+    },
+    "schema117": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/schema118"
+      },
+      "maxItems": 200
+    },
+    "schema103": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "enum": [
+            1
+          ]
+        },
+        "styles": {
+          "$ref": "#/definitions/schema104"
+        },
+        "shell": {
+          "$ref": "#/definitions/schema105"
+        },
+        "parts": {
+          "$ref": "#/definitions/schema106"
+        },
+        "patterns": {
+          "$ref": "#/definitions/schema106"
+        },
+        "templates": {
+          "$ref": "#/definitions/schema112"
+        },
+        "pages": {
+          "$ref": "#/definitions/schema114"
+        },
+        "routes": {
+          "$ref": "#/definitions/schema116"
+        },
+        "assignments": {
+          "$ref": "#/definitions/schema117"
+        }
+      },
+      "required": [
+        "schemaVersion"
+      ],
+      "additionalProperties": false
+    },
+    "schema120": {
+      "type": "object",
+      "properties": {
+        "route": {
+          "enum": [
+            "product",
+            "category"
+          ]
+        },
+        "slug": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        }
+      },
+      "required": [
+        "route",
+        "slug",
+        "template"
+      ],
+      "additionalProperties": false
+    },
+    "schema119": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/schema120"
+      },
+      "maxItems": 200
     }
   }
 }

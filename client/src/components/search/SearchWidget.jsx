@@ -57,6 +57,9 @@ const SearchWidget = ({
   variant = 'default',
   placeholder = 'Search products...',
   showSuggestions = true,
+  showSubmit = false,
+  inlineResults = false,
+  autoFocus = false,
   onSearch,
   initialValue = '',
   sx = {},
@@ -82,6 +85,7 @@ const SearchWidget = ({
   const [suggestion, setSuggestion] = useState(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
+  const [allowSuggestions, setAllowSuggestions] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [isExpanded, setIsExpanded] = useState(variant !== 'header');
   const { categories: searchCategories } = useHeroCategories(showCategoryDropdown && (!collapseToIcon || isExpanded));
@@ -188,12 +192,13 @@ const SearchWidget = ({
   useEffect(() => {
     if (
       !showSuggestions
+      || !allowSuggestions
       || getSearchQueryLength(normalizedDebouncedQuery) < MIN_QUERY_LENGTH
       || getSearchQueryLength(normalizedDebouncedQuery) > MAX_QUERY_LENGTH
     ) {
       setResults(null);
       setSuggestion(null);
-      setOpen(false);
+      if (normalizedDebouncedQuery) setOpen(false);
       setLoading(false);
       return undefined;
     }
@@ -206,7 +211,7 @@ const SearchWidget = ({
         if (!cancelled) {
           setResults(res.data);
           setSuggestion(res.data?.suggestion || null);
-          setOpen(res.data?.products?.data?.length > 0 || res.data?.brands?.length > 0 || res.data?.categories?.length > 0);
+          setOpen(true);
           setSelectedIndex(-1);
         }
       } catch (_err) {
@@ -222,16 +227,26 @@ const SearchWidget = ({
 
     fetchResults();
     return () => { cancelled = true; };
-  }, [normalizedDebouncedQuery, showSuggestions, category]);
+  }, [normalizedDebouncedQuery, showSuggestions, allowSuggestions, category]);
 
   const closeDropdown = useCallback(() => {
     setOpen(false);
+    setAllowSuggestions(false);
     setSelectedIndex(-1);
   }, []);
 
+  const editQuery = (value) => {
+    setQuery(value);
+    setResults(null);
+    setSuggestion(null);
+    closeDropdown();
+    setAllowSuggestions(true);
+  };
+
   const executeSearch = (q) => {
     const searchTerm = normalizeSearchQuery(q);
-    if (!searchTerm) return;
+    const length = getSearchQueryLength(searchTerm);
+    if (length < MIN_QUERY_LENGTH || length > MAX_QUERY_LENGTH) return;
 
     if (onSearch) {
       onSearch(searchTerm);
@@ -245,11 +260,8 @@ const SearchWidget = ({
   const handleKeyDown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (selectedIndex >= 0 && selectedIndex < allItems.length) {
-        const item = allItems[selectedIndex];
-        navigate(item.to);
-        closeDropdown();
-        inputRef.current?.blur();
+      if (open && selectedIndex >= 0 && selectedIndex < allItems.length) {
+        handleItemClick(allItems[selectedIndex]);
       } else {
         executeSearch(query);
       }
@@ -286,7 +298,7 @@ const SearchWidget = ({
   };
 
   const handleClear = () => {
-    setQuery('');
+    editQuery('');
     if (onSearch) onSearch('');
     inputRef.current?.focus();
   };
@@ -372,6 +384,11 @@ const SearchWidget = ({
     (results?.products?.data?.length || 0) > 0 ||
     (results?.brands?.length || 0) > 0 ||
     (results?.categories?.length || 0) > 0;
+  const queryLength = getSearchQueryLength(normalizedQuery);
+  const submittedQueryValid = queryLength >= MIN_QUERY_LENGTH && queryLength <= MAX_QUERY_LENGTH;
+  const resultMatchesQuery = normalizedQuery === normalizedDebouncedQuery;
+  const showResults = showSuggestions && allowSuggestions && open && resultMatchesQuery && !loading;
+  const emptyResults = showResults && submittedQueryValid && !hasAnyResults && results;
   const showCollapsedIcon = variant === 'header' && collapseToIcon && !isExpanded && !query;
   const showFloatingMobileSearch = variant === 'header' && collapseToIcon && isExpanded;
   const mergedContainerSx = {
@@ -396,6 +413,29 @@ const SearchWidget = ({
         }
       : {}),
   };
+  const resultsContent = (hasAnyResults || (!normalizedQuery && hasRecentSearches)) ? (
+    <ResultsList query={query} results={results} recentSearches={recentSearches} selectedIndex={selectedIndex}
+      setSelectedIndex={setSelectedIndex} handleItemClick={handleItemClick} removeRecentSearch={removeRecentSearch}
+      clearAllRecent={clearAllRecent} handleSeeAll={() => executeSearch(query)} />
+  ) : emptyResults ? (
+    <Box sx={{ p: 3, textAlign: 'center' }} role="status">
+      <SearchOffIcon sx={{ fontSize: 36, color: 'text.disabled', mb: 1 }} />
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        No matching results for <strong>{normalizedDebouncedQuery}</strong>.
+      </Typography>
+      {suggestion && <Chip label={`Did you mean “${suggestion}”?`} clickable color="primary" variant="outlined"
+        onClick={() => { editQuery(suggestion); inputRef.current?.focus(); }} />}
+    </Box>
+  ) : null;
+  const resultsPanel = showResults && resultsContent && (
+    <Paper elevation={0} sx={{
+      mt: 1, borderRadius: 2, maxHeight: inlineResults ? 'min(48vh, 400px)' : 420, overflowY: 'auto',
+      bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider',
+      ...(!inlineResults && { boxShadow: '0 14px 40px rgba(15, 23, 42, 0.18)' }),
+    }}>
+      {resultsContent}
+    </Paper>
+  );
 
   return (
     <ClickAwayListener onClickAway={() => {
@@ -421,14 +461,21 @@ const SearchWidget = ({
         ) : (<>
           <TextField
             inputRef={inputRef}
+            autoFocus={autoFocus}
             size="small"
             fullWidth
             placeholder={placeholder}
+            inputProps={{ 'aria-label': placeholder.replace(/[.…]+$/, ''), maxLength: MAX_QUERY_LENGTH }}
             value={query || ''}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (normalizeSearchQuery(next) === normalizedQuery) setQuery(next);
+              else editQuery(next);
+            }}
             onKeyDown={handleKeyDown}
             onFocus={() => {
               setIsExpanded(true);
+              setAllowSuggestions(true);
               if (getSearchQueryLength(normalizedQuery) < MIN_QUERY_LENGTH && recentSearches.length > 0) {
                 setOpen(true);
               } else if (results && getSearchQueryLength(normalizedDebouncedQuery) >= MIN_QUERY_LENGTH) {
@@ -440,7 +487,7 @@ const SearchWidget = ({
                 <InputAdornment position="start">
                   {loading ? (
                     <CircularProgress size={18} color="inherit" />
-                  ) : (
+                  ) : showSubmit ? <SearchIcon fontSize="small" color="action" /> : (
                     <IconButton
                       size="small"
                       aria-label="Search"
@@ -458,11 +505,13 @@ const SearchWidget = ({
               endAdornment: (
                 <InputAdornment position="end">
                   {query && (
-                    <IconButton size="small" onClick={handleClear} sx={{ color: isDarkMode ? 'inherit' : '#000000', p: 0.5, mr: 0.5 }}>
+                    <IconButton size="small" aria-label="Clear search" onClick={handleClear} sx={{ color: isDarkMode ? 'inherit' : '#000000', p: 0.5, mr: 0.5 }}>
                       <CloseIcon sx={{ fontSize: 16, opacity: isDarkMode ? 0.7 : 0.85 }} />
                     </IconButton>
                   )}
-                  {query && variant !== 'header' && results?.products?.totalItems !== undefined && (
+                  {showSubmit ? <Button variant="contained" size="small" disabled={!submittedQueryValid}
+                    onClick={() => executeSearch(query)} sx={{ ml: 0.5 }}>Search</Button>
+                  : query && variant !== 'header' && results?.products?.totalItems !== undefined && (
                     <Chip
                       label={results.products.totalItems}
                       size="small"
@@ -497,9 +546,9 @@ const SearchWidget = ({
           </NativeSelect>}
         </>)}
 
-        {showSuggestions && (
+        {inlineResults ? resultsPanel : resultsPanel && (
           <Popper
-            open={open && (hasAnyResults || hasRecentSearches)}
+            open
             anchorEl={showCategoryDropdown ? containerRef.current : inputRef.current}
             placement="bottom-start"
             disablePortal
@@ -509,66 +558,8 @@ const SearchWidget = ({
             }}
             modifiers={[{ name: 'offset', options: { offset: [0, 8] } }]}
           >
-            <Paper
-              elevation={0}
-              sx={{
-                mt: 1,
-                borderRadius: 2,
-                overflow: 'hidden',
-                maxHeight: 460,
-                overflowY: 'auto',
-                bgcolor: 'background.paper',
-                border: `1px solid ${alpha(theme.palette.common.black, 0.08)}`,
-                boxShadow: '0 14px 40px rgba(15, 23, 42, 0.18)',
-              }}
-            >
-              {/* Results List */}
-              <ResultsList 
-                query={query}
-                results={results} 
-                recentSearches={recentSearches}
-                selectedIndex={selectedIndex} 
-                setSelectedIndex={setSelectedIndex}
-                handleItemClick={handleItemClick}
-                removeRecentSearch={removeRecentSearch}
-                clearAllRecent={clearAllRecent}
-                handleSeeAll={() => executeSearch(query)}
-              />
-            </Paper>
+            {resultsPanel}
           </Popper>
-        )}
-
-        {/* No Results Popper */}
-        {showSuggestions && open && !loading && getSearchQueryLength(normalizedDebouncedQuery) >= MIN_QUERY_LENGTH && !hasAnyResults && (
-        <Popper
-           open={true}
-           anchorEl={inputRef.current}
-           placement="bottom-start"
-           disablePortal
-           style={{
-             zIndex: 1400,
-             width: popperWidth,
-           }}
-           modifiers={[{ name: 'offset', options: { offset: [0, 8] } }]}
-         >
-           <Paper elevation={0} sx={{ mt: 1, borderRadius: 2, p: 3, textAlign: 'center', border: `1px solid ${alpha(theme.palette.common.black, 0.08)}`, boxShadow: '0 14px 40px rgba(15, 23, 42, 0.18)' }}>
-             <SearchOffIcon sx={{ fontSize: 40, color: 'text.disabled', mb: 1.5 }} />
-             <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-               No matching results for <strong>"{normalizedDebouncedQuery}"</strong>
-             </Typography>
-             {suggestion && (
-               <Chip
-                 label={`Did you mean "${suggestion}"?`}
-                 clickable
-                 color="primary"
-                 variant="outlined"
-                 size="small"
-                 onClick={() => { setQuery(suggestion); inputRef.current?.focus(); }}
-                 sx={{ fontWeight: 600 }}
-               />
-             )}
-           </Paper>
-         </Popper>
         )}
       </Box>
     </ClickAwayListener>

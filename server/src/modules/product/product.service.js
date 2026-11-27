@@ -46,7 +46,7 @@ const SettingsService = require('../settings/settings.service');
 const inventoryService = require('../inventory/inventory.service');
 const { normalizeInventoryThreshold } = require('../inventory/inventoryHealth.service');
 const { validateProductTypeChange } = require('./productType');
-const { normalizeSearchQuery, buildSearchPattern } = require('../search/search.utils');
+const { normalizeSearchQuery, buildSearchPattern, buildVariantSkuMatchSql } = require('../search/search.utils');
 const { buildCategorySearchSql } = require('../search/search.category');
 const {
   isBrandVisible,
@@ -499,6 +499,7 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
         { description: { [Op.iLike]: searchPattern } },
         { shortDescription: { [Op.iLike]: searchPattern } },
         { sku: { [Op.iLike]: searchPattern } },
+        Sequelize.literal(buildVariantSkuMatchSql(escapedSearchPattern)),
         Sequelize.literal(`"Product"."search_vector" @@ plainto_tsquery('simple', ${escapedQuery})`),
         Sequelize.literal(buildCategorySearchSql(escapedSearchPattern)),
         ...(brandsVisible ? [Sequelize.literal(`EXISTS (
@@ -605,7 +606,9 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
     if (filters.discoveryRow) {
       where[Op.and] = [...(where[Op.and] || []), Sequelize.literal(`${discovery.arrival} >= NOW() - INTERVAL '30 days'`)];
     }
-    order.push([Sequelize.literal(discovery.arrival), 'DESC'], ['id', 'ASC']);
+    // The paginated include first selects Products in a subquery. Project the
+    // computed timestamp so both its ordering and the outer ordering work.
+    order.push([Sequelize.col('discoveryArrival'), 'DESC'], ['id', 'ASC']);
   } else if (filters.sortBy && SORTABLE_FIELDS[filters.sortBy]) {
     const dir = filters.sortOrder?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
     order.push([SORTABLE_FIELDS[filters.sortBy], dir]);
@@ -697,6 +700,7 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
 
   const { rows, count } = await Product.findAndCountAll({
     where: listingWhere,
+    ...(filters.sort === 'arrivals' && { attributes: { include: [[Sequelize.literal(discovery.arrival), 'discoveryArrival']] } }),
     limit: queryLimit,
     offset,
     order,
@@ -784,6 +788,7 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
 
   const serializedRows = rows.map((row) => {
     const serialized = serializeProductPricing(row, { adminView: isAdmin, features }, labelPresets);
+    if (filters.sort === 'arrivals') delete serialized.discoveryArrival;
     return brandsVisible ? serialized : stripBrandFields(serialized);
   });
   

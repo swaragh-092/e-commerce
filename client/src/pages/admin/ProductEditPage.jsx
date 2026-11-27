@@ -1,4 +1,4 @@
-import { getDesignPageControlSchema } from '../../utils/designRegistry';
+import { PRODUCT_LAYOUT_OPTIONS } from '../../utils/designRegistry';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
@@ -1374,15 +1374,17 @@ const ProductEditPage = () => {
               />
 
               <FormControl fullWidth margin="normal">
-                <InputLabel id="storefront-layout-label">Storefront layout</InputLabel>
+                <InputLabel id="storefront-layout-label" shrink>Storefront layout</InputLabel>
                 <Select
                   labelId="storefront-layout-label"
                   label="Storefront layout"
+                  displayEmpty
+                  notched
                   value={formData.storefrontLayout || ''}
                   onChange={(event) => setField('storefrontLayout', event.target.value || null)}
                 >
                   <MenuItem value="">Use store default</MenuItem>
-                  {getDesignPageControlSchema('product').groups[0].fields[0].options.map(({ value, label }) => (
+                  {PRODUCT_LAYOUT_OPTIONS.map(({ value, label }) => (
                     <MenuItem key={value} value={value}>{label}</MenuItem>
                   ))}
                 </Select>

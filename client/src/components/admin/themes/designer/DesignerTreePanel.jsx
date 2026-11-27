@@ -307,6 +307,8 @@ const DesignerTreePanel = ({
   onToggleSection,
   onDeleteSection,
   onChangePageSections,
+  homeLayout,
+  onEditPageLayout,
   pageTemplateControls,
   onPageSettingChange,
   onHeaderClick,
@@ -583,9 +585,11 @@ const DesignerTreePanel = ({
               </Typography>
             </AccordionSummary>
             <AccordionDetails sx={{ px: 1.5, pb: 2 }}>
+              {onEditPageLayout && <Button size="small" onClick={onEditPageLayout} sx={{ mb: 1 }}>Edit template layout</Button>}
               {PageEditor ? (
                 <PageEditor
                   value={currentPageSettings}
+                  hideTemplateLayout={Boolean(onEditPageLayout)}
                   onChange={(v) => onPageSettingChange(activePage, v)}
                 />
               ) : (
@@ -638,13 +642,13 @@ const DesignerTreePanel = ({
         {isHomePage ? <>
         <Divider sx={{ mx: 1, my: 0.75 }}>
           <Typography component="h3" variant="caption" color="text.secondary" sx={{ px: 1 }}>
-            Template
+            Page content
           </Typography>
         </Divider>
 
         {/* Section rows */}
         <Stack spacing={0.35} sx={{ px: 1 }}>
-          {templateSectionRows.length === 0 ? (
+          {homeLayout || (templateSectionRows.length === 0 ? (
             <Box sx={{ p: 2, textAlign: 'center', bgcolor: 'action.hover', borderRadius: 1.5, border: '1px dashed', borderColor: 'divider' }}>
               <Typography variant="caption" color="text.secondary">No template sections yet</Typography>
               <Button
@@ -677,8 +681,8 @@ const DesignerTreePanel = ({
                 {renderExpandableBlocks(section)}
               </Box>}</Draggable>
             ))}{provided.placeholder}</Box>}</Droppable>
-          )}
-          {templateSectionRows.length > 0 && <AddSectionButton onClick={showSectionPicker(templateInsertIndex, 'template')} />}
+          ))}
+          {!homeLayout && templateSectionRows.length > 0 && <AddSectionButton onClick={showSectionPicker(templateInsertIndex, 'template')} />}
         </Stack>
         </> : (
           <Stack spacing={0.5} sx={{ px: 1, py: 1 }}>

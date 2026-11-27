@@ -4,6 +4,7 @@ const Joi = require('joi');
 const productRow = require('../../../../shared/product-row.json');
 const { productListQuerySchema } = require('../product/product.validation');
 const { TEMPLATE_ASSIGNMENT_KEYS, buildAlternateTemplatesSchema } = require('../settings/alternateTemplates');
+const { storefrontDesignSchema } = require('../settings/storefrontDesign');
 
 const hexColor = Joi.string().pattern(/^#[0-9a-fA-F]{3,8}$/).max(9).messages({
   'string.pattern.base': '{{#label}} must be a valid hex color (e.g. #ff0000)',
@@ -15,12 +16,12 @@ const internalLink = Joi.string().pattern(/^\/(?!\/)/).max(500).messages({
   'string.pattern.base': '{{#label}} must be an internal path starting with a single /',
 });
 const dataUri = Joi.string().pattern(/^data:image\//).max(100000);
-const previewImageUrl = Joi.alternatives().try(safeUrl, dataUri).allow('', null);
 const linkUrl = Joi.alternatives().try(safeUrl, internalLink).allow('', null);
 const sectionImageUrl = Joi.alternatives().try(
   safeUrl,
   Joi.string().pattern(/^\/(?!\/)[^\\\s"']*$/).max(2000),
 ).allow('', null);
+const previewImageUrl = Joi.alternatives().try(sectionImageUrl, dataUri).allow('', null);
 const fontDataUri = Joi.string().pattern(/^data:font\//).max(100000);
 const fontUrl = Joi.alternatives().try(safeUrl, internalLink, fontDataUri).allow('', null);
 const safeText = Joi.string().max(500).allow('', null);
@@ -630,6 +631,7 @@ const capabilitiesSchema = Joi.object({
   dataSources: Joi.boolean(),
   componentStyles: Joi.boolean(),
   sectionPresets: Joi.boolean(),
+  storefrontDesign: Joi.boolean(),
   customCode: Joi.boolean().valid(false),
 }).unknown(false);
 
@@ -683,8 +685,8 @@ const dataSourceSchema = Joi.object({
 }).unknown(false);
 
 const packageSchema = Joi.object({
-  schemaVersion: Joi.number().integer().valid(1, 2, 3).required().messages({
-    'any.only': 'schemaVersion {{#value}} is not supported by this platform (must be 1, 2, or 3)',
+  schemaVersion: Joi.number().integer().valid(1, 2, 3, 4).required().messages({
+    'any.only': 'schemaVersion {{#value}} is not supported by this platform (must be 1, 2, 3, or 4)',
   }),
   meta: metaSchema.required(),
   capabilities: capabilitiesSchema,
@@ -730,6 +732,16 @@ const packageSchema = Joi.object({
   }).unknown(false),
   componentStyles: componentStylesSchema,
   sectionPresets: sectionPresetsSchema,
+  storefrontDesign: Joi.when('schemaVersion', { is: 4, then: storefrontDesignSchema.required(), otherwise: Joi.forbidden() }),
+  storefrontAssignments: Joi.when('schemaVersion', {
+    is: 4,
+    then: Joi.array().items(Joi.object({
+      route: Joi.string().valid('product', 'category').required(),
+      slug: Joi.string().pattern(/^[a-z0-9][a-z0-9-]{0,254}$/i).required(),
+      template: Joi.string().pattern(/^[a-z0-9][a-z0-9-]{0,63}$/).required(),
+    })).max(200).unique((a, b) => a.route === b.route && a.slug === b.slug),
+    otherwise: Joi.forbidden(),
+  }),
   // Explicitly reject dangerous fields
   customCSS: Joi.forbidden().messages({ 'any.unknown': 'customCSS is not allowed in template packages' }),
   headScripts: Joi.forbidden().messages({ 'any.unknown': 'headScripts is not allowed in template packages' }),
@@ -737,15 +749,16 @@ const packageSchema = Joi.object({
 }).unknown(false);
 
 // API request schemas
+const packageScopes = ['design', 'layoutStyle', 'homepageSections', 'demoContent', 'dataSources', 'pageTemplates', 'componentStyles', 'sectionPresets', 'storefrontDesign'];
 const applyRequestSchema = Joi.object({
   packageData: packageSchema.required(),
-  scopes: Joi.array().items(Joi.string().valid('design', 'layoutStyle', 'homepageSections', 'demoContent', 'dataSources', 'pageTemplates', 'componentStyles', 'sectionPresets')).min(1).required(),
+  scopes: Joi.array().items(Joi.string().valid(...packageScopes)).min(1).required(),
   replaceDemoContent: Joi.boolean().default(false),
 });
 
 const previewRequestSchema = Joi.object({
   packageData: packageSchema.required(),
-  scopes: Joi.array().items(Joi.string().valid('design', 'layoutStyle', 'homepageSections', 'demoContent', 'dataSources', 'pageTemplates', 'componentStyles', 'sectionPresets')).min(1).default(['design', 'layoutStyle']),
+  scopes: Joi.array().items(Joi.string().valid(...packageScopes)).min(1).default(['design', 'layoutStyle']),
 });
 
 const importRequestSchema = Joi.object({

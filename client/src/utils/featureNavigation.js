@@ -7,21 +7,24 @@ export const getNavigationFeature = (url, origin = globalThis.location?.origin |
     const path = parsed.pathname.toLowerCase();
     if (/^\/cart(?:\/|$)/.test(path)) return 'cart';
     if (/^\/checkout(?:\/|$)/.test(path)) return 'checkout';
+    if (/^\/sale(?:\/|$)/.test(path)) return 'pricing';
+    if (/^\/(?:enquiry-list|thank-you)(?:\/|$)/.test(path)) return 'enquiry';
     if (/^\/(?:account\/)?orders(?:\/|$)/.test(path)) return 'orders';
     if (/^\/p(?:\/|$)/.test(path)) return 'pages';
     if (/^\/brands(?:\/|$)/.test(path)) return 'brands';
-    if (/^\/blogs(?:\/|$)/.test(path) || /\/blog(?:-details)?\.html$/.test(path)) return 'blogs';
+    if (/^\/(?:blogs|resources)(?:\/|$)/.test(path) || /\/blog(?:-details)?\.html$/.test(path)) return 'blogs';
     if (/^\/gallery(?:\/|$)/.test(path) || /\/gallery\.html$/.test(path)) return 'gallery';
   } catch { /* Keep unrelated custom links; URL validation is handled by the menu editor. */ }
   return null;
 };
 
-export const filterFeatureLinks = (items = [], features = {}) => items
+export const filterFeatureLinks = (items = [], features = {}, designPages) => items
   .filter((item) => {
-    const feature = getNavigationFeature(item.url);
+    const slug = item.url?.match(/^\/([a-z0-9-]+)\/?(?:[?#].*)?$/)?.[1];
+    const feature = slug && Object.hasOwn(designPages || {}, slug) ? 'pages' : getNavigationFeature(item.url);
     return !feature || features[feature] === true;
   })
   .map((item) => Array.isArray(item.children)
-    ? { ...item, children: filterFeatureLinks(item.children, features) }
+    ? { ...item, children: filterFeatureLinks(item.children, features, designPages) }
     : item)
   .filter((item) => !(item.targetType === 'none' && item.children?.length === 0 && !item.childrenPagination?.hasMore));

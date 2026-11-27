@@ -1,5 +1,7 @@
 'use strict';
 
+const storefrontDesign = require('../../../shared/storefront-design.json');
+
 // Storefront-safe settings. Privileged, credential, and internal-ops groups are
 // deliberately excluded. Keep this list as the single source of truth for both
 // the public settings endpoint and API Builder.
@@ -40,6 +42,7 @@ const PUBLIC_SETTING_GROUPS = Object.freeze([
 ]);
 
 const PUBLIC_SETTING_KEYS = Object.freeze({
+  [storefrontDesign.group]: Object.freeze([storefrontDesign.key]),
   advanced: Object.freeze(['customCSS', 'headScripts', 'bodyScripts']),
 });
 

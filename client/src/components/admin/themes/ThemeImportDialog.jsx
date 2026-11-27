@@ -24,7 +24,7 @@ const ThemeImportDialog = ({ open, onClose, onImport, onPreview, loading }) => {
     setStep(STEPS.SUMMARY);
   };
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
     e.target.value = '';
@@ -32,32 +32,25 @@ const ThemeImportDialog = ({ open, onClose, onImport, onPreview, loading }) => {
     setError('');
     setParsed(null);
     setStep(STEPS.UPLOAD);
-    const reader = new FileReader();
-    reader.onload = async (ev) => {
+    setValidating(true);
+    try {
+      let data;
       try {
-        const data = JSON.parse(ev.target.result);
-        if (!data.schemaVersion || !data.meta?.slug) {
-          setError('Invalid template package: missing schemaVersion or meta.slug');
-          return;
-        }
-        // Server-side validation
-        setValidating(true);
-        try {
-          await validatePackage(data);
-        } catch (err) {
-          setError(
-            err.response?.data?.error?.message ||
-            err.response?.data?.message ||
-            'The template could not be validated. Please try again.'
-          );
-        } finally {
-          setValidating(false);
-        }
-      } catch {
-        setError('Invalid JSON file');
+        data = JSON.parse(await f.text());
+      } catch (error) {
+        setError(error instanceof SyntaxError ? 'Choose a valid JSON template file.' : 'The file could not be read. Try choosing it again.');
+        return;
       }
-    };
-    reader.readAsText(f);
+      if (!data?.schemaVersion || !data.meta?.slug) {
+        setError('This file is missing the template version or identifier. Choose a .theme.json export.');
+        return;
+      }
+      await validatePackage(data);
+    } catch (error) {
+      setError(error.response?.data?.error?.message || error.response?.data?.message || 'The template could not be validated. Please try again.');
+    } finally {
+      setValidating(false);
+    }
   };
 
   const handleSaveToLibrary = () => {
@@ -105,8 +98,8 @@ const ThemeImportDialog = ({ open, onClose, onImport, onPreview, loading }) => {
   const pendingReplacements = Object.values(replacements).some((value) => value.trim());
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Import Template Package</DialogTitle>
+    <Dialog open={open} onClose={loading ? undefined : handleClose} maxWidth="sm" fullWidth aria-labelledby="import-template-title">
+      <DialogTitle id="import-template-title">Import a template</DialogTitle>
       <DialogContent>
         {step === STEPS.UPLOAD && (
           <>
@@ -115,7 +108,7 @@ const ThemeImportDialog = ({ open, onClose, onImport, onPreview, loading }) => {
             </Typography>
             <Button variant="outlined" component="label" startIcon={<UploadFileIcon />} disabled={validating}>
               {validating ? 'Validating...' : file ? 'Choose another file' : 'Choose File'}
-              <input type="file" accept=".json" hidden onChange={handleFileChange} />
+              <input type="file" accept=".json" hidden disabled={validating} onChange={handleFileChange} />
             </Button>
             {file && <Typography variant="body2" sx={{ mt: 1 }}>{file.name}</Typography>}
             {error && <Alert severity="error" sx={{ mt: 2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{error}</Alert>}
@@ -141,9 +134,10 @@ const ThemeImportDialog = ({ open, onClose, onImport, onPreview, loading }) => {
             </Box>
 
             <Divider sx={{ my: 2 }} />
-            <Typography variant="subtitle2" gutterBottom>Included content:</Typography>
+            <Typography variant="subtitle2" gutterBottom>Included content</Typography>
             <Stack spacing={0.5}>
-              <Typography variant="body2">• Design settings (colors, fonts, styles)</Typography>
+              {parsed.design && <Typography variant="body2">• Design settings</Typography>}
+              {parsed.storefrontDesign && <Typography variant="body2">• Storefront layouts and custom pages</Typography>}
               {sections.length > 0 && (
                 <Typography variant="body2">• {sections.length} homepage section{sections.length > 1 ? 's' : ''}</Typography>
               )}
@@ -172,7 +166,7 @@ const ThemeImportDialog = ({ open, onClose, onImport, onPreview, loading }) => {
         )}
       </DialogContent>
       <DialogActions>
-        <Button color="error" onClick={handleClose}>Cancel</Button>
+        <Button onClick={handleClose} disabled={loading}>Cancel</Button>
         {step === STEPS.SUMMARY && (
           <>
             {onPreview && (

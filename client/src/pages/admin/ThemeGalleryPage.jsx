@@ -1,12 +1,11 @@
 import { useState, useEffect, useContext, useCallback } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import { Box, Typography, Button, Tab, Tabs, Grid, TextField, InputAdornment, CircularProgress, Stack, Chip, Paper, Dialog, DialogTitle, DialogContent, DialogActions, FormControlLabel, Checkbox, Divider, MenuItem } from '@mui/material';
+import { Alert, Box, Typography, Button, Tab, Tabs, Grid, TextField, InputAdornment, CircularProgress, Stack, Chip, Paper, Dialog, DialogTitle, DialogContent, DialogActions, FormControlLabel, Checkbox, MenuItem } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import FileUploadIcon from '@mui/icons-material/FileUpload';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
-import HistoryIcon from '@mui/icons-material/History';
 import CompareArrowsIcon from '@mui/icons-material/CompareArrows';
 import themeService from '../../services/themeService';
 import { useNotification } from '../../context/NotificationContext';
@@ -19,7 +18,6 @@ import ThemeHistoryPanel from '../../components/admin/themes/ThemeHistoryPanel';
 import ThemeDetailModal from '../../components/admin/themes/ThemeDetailModal';
 import SaveAsTemplateDialog from '../../components/admin/themes/SaveAsTemplateDialog';
 import NamedDraftsPanel from '../../components/admin/themes/NamedDraftsPanel';
-import SortIcon from '@mui/icons-material/Sort';
 import { updateSettings } from '../../services/adminService';
 import { getDesignDraft } from '../../services/settingsService';
 import { getApiErrorMessage } from '../../utils/apiErrors';
@@ -31,21 +29,14 @@ import { PERMISSIONS } from '../../utils/permissions';
 const FAVORITES_KEY = 'themeGalleryFavorites';
 const RECENT_KEY = 'themeGalleryRecent';
 
-const loadFavorites = () => {
-  try { return JSON.parse(localStorage.getItem(FAVORITES_KEY)) || []; }
-  catch { return []; }
+const readPreferences = (key) => {
+  try {
+    const entries = JSON.parse(window.localStorage.getItem(key));
+    return Array.isArray(entries) ? entries.filter((entry) => typeof entry === 'string') : [];
+  } catch { return []; }
 };
-const saveFavorites = (slugs) => localStorage.setItem(FAVORITES_KEY, JSON.stringify(slugs));
-
-const loadRecent = () => {
-  try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; }
-  catch { return []; }
-};
-const pushRecent = (slug) => {
-  if (!slug) return;
-  const list = loadRecent().filter((s) => s !== slug);
-  list.unshift(slug);
-  localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 8)));
+const writePreferences = (key, entries) => {
+  try { window.localStorage.setItem(key, JSON.stringify(entries)); } catch { /* Keep the preference for this visit. */ }
 };
 
 const CATEGORIES = [
@@ -65,6 +56,16 @@ const CATEGORIES = [
 ];
 
 const getMeta = (template) => template.packageData?.meta || template.meta || template;
+const templateKey = (template) => template.packageData ? `library:${template.id}` : getMeta(template).slug;
+
+async function loadTemplateLibrary() {
+  const first = await themeService.getLibraryThemes({ pageSize: 50 });
+  const templates = first?.themes || first || [];
+  if (!(first?.totalPages > 1)) return templates;
+  const remaining = await Promise.all(Array.from({ length: first.totalPages - 1 }, (_, index) =>
+    themeService.getLibraryThemes({ pageSize: 50, page: index + 2 })));
+  return [...templates, ...remaining.flatMap(({ themes }) => themes || [])];
+}
 
 const formatSettingLabel = (group, key) => {
   const g = group.charAt(0).toUpperCase() + group.slice(1);
@@ -141,7 +142,12 @@ const ThemeGalleryPage = () => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [pendingReset, setPendingReset] = useState(null);
+  const [pendingDeletion, setPendingDeletion] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(null);
   const navigate = useNavigate();
   const [previewPkg, setPreviewPkg] = useState(null);
   const [applyPkg, setApplyPkg] = useState(null);
@@ -179,7 +185,11 @@ const ThemeGalleryPage = () => {
     });
     return () => { active = false; };
   }, [needsDraftStatus]);
-  const onApplyTemplate = canManageTemplates ? setApplyPkg : undefined;
+  const onApplyTemplate = canManageTemplates ? (pkg) => {
+    setPreviewPkg(null);
+    setDetailPkg(null);
+    setApplyPkg(pkg);
+  } : undefined;
 
   // Close write dialogs the moment settings.manage is lost so a revoked admin
   // never keeps an open write surface. Export/preview/detail are read-only and
@@ -189,10 +199,12 @@ const ThemeGalleryPage = () => {
     if (importOpen) setImportOpen(false);
     if (applyPkg) setApplyPkg(null);
     if (saveTemplateOpen) setSaveTemplateOpen(false);
+    setPendingReset(null);
+    setPendingDeletion(null);
   }, [canManageTemplates, importOpen, applyPkg, saveTemplateOpen]);
   const [differences, setDifferences] = useState([]);
-  const [favorites, setFavorites] = useState(loadFavorites);
-  const [recentSlugs, setRecentSlugs] = useState(loadRecent);
+  const [favorites, setFavorites] = useState(() => readPreferences(FAVORITES_KEY));
+  const [recentSlugs, setRecentSlugs] = useState(() => readPreferences(RECENT_KEY));
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
   const [compareTemplates, setCompareTemplates] = useState([]);
@@ -202,25 +214,26 @@ const ThemeGalleryPage = () => {
   const toggleFavorite = useCallback((slug) => {
     setFavorites((prev) => {
       const next = prev.includes(slug) ? prev.filter((s) => s !== slug) : [...prev, slug];
-      saveFavorites(next);
+      writePreferences(FAVORITES_KEY, next);
       return next;
     });
   }, []);
 
   // Track recently viewed when previewing
-  const handlePreview = useCallback((pkg) => {
-    const slug = pkg?.meta?.slug || pkg?.slug;
-    if (slug) {
-      pushRecent(slug);
-      setRecentSlugs(loadRecent());
-    }
+  const handlePreview = (pkg, key = pkg?.meta?.slug) => {
+    if (key) setRecentSlugs((current) => {
+      const next = [key, ...current.filter((entry) => entry !== key)].slice(0, 8);
+      writePreferences(RECENT_KEY, next);
+      return next;
+    });
+    setDetailPkg(null);
     setPreviewPkg(pkg);
-  }, []);
+  };
 
   const renderCompareSelection = (template) => {
     if (!compareMode) return null;
     const packageData = template.packageData || template;
-    const id = template.id ? `library:${template.id}` : `builtin:${getMeta(template).slug}`;
+    const id = templateKey(template);
     const selected = compareTemplates.some((entry) => entry.id === id);
     return (
       <FormControlLabel
@@ -240,17 +253,18 @@ const ThemeGalleryPage = () => {
 
   const fetchData = async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const [builtin, library, history] = await Promise.all([
         themeService.getBuiltinThemes(),
-        themeService.getLibraryThemes(),
+        loadTemplateLibrary(),
         themeService.getActivations(),
       ]);
       setBuiltinThemes(builtin || []);
-      setLibraryThemes(library?.themes || library || []);
+      setLibraryThemes(library);
       setActivations(history || []);
-    } catch (e) {
-      notify('Failed to load store templates', 'error');
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -316,6 +330,8 @@ const ThemeGalleryPage = () => {
       await themeService.importTheme(packageData);
       notify('Template imported to your library.', 'success');
       setImportOpen(false);
+      setTab(1);
+      clearFilters();
       fetchData();
     } catch (e) {
       notify(e.response?.data?.message || 'Import failed', 'error');
@@ -380,37 +396,52 @@ const ThemeGalleryPage = () => {
     }
   };
 
-  const handleResetSetting = async (group, key, originalValue) => {
+  const resetPublishedSettings = async () => {
+    if (!canManageTemplates || !pendingReset?.length) return;
     setActionLoading(true);
     try {
-      await updateSettings([{ group, key, value: originalValue }]);
-      notify(`Reset ${formatSettingLabel(group, key)} to original theme value.`, 'success');
-      if (refreshSettings) await refreshSettings();
+      await updateSettings(pendingReset.map(({ group, key, originalValue }) => ({ group, key, value: originalValue })));
+      setPendingReset(null);
+      notify('Published settings restored to the installed template values.', 'success');
+      await refreshSettings?.();
       await fetchData();
-    } catch (e) {
-      notify('Failed to reset setting', 'error');
+    } catch (error) {
+      notify(getApiErrorMessage(error, 'Could not restore published settings.'), 'error');
     } finally {
       setActionLoading(false);
     }
   };
 
-  const handleResetAllSettings = async () => {
-    if (!differences.length) return;
-    setActionLoading(true);
+  const requestDeleteTemplate = (template) => {
+    setPendingDeletion({ id: template.id, key: templateKey(template), name: getMeta(template).name || 'Untitled template' });
+    setDeleteError(null);
+  };
+
+  const deleteTemplate = async () => {
+    if (!canManageTemplates || !pendingDeletion || deleting) return;
+    const { id, key, name } = pendingDeletion;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      const payload = differences.map(diff => ({
-        group: diff.group,
-        key: diff.key,
-        value: diff.originalValue
-      }));
-      await updateSettings(payload);
-      notify('All settings reset to the original theme values successfully.', 'success');
-      if (refreshSettings) await refreshSettings();
-      await fetchData();
-    } catch (e) {
-      notify('Failed to reset settings', 'error');
+      await themeService.removeLibraryTheme(id);
+      setLibraryThemes((current) => current.filter((template) => template.id !== id));
+      setCompareTemplates((current) => current.filter((entry) => entry.id !== key));
+      setFavorites((current) => {
+        const next = current.filter((entry) => entry !== key);
+        writePreferences(FAVORITES_KEY, next);
+        return next;
+      });
+      setRecentSlugs((current) => {
+        const next = current.filter((entry) => entry !== key);
+        writePreferences(RECENT_KEY, next);
+        return next;
+      });
+      setPendingDeletion(null);
+      notify(`Deleted “${name}” from My Templates.`, 'success');
+    } catch (error) {
+      setDeleteError(getApiErrorMessage(error, 'Could not delete the saved template. Try again.'));
     } finally {
-      setActionLoading(false);
+      setDeleting(false);
     }
   };
 
@@ -430,24 +461,28 @@ const ThemeGalleryPage = () => {
     });
   };
 
-  let visibleBuiltin = filterTemplates(builtinThemes);
-  let visibleLibrary = filterTemplates(libraryThemes);
-  if (showFavoritesOnly) {
-    visibleBuiltin = visibleBuiltin.filter((t) => favorites.includes(t.meta?.slug));
-    visibleLibrary = visibleLibrary.filter((t) => favorites.includes(t.packageData?.meta?.slug || t.meta?.slug));
-  }
-
-  const sortTemplates = (list) => {
-    if (sortBy === 'newest') return [...list].reverse();
-    if (sortBy === 'name') return [...list].sort((a, b) => (getMeta(a).name || '').localeCompare(getMeta(b).name || ''));
-    if (sortBy === 'sections') return [...list].sort((a, b) => ((b.packageData || b).layout?.homepageSections?.length || 0) - ((a.packageData || a).layout?.homepageSections?.length || 0));
-    return list; // 'featured' = default order
+  const libraryTab = tab === 1;
+  const source = libraryTab ? libraryThemes : builtinThemes;
+  const showCatalogue = tab === 0 || libraryTab;
+  const filtered = filterTemplates(source).filter((template) => !showFavoritesOnly || favorites.includes(templateKey(template)));
+  const visibleTemplates = [...filtered].sort((a, b) => {
+    if (sortBy === 'name') return (getMeta(a).name || '').localeCompare(getMeta(b).name || '');
+    if (sortBy === 'recent') {
+      const rank = (item) => {
+        const index = recentSlugs.indexOf(templateKey(item));
+        return index < 0 ? recentSlugs.length : index;
+      };
+      return rank(a) - rank(b);
+    }
+    if (sortBy === 'sections') return ((b.packageData || b).layout?.homepageSections?.length || 0)
+      - ((a.packageData || a).layout?.homepageSections?.length || 0);
+    return 0;
+  });
+  const clearFilters = () => {
+    setSearch('');
+    setCategory('all');
+    setShowFavoritesOnly(false);
   };
-
-  const sortedBuiltin = sortTemplates(visibleBuiltin);
-  const sortedLibrary = sortTemplates(visibleLibrary);
-  const featuredTemplates = builtinThemes.slice(0, 3);
-  const activeTemplateSlug = activations.find(a => !a.rolledBackAt)?.themeName || null;
   const activeActivation = activations.find(a => !a.rolledBackAt);
   const groupedDiffs = differences.reduce((acc, diff) => {
     if (!acc[diff.group]) acc[diff.group] = [];
@@ -460,193 +495,96 @@ const ThemeGalleryPage = () => {
   }
 
   return (
-    <Box sx={{ p: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 3, gap: 2 }}>
+    <Box sx={{ px: { xs: 1, md: 3 }, py: { xs: 2, md: 3 }, maxWidth: 1540, mx: 'auto', minWidth: 0 }}>
+      <Stack direction={{ xs: 'column', md: 'row' }} gap={2} alignItems={{ xs: 'flex-start', md: 'center' }} justifyContent="space-between" sx={{ mb: 2.5 }}>
         <Box>
-          <Typography variant="h5" component="h1" fontWeight={800}>Store Templates</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 760 }}>
-            Install launch-ready storefront blueprints. Templates can apply brand design, layout styling, homepage structure, demo content, and rollback history without touching custom code.
+          <Typography variant="h4" component="h1" fontWeight={800} sx={{ fontSize: { xs: '1.6rem', md: '2rem' } }}>Store Templates</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+            Choose a starting design for your storefront. Preview it, customize a draft, then publish when it’s ready.
           </Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, flexWrap: 'wrap', justifyContent: { xs: 'flex-start', md: 'flex-end' }, width: { xs: '100%', md: 'auto' }, '& .MuiButton-root': { minHeight: 40 } }}>
-          {canManageTemplates && (
-            <Button component={RouterLink} to="/admin/store-designer" variant="contained">Customize Store</Button>
-          )}
-          {canManageTemplates && (
-            <Button startIcon={<FileUploadIcon />} variant="outlined" onClick={() => setImportOpen(true)}>Import Template</Button>
-          )}
-          <Button startIcon={<FileDownloadIcon />} variant="outlined" onClick={() => setExportOpen(true)}>Export Current</Button>
-          {canManageTemplates && (
-            <Button variant="outlined" onClick={() => setSaveTemplateOpen(true)}>Save as Template</Button>
-          )}
-        </Box>
-      </Box>
+        {canManageTemplates && <Button component={RouterLink} to="/admin/store-designer" variant="contained" sx={{ flexShrink: 0 }}>Open Store Designer</Button>}
+      </Stack>
 
-      {(tab === 0 || (tab === 1 && libraryThemes.length > 0)) && (
-        <Paper variant="outlined" sx={{ p: 2, mb: 3, borderRadius: 3 }}>
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ xs: 'stretch', md: 'center' }}>
-            <TextField
-              size="small"
-              label="Search templates"
-              placeholder="Name, industry or tag"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              sx={{ width: { xs: '100%', md: 360 }, flexShrink: 0 }}
-              InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
-            />
-            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
-              {CATEGORIES.map((item) => (
-                <Chip
-                  key={item.value}
-                  label={item.label}
-                  clickable
-                  color={category === item.value ? 'primary' : 'default'}
-                  variant={category === item.value ? 'filled' : 'outlined'}
-                  onClick={() => setCategory(item.value)}
-                />
-              ))}
-            </Stack>
-          </Stack>
-        </Paper>
-      )}
-
-      <Tabs value={tab} onChange={(_, value) => setTab(value)} sx={{ mb: 3 }}>
+      <Tabs value={tab} variant="scrollable" allowScrollButtonsMobile aria-label="Store template library"
+        onChange={(_, value) => { setTab(value); clearFilters(); }} sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
         <Tab label={'Built-in Templates (' + builtinThemes.length + ')'} />
         <Tab label={'My Templates (' + libraryThemes.length + ')'} />
-        <Tab label={'Install History (' + activations.length + ')'} />
-        <Tab label={'Theme Drafts & Compare' + (differences.length > 0 ? ` (${differences.length})` : '')} />
+        <Tab label="Install history" />
+        <Tab label="Drafts & live changes" />
       </Tabs>
 
-      {/* Recently Viewed */}
-      {tab === 0 && !search && category === 'all' && recentSlugs.length > 0 && (() => {
-        const recentTemplates = recentSlugs
-          .map((slug) => builtinThemes.find((t) => t.meta?.slug === slug))
-          .filter(Boolean);
-        if (!recentTemplates.length) return null;
-        return (
-          <Box sx={{ mb: 3 }}>
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
-              <HistoryIcon fontSize="small" color="action" />
-              <Typography variant="subtitle1" fontWeight={800}>Recently Viewed</Typography>
-            </Stack>
-            <Grid container spacing={2}>
-              {recentTemplates.map((template) => (
-                <Grid item xs={12} sm={6} md={3} key={'recent-' + template.meta?.slug}>
-                  <ThemeCard
-                    theme={template}
-                    onPreview={handlePreview}
-                    onApply={onApplyTemplate}
-                    onDetail={setDetailPkg}
-                    isActive={activeTemplateSlug === (getMeta(template).name)}
-                    isFavorite={favorites.includes(template.meta?.slug)}
-                    onToggleFavorite={() => toggleFavorite(template.meta?.slug)}
-                  />
-                </Grid>
-              ))}
-            </Grid>
-            <Divider sx={{ mt: 3 }} />
-          </Box>
-        );
-      })()}
+      {loadError && <Alert severity="error" sx={{ mb: 2 }} action={<Button onClick={fetchData} color="inherit">Retry</Button>}>
+        Store templates could not be loaded.
+      </Alert>}
 
-      {/* Featured Row */}
-      {tab === 0 && !search && category === 'all' && featuredTemplates.length > 0 && (
-        <Box sx={{ mb: 4 }}>
-          <Typography variant="subtitle1" fontWeight={800} sx={{ mb: 1.5 }}>⭐ Featured Templates</Typography>
-          <Grid container spacing={2.5}>
-            {featuredTemplates.map((template) => (
-              <Grid item xs={12} sm={6} md={4} key={'feat-' + (template.meta?.slug || '')}>
-                <ThemeCard
-                  theme={template}
-                  onPreview={handlePreview}
-                  onApply={onApplyTemplate}
-                  onDetail={setDetailPkg}
-                  isActive={activeTemplateSlug === (getMeta(template).name)}
-                  isFavorite={favorites.includes(template.meta?.slug)}
-                  onToggleFavorite={() => toggleFavorite(template.meta?.slug)}
-                />
-              </Grid>
-            ))}
-          </Grid>
-          <Divider sx={{ mt: 3 }} />
-        </Box>
-      )}
-
-      {/* Sorting & Favorites filter */}
-      {(tab === 0 || (tab === 1 && libraryThemes.length > 0)) && (
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }} flexWrap="wrap">
-          <SortIcon fontSize="small" color="action" />
-          <Typography variant="caption" color="text.secondary">Sort:</Typography>
-          {[{ value: 'featured', label: 'Featured' }, { value: 'newest', label: 'Newest' }, { value: 'name', label: 'Name' }, { value: 'sections', label: 'Most Sections' }].map((opt) => (
-            <Chip key={opt.value} label={opt.label} size="small" clickable variant={sortBy === opt.value ? 'filled' : 'outlined'} color={sortBy === opt.value ? 'primary' : 'default'} onClick={() => setSortBy(opt.value)} />
-          ))}
-          <Box sx={{ flex: 1 }} />
-          <Chip
-            icon={showFavoritesOnly ? <FavoriteIcon /> : <FavoriteBorderIcon />}
-            label={showFavoritesOnly ? 'Favorites Only' : 'All Themes'}
-            size="small"
-            clickable
-            color={showFavoritesOnly ? 'error' : 'default'}
-            variant={showFavoritesOnly ? 'filled' : 'outlined'}
-            onClick={() => setShowFavoritesOnly((v) => !v)}
-          />
-          <Chip
-            icon={<CompareArrowsIcon />}
-            label={compareMode ? `Compare (${compareTemplates.length})` : 'Compare'}
-            size="small"
-            clickable
-            color={compareMode ? 'primary' : 'default'}
-            variant={compareMode ? 'filled' : 'outlined'}
-            onClick={() => { setCompareMode((v) => !v); if (compareMode) setCompareTemplates([]); }}
-          />
-        </Stack>
-      )}
-
-      {compareMode && (tab === 0 || tab === 1) && (
-        <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
-          <Typography variant="body2">Select two templates to compare.</Typography>
-          <Button variant="outlined" disabled={compareTemplates.length !== 2} onClick={() => setComparisonOpen(true)}>
-            Compare selected
-          </Button>
-          <Button onClick={() => setCompareTemplates([])}>Clear selection</Button>
-        </Stack>
-      )}
-
-      {tab === 0 && (
-        <Grid container spacing={2.5}>
-          {sortedBuiltin.map((template) => (
-            <Grid item xs={12} sm={6} md={4} key={template.meta?.slug}>
-              {renderCompareSelection(template)}
-              <ThemeCard theme={template} onPreview={setPreviewPkg} onApply={onApplyTemplate} onDetail={setDetailPkg} isActive={activeTemplateSlug === (getMeta(template).name)} />
-            </Grid>
-          ))}
-          {visibleBuiltin.length === 0 && (
-            <Grid item xs={12}>
-              <Typography color="text.secondary">No built-in templates match this search or category.</Typography>
-            </Grid>
+      {showCatalogue && (
+        <>
+          <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} sx={{ mb: 2 }}>
+            {canManageTemplates && <Button startIcon={<FileUploadIcon />} onClick={() => setImportOpen(true)}>Import Template</Button>}
+            <Button startIcon={<FileDownloadIcon />} onClick={() => setExportOpen(true)}>Export Current</Button>
+            {canManageTemplates && <Button onClick={() => setSaveTemplateOpen(true)}>Save as Template</Button>}
+          </Stack>
+          {!loadError && source.length > 0 && (
+            <Paper variant="outlined" sx={{ p: 1.5, mb: 2.5, borderRadius: 2 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(140px, 2fr) repeat(2, minmax(115px, 1fr))' }, gap: 1.25 }}>
+                <TextField size="small" label="Search templates" placeholder="Name or industry" value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }} />
+                <TextField select size="small" label="Category" value={category} onChange={(event) => setCategory(event.target.value)}>
+                  {CATEGORIES.map((item) => <MenuItem key={item.value} value={item.value}>{item.value === 'all' ? 'All categories' : item.label}</MenuItem>)}
+                </TextField>
+                <TextField select size="small" label="Sort by" value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+                  <MenuItem value="featured">Default order</MenuItem><MenuItem value="name">Name</MenuItem>
+                  <MenuItem value="recent">Recently previewed</MenuItem><MenuItem value="sections">Most sections</MenuItem>
+                </TextField>
+              </Box>
+              <Stack direction="row" flexWrap="wrap" gap={1} alignItems="center" sx={{ mt: 1.25 }}>
+                <Button size="small" aria-pressed={showFavoritesOnly}
+                  startIcon={showFavoritesOnly ? <FavoriteIcon /> : <FavoriteBorderIcon />}
+                  variant={showFavoritesOnly ? 'outlined' : 'text'} onClick={() => setShowFavoritesOnly((value) => !value)}>Favorites</Button>
+                <Button size="small" aria-pressed={compareMode} startIcon={<CompareArrowsIcon />} variant={compareMode ? 'outlined' : 'text'}
+                  onClick={() => { setCompareMode(!compareMode); if (compareMode) setCompareTemplates([]); }}>Compare templates</Button>
+                <Typography variant="body2" color="text.secondary" aria-live="polite" sx={{ ml: { sm: 'auto' } }}>
+                  {visibleTemplates.length} {visibleTemplates.length === 1 ? 'template' : 'templates'}
+                </Typography>
+              </Stack>
+            </Paper>
           )}
-        </Grid>
-      )}
-
-      {tab === 1 && (
-        <Grid container spacing={2.5}>
-          {sortedLibrary.map((template) => (
-            <Grid item xs={12} sm={6} md={4} key={template.id}>
-              {renderCompareSelection(template)}
-              <ThemeCard theme={template} onPreview={(pkg) => setPreviewPkg(pkg || template.packageData)} onApply={canManageTemplates ? (pkg) => setApplyPkg(pkg || template.packageData) : undefined} onDetail={(pkg) => setDetailPkg(pkg || template.packageData)} isActive={activeTemplateSlug === (getMeta(template).name)} />
-            </Grid>
-          ))}
-          {libraryThemes.length === 0 && (
-            <Grid item xs={12}>
-              <Typography color="text.secondary">No saved templates yet. Import a .theme.json file or export your current store as a reusable template.</Typography>
-            </Grid>
+          {compareMode && (source.length > 0 || compareTemplates.length > 0) && (
+            <Alert severity="info" sx={{ mb: 2, flexWrap: 'wrap' }} action={<Stack direction="row" gap={0.75} flexWrap="wrap">
+              <Button size="small" disabled={!compareTemplates.length} onClick={() => setCompareTemplates([])}>Clear selection</Button>
+              <Button variant="outlined" size="small" disabled={compareTemplates.length !== 2}
+                onClick={() => setComparisonOpen(true)}>Compare selected</Button>
+            </Stack>}>
+              Select two templates to see them side by side. {compareTemplates.length} of 2 selected.
+            </Alert>
           )}
-          {libraryThemes.length > 0 && visibleLibrary.length === 0 && (
-            <Grid item xs={12}>
-              <Typography color="text.secondary">No saved templates match this search or category.</Typography>
+          {visibleTemplates.length > 0 ? (
+            <Grid container spacing={2.5} alignItems="stretch">
+              {visibleTemplates.map((template) => {
+                const key = templateKey(template);
+                return <Grid item xs={12} sm={6} lg={4} key={key}>
+                  <ThemeCard theme={template} onPreview={(pkg) => handlePreview(pkg, key)} onApply={onApplyTemplate}
+                    onDetail={setDetailPkg} isFavorite={favorites.includes(key)} onToggleFavorite={() => toggleFavorite(key)}
+                    onDelete={libraryTab && canManageTemplates && template.id && template.source !== 'builtin'
+                      ? () => requestDeleteTemplate(template) : undefined}
+                    compareControl={renderCompareSelection(template)} />
+                </Grid>;
+              })}
             </Grid>
+          ) : !loadError && (
+            <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 4 }, textAlign: 'center' }}>
+              <Typography variant="h6" component="h2">{source.length ? 'No matching templates' : libraryTab ? 'No saved templates yet' : 'No built-in templates available'}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>
+                {source.length ? 'Try another search or clear your filters.' : libraryTab ? 'Save your design as a template or import a template file.' : 'Try reloading the template library.'}
+              </Typography>
+              {source.length > 0 && <Button onClick={clearFilters}>Clear filters</Button>}
+              {!source.length && libraryTab && canManageTemplates && <Button onClick={() => setSaveTemplateOpen(true)}>Save as Template</Button>}
+              {!source.length && !libraryTab && <Button onClick={fetchData}>Reload templates</Button>}
+            </Paper>
           )}
-        </Grid>
+        </>
       )}
 
       {tab === 2 && (
@@ -659,10 +597,10 @@ const ThemeGalleryPage = () => {
           {!activeActivation ? (
             <Paper variant="outlined" sx={{ p: 4, borderRadius: 3, textAlign: 'center', color: 'text.secondary' }}>
               <Typography variant="h6" fontWeight={600} gutterBottom>
-                No Active Theme Blueprint
+                No live install to compare
               </Typography>
               <Typography variant="body2">
-                Apply a theme template from the "Built-in Templates" or "My Templates" tabs to track edits and drafts.
+                This comparison is available for templates applied directly to the live store.
               </Typography>
             </Paper>
           ) : (
@@ -671,7 +609,7 @@ const ThemeGalleryPage = () => {
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 2 }}>
                   <Box>
                     <Typography variant="h6" fontWeight={850}>
-                      Theme Draft: {activeActivation.themeName}
+                      Live install: {activeActivation.themeName}
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                       Applied: {new Date(activeActivation.createdAt).toLocaleString()} • Scope: {activeActivation.appliedScopes?.join(', ')}
@@ -697,10 +635,10 @@ const ThemeGalleryPage = () => {
                       <Button
                         variant="contained"
                         color="warning"
-                        onClick={handleResetAllSettings}
+                        onClick={() => setPendingReset(differences)}
                         disabled={differences.length === 0 || actionLoading}
                       >
-                        Reset All Drafts
+                        Restore published settings
                       </Button>
                     )}
                   </Stack>
@@ -710,10 +648,10 @@ const ThemeGalleryPage = () => {
               {differences.length === 0 ? (
                 <Paper variant="outlined" sx={{ p: 4, borderRadius: 3, textAlign: 'center', color: 'success.main', bgcolor: 'success.lightest' }}>
                   <Typography variant="h6" fontWeight={600} gutterBottom>
-                    ✓ Draft is in sync
+                    Published settings match the install
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    Your current store settings match the original applied theme blueprint perfectly. No drift detected.
+                    There are no changes to the settings included in this install.
                   </Typography>
                 </Paper>
               ) : (
@@ -734,21 +672,10 @@ const ThemeGalleryPage = () => {
                                 <Button
                                   size="small"
                                   color="warning"
-                                  onClick={() => {
-                                    const payload = diffList.map(d => ({ group: d.group, key: d.key, value: d.originalValue }));
-                                    setActionLoading(true);
-                                    updateSettings(payload)
-                                      .then(() => {
-                                        notify(`Reset all ${group} settings to original theme values.`, 'success');
-                                        if (refreshSettings) refreshSettings();
-                                        fetchData();
-                                      })
-                                      .catch(() => notify('Failed to reset group settings', 'error'))
-                                      .finally(() => setActionLoading(false));
-                                  }}
+                                  onClick={() => setPendingReset(diffList)}
                                   disabled={actionLoading}
                                 >
-                                  Reset Group
+                                  Restore group
                                 </Button>
                               )}
                             </Box>
@@ -788,7 +715,7 @@ const ThemeGalleryPage = () => {
                                         size="small"
                                         variant="outlined"
                                         color="warning"
-                                        onClick={() => handleResetSetting(diff.group, diff.key, diff.originalValue)}
+                                        onClick={() => setPendingReset([diff])}
                                         disabled={actionLoading}
                                       >
                                         Reset
@@ -812,6 +739,33 @@ const ThemeGalleryPage = () => {
         </Box>
       )}
 
+      {canManageTemplates && <Dialog open={Boolean(pendingDeletion)} maxWidth="xs" fullWidth
+        onClose={() => !deleting && setPendingDeletion(null)} aria-labelledby="delete-saved-template" aria-describedby="delete-saved-template-description">
+        <DialogTitle id="delete-saved-template">Delete saved template?</DialogTitle>
+        <DialogContent>
+          <Typography id="delete-saved-template-description" sx={{ overflowWrap: 'anywhere' }}>
+            Permanently remove <strong>{pendingDeletion?.name}</strong> from My Templates.
+          </Typography>
+          {deleteError && <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPendingDeletion(null)} disabled={deleting} autoFocus>Cancel</Button>
+          <Button variant="contained" color="error" onClick={deleteTemplate} disabled={deleting || !pendingDeletion}>
+            {deleting ? 'Deleting…' : 'Delete template'}
+          </Button>
+        </DialogActions>
+      </Dialog>}
+      <Dialog open={canManageTemplates && Boolean(pendingReset)} maxWidth="xs" fullWidth
+        onClose={() => !actionLoading && setPendingReset(null)} aria-labelledby="restore-template-settings">
+        <DialogTitle id="restore-template-settings">Restore published settings?</DialogTitle>
+        <DialogContent>
+          <Typography>This replaces {pendingReset?.length || 0} live settings with the installed template values immediately.</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPendingReset(null)} disabled={actionLoading}>Cancel</Button>
+          <Button color="warning" variant="contained" onClick={resetPublishedSettings} disabled={actionLoading}>Restore live settings</Button>
+        </DialogActions>
+      </Dialog>
       {comparisonOpen && compareTemplates.length === 2 && (
         <ThemePreviewModal
           open
@@ -820,12 +774,17 @@ const ThemeGalleryPage = () => {
           comparisonPackage={compareTemplates[1].packageData}
         />
       )}
-      <ThemePreviewModal open={!!previewPkg} onClose={() => setPreviewPkg(null)} packageData={previewPkg} onApply={onApplyTemplate} />
+      <ThemePreviewModal open={!!previewPkg} onClose={() => setPreviewPkg(null)} packageData={previewPkg} onApply={importOpen ? undefined : onApplyTemplate} />
       <ThemeApplyDialog open={!!applyPkg} onClose={() => setApplyPkg(null)} packageData={applyPkg} onConfirm={handleApply} loading={actionLoading} />
-      <ThemeImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImport={handleImport} onPreview={(pkg) => { setImportOpen(false); setPreviewPkg(pkg); }} loading={actionLoading} />
-      <ThemeDetailModal open={!!detailPkg} onClose={() => setDetailPkg(null)} packageData={detailPkg} onPreview={setPreviewPkg} onApply={onApplyTemplate} />
+      {importOpen && <ThemeImportDialog open={!previewPkg} onClose={() => setImportOpen(false)} onImport={handleImport} onPreview={handlePreview} loading={actionLoading} />}
+      <ThemeDetailModal open={!!detailPkg} onClose={() => setDetailPkg(null)} packageData={detailPkg} onPreview={handlePreview} onApply={onApplyTemplate} />
       {canManageTemplates && saveTemplateOpen && draftStatus && <SaveAsTemplateDialog open draftRevision={draftRevision} allowSourceChoice publishedOnly={!draftRevision}
-        onClose={() => setSaveTemplateOpen(false)} onSaved={() => { notify('Template saved to library', 'success'); fetchData(); }} />}
+        onClose={() => setSaveTemplateOpen(false)} onSaved={() => { notify('Template saved to library', 'success'); setTab(1); clearFilters(); fetchData(); }} />}
+      <Dialog open={canManageTemplates && saveTemplateOpen && !draftStatus} onClose={() => setSaveTemplateOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Save as template</DialogTitle>
+        <DialogContent><Stack direction="row" alignItems="center" spacing={1.25} role="status"><CircularProgress size={20} /><Typography>Checking for a saved draft…</Typography></Stack></DialogContent>
+        <DialogActions><Button onClick={() => setSaveTemplateOpen(false)}>Cancel</Button></DialogActions>
+      </Dialog>
 
       <Dialog open={exportOpen} onClose={exporting ? undefined : () => setExportOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Export Current Store Template</DialogTitle>

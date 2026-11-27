@@ -59,15 +59,17 @@ const formToNestedSettings = (form) => {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export default function LiveStorefrontPreview({ form, settings, path = '/', device: controlledDevice, showToolbar = true, showStatusText = showToolbar, frameHeight, onSelectSection, onSelectComponent, onInsertSection, onInsertBlock, onSelectBlock, selectedSectionId, selectedBlockId, selectedComponent, inspectorActions }) {
+export default function LiveStorefrontPreview({ form, settings, path = '/', device: controlledDevice, showToolbar = true, showStatusText = showToolbar, frameHeight, onSelectSection, onSelectComponent, onInsertSection, onInsertBlock, onSelectBlock, onSelectTemplateBlock, selectedSectionId, selectedBlockId, selectedComponent, inspectorActions }) {
   const iframeRef  = useRef(null);
+  const frameContainer = useRef(null);
   const inspectorCleanup = useRef(() => {});
   const selectionCallbacks = useRef({ onSelectSection, onSelectComponent, onInsertSection, onInsertBlock, onSelectBlock, selectedSectionId, selectedBlockId });
-  selectionCallbacks.current = { onSelectSection, onSelectComponent, onInsertSection, onInsertBlock, onSelectBlock, inspectorActions };
+  selectionCallbacks.current = { onSelectSection, onSelectComponent, onInsertSection, onInsertBlock, onSelectBlock, onSelectTemplateBlock, inspectorActions };
   const actionSignature = JSON.stringify(inspectorActions?.map(({ label, disabled }) => [label, disabled]));
   const canInsertSection = Boolean(onInsertSection);
   const canInsertBlock = Boolean(onInsertBlock);
-  const inspecting = Boolean(onSelectSection || onSelectComponent || onInsertSection || onInsertBlock || onSelectBlock);
+  const canSelectTemplateBlock = Boolean(onSelectTemplateBlock);
+  const inspecting = Boolean(onSelectSection || onSelectComponent || onInsertSection || onInsertBlock || onSelectBlock || canSelectTemplateBlock);
 
   const attachInspector = useCallback(() => {
     inspectorCleanup.current();
@@ -75,6 +77,7 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
     if (!doc?.head || !inspecting) return;
     const style = doc.createElement('style');
     style.textContent = '[data-store-section]:hover,[data-store-component]:hover,[data-store-block]:hover{outline:2px solid #92466d;outline-offset:-2px;cursor:pointer}[data-designer-selected]{outline:2px solid #92466d!important;outline-offset:-2px}';
+    if (canSelectTemplateBlock) style.textContent += '[data-store-template-block]:hover:not(:has([data-store-template-block]:hover)){outline:2px solid #92466d;outline-offset:-2px;cursor:pointer}';
     style.textContent += '[data-designer-actions]{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 24px);gap:4px;padding:5px;background:#fffdfa;color:#32272d;border:1px solid #d9cbd2;border-radius:10px;box-shadow:0 4px 16px #32132630}[data-designer-actions] button{font:inherit;font-size:13px;min-height:36px;padding:4px 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit;cursor:pointer}[data-designer-actions] button:hover:not(:disabled){background:#f2e4ec}[data-designer-actions] button:focus-visible{outline:2px solid #713654}[data-designer-actions] button:disabled{opacity:.5;cursor:default}@media(pointer:coarse){[data-designer-actions] button{min-height:44px}}';
     const insertionSelectors = [
       canInsertSection && '[data-store-add-section]',
@@ -128,7 +131,8 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
       attributeFilter: ['data-store-section', 'data-store-block', 'data-store-owner', 'data-store-component'] });
     const select = (event) => {
       if (event.target?.closest?.('[data-designer-actions]')) return;
-      const target = event.target?.closest?.('[data-store-add-section],[data-store-add-block],[data-store-block],[data-store-section],[data-store-component]');
+      const selector = '[data-store-add-section],[data-store-add-block],[data-store-block],[data-store-section],[data-store-component]';
+      const target = event.target?.closest?.(canSelectTemplateBlock ? `${selector},[data-store-template-block]` : selector);
       // Edit mode must not follow links or submit storefront forms.
       event.preventDefault();
       event.stopPropagation();
@@ -137,6 +141,15 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
       else if (target.dataset.storeAddBlock) selectionCallbacks.current.onInsertBlock?.(target.dataset.storeOwner, target.dataset.storeAddBlock, target.dataset.storeAnchor);
       else if (target.dataset.storeBlock && target.dataset.storeOwner) selectionCallbacks.current.onSelectBlock?.(target.dataset.storeOwner, target.dataset.storeBlock);
       else if (target.dataset.storeSection) selectionCallbacks.current.onSelectSection?.(target.dataset.storeSection);
+      else if (target.dataset.storeTemplateBlock) {
+        const ids = [target.dataset.storeTemplateBlock];
+        let ancestor = target.parentElement?.closest('[data-store-template-block]');
+        while (ancestor) {
+          ids.push(ancestor.dataset.storeTemplateBlock);
+          ancestor = ancestor.parentElement?.closest('[data-store-template-block]');
+        }
+        selectionCallbacks.current.onSelectTemplateBlock?.(target.dataset.storeTemplateRegion, ids);
+      }
       else selectionCallbacks.current.onSelectComponent?.(target.dataset.storeComponent);
     };
     doc.addEventListener('click', select, true);
@@ -155,7 +168,7 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
       toolbar.remove();
       highlighted?.removeAttribute('data-designer-selected');
     };
-  }, [inspecting, canInsertSection, canInsertBlock, selectedSectionId, selectedBlockId, selectedComponent, actionSignature]);
+  }, [inspecting, canInsertSection, canInsertBlock, canSelectTemplateBlock, selectedSectionId, selectedBlockId, selectedComponent, actionSignature]);
 
   useEffect(() => {
     attachInspector();
@@ -177,13 +190,23 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
 
   const device = controlledDevice || localDevice;
   const cfg = DEVICES[device] || DEVICES.desktop;
+  const [availableWidth, setAvailableWidth] = useState(0);
+  useEffect(() => {
+    if (!cfg.width || !frameContainer.current) return undefined;
+    const container = frameContainer.current;
+    setAvailableWidth(container.clientWidth);
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(([entry]) => setAvailableWidth(entry.contentRect.width));
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [cfg.width]);
 
   const syncSettings = useCallback(() => {
     const nested = settings || formToNestedSettings(form);
     if (!Object.keys(nested).length) return;
 
     try {
-      localStorage.setItem(previewStorageKey, JSON.stringify(nested));
+      window.localStorage.setItem(previewStorageKey, JSON.stringify(nested));
     } catch {
       // The iframe can still receive settings through postMessage.
     }
@@ -197,7 +220,7 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
 
   useEffect(() => () => {
     try {
-      localStorage.removeItem(previewStorageKey);
+      window.localStorage.removeItem(previewStorageKey);
     } catch {
       // Storage is optional for the embedded preview.
     }
@@ -222,10 +245,10 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
   const iframeSrc = previewUrl.toString();
 
   // ── Outer container width ─────────────────────────────────────────────────
-  const outerWidth   = cfg.width  ? `${cfg.width}px`  : '100%';
-  const outerHeight  = frameHeight || `${cfg.height}px`;
-  // Scale down if the device width is wider than the container (handled by CSS transform)
-  const needsScale   = cfg.width !== null;
+  const deviceFrame = cfg.width !== null;
+  const scale = deviceFrame && availableWidth ? Math.min(1, availableWidth / cfg.width) : 1;
+  const outerWidth = deviceFrame ? cfg.width * scale : '100%';
+  const outerHeight = frameHeight || `${cfg.height * scale}px`;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, height: frameHeight === '100%' ? '100%' : undefined, minHeight: 0 }}>
@@ -271,6 +294,7 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
 
       {/* ── Device frame ── */}
       <Box
+        ref={frameContainer}
         sx={{
           width: '100%',
           overflowX: 'hidden',
@@ -285,15 +309,15 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
         {/* Inner frame — centred for mobile/tablet, full-width for desktop */}
         <Box
           sx={{
-            mx: needsScale ? 'auto' : 0,
+            mx: deviceFrame ? 'auto' : 0,
             width: outerWidth,
             maxWidth: '100%',
             height: outerHeight,
             position: 'relative',
             overflow: 'hidden',
-            borderRadius: needsScale ? 3 : 0,
-            boxShadow: needsScale ? '0 4px 24px rgba(0,0,0,0.12)' : 'none',
-            my: needsScale && frameHeight !== '100%' ? 1.5 : 0,
+            borderRadius: deviceFrame ? 3 : 0,
+            boxShadow: deviceFrame ? '0 4px 24px rgba(0,0,0,0.12)' : 'none',
+            my: deviceFrame && frameHeight !== '100%' ? 1.5 : 0,
           }}
         >
           {!ready && (
@@ -325,10 +349,13 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
             ref={iframeRef}
             src={iframeSrc}
             title="Storefront design preview"
+            sandbox="allow-scripts allow-same-origin"
             onLoad={handleLoad}
             style={{
-              width: '100%',
-              height: '100%',
+              width: deviceFrame ? cfg.width : '100%',
+              height: `${100 / scale}%`,
+              transform: scale < 1 ? `scale(${scale})` : undefined,
+              transformOrigin: 'top left',
               border: 'none',
               display: 'block',
               borderRadius: 'inherit',
