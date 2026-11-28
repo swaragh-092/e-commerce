@@ -1,10 +1,11 @@
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SettingsContext } from '../../../context/ThemeContext';
 import { StorefrontTemplate, TemplateBlocks } from '../../../components/storefront/TemplateBlocks';
 import ComposedProductTemplate from '../../../components/product/ComposedProductTemplate';
 import { getPageTemplate } from '../../../utils/storefrontDesign';
+import PageService from '../../../services/pageService';
 
 const core = { id: 'core', type: 'page-content' };
 const office = { id: 'office', type: 'contact-office', props: { title: 'India office', email: 'seed@example.org' } };
@@ -28,6 +29,29 @@ const view = (element, document = design) => render(
 );
 
 describe('TemplateBlocks', () => {
+  it('uses the published Pages footer group and builds links from the current page slugs and titles', async () => {
+    const getPages = vi.spyOn(PageService, 'getPublicPages').mockResolvedValue({ data: [
+      { slug: 'privacy-notice', title: 'Updated privacy notice', linkPlacement: ' policies ' },
+      { slug: 'our-office', title: 'Our office', linkPlacement: 'Company' },
+    ] });
+    try {
+      render(
+        <MemoryRouter>
+          <SettingsContext.Provider value={{ features: { pages: true } }}>
+            <TemplateBlocks region="footer" blocks={[{
+              id: 'policies', type: 'footer-pages', props: { title: 'Policies', footerPageGroup: 'Policies' },
+            }]} />
+          </SettingsContext.Provider>
+        </MemoryRouter>,
+      );
+      expect(await screen.findByRole('link', { name: 'Updated privacy notice' })).toHaveAttribute('href', '/privacy-notice');
+      expect(getPages).toHaveBeenCalledWith('bottom', { signal: expect.any(AbortSignal) });
+      expect(screen.queryByRole('link', { name: 'Our office' })).toBeNull();
+    } finally {
+      getPages.mockRestore();
+    }
+  });
+
   it('places the real page inside a group selected by record ID', () => {
     view(<StorefrontTemplate page="product" recordId={design.assignments[0].recordId}><h1>Tomato seeds</h1></StorefrontTemplate>);
     const group = document.querySelector('[data-store-template-block="group"]');

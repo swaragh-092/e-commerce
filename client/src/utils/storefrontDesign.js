@@ -1,15 +1,37 @@
 import { matchPath } from 'react-router-dom';
 import registry from '../../../shared/storefront-design.json';
+import { upgradeOrbiStorefrontDefaults } from './orbiStorefrontDefaults';
 
 export { registry };
+
+// The page banner is stored on the page itself. Use an inspector ID outside the valid block ID format.
+export const PAGE_BANNER_SELECTION = ':page-banner';
 
 const reservedPageSlugs = new Set([...registry.reservedPageSlugs,
   ...Object.values(registry.routes).map(({ path }) => path.split('/')[1]),
 ]);
+const reservedCmsPageSlugs = new Set([...reservedPageSlugs, ...registry.reservedCmsPageSlugs]);
+const pageSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function isDesignPageSlug(slug) {
-  return typeof slug === 'string' && slug.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+  return typeof slug === 'string' && slug.length <= 64 && pageSlugPattern.test(slug)
     && !reservedPageSlugs.has(slug);
+}
+
+export function getCmsPageSlug(pathname) {
+  if (!pathname.startsWith('/')) return null;
+  const slug = pathname.slice(1).replace(/\/$/, '');
+  return slug.length <= 255 && pageSlugPattern.test(slug) && !reservedCmsPageSlugs.has(slug) ? slug : null;
+}
+
+export function getCmsPagePath(slug, designPages) {
+  const path = `/${encodeURIComponent(slug)}`;
+  return getCmsPageSlug(path) && !Object.hasOwn(designPages || {}, slug) ? path : `/p${path}`;
+}
+
+export function cleanCmsPageLink(url, designPages) {
+  const match = /^\/p\/([a-z0-9-]+)\/?([?#].*)?$/.exec(url || '');
+  return match ? getCmsPagePath(match[1], designPages) + (match[2] || '') : url;
 }
 
 export function getDesignPage(document, pathname) {
@@ -45,9 +67,13 @@ export function getStorefrontHref(value, contact = false) {
   }
 }
 
+const upgradedDesigns = new WeakMap();
+
 export function getStorefrontDesign(settings) {
   const document = settings?.[registry.group]?.[registry.key];
-  return document?.schemaVersion === registry.version ? document : null;
+  if (document?.schemaVersion !== registry.version) return null;
+  if (!upgradedDesigns.has(document)) upgradedDesigns.set(document, upgradeOrbiStorefrontDefaults(document));
+  return upgradedDesigns.get(document);
 }
 
 export function getLayoutBlockLabel(block, document) {
@@ -55,6 +81,8 @@ export function getLayoutBlockLabel(block, document) {
   if (props.title || props.label) return props.title || props.label;
   if (type === 'part') return document?.parts?.[props.part]?.label || registry.blocks.part.label;
   if (type === 'group') {
+    if (props.panelStyle === 'footer-columns') return 'Footer columns';
+    if (props.panelStyle === 'footer-links') return 'Footer credits';
     if (findBlock(children, 'product-purchase', document)) return 'Product overview';
     if (findBlock(children, 'product-details', document)) return 'Product information';
     const namedChild = children?.find((child) => child.props?.title || child.props?.label);

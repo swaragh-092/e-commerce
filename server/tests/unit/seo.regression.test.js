@@ -69,7 +69,8 @@ describe('SEO regression coverage', () => {
     db.BlogPost.findAll.mockResolvedValue([{ slug: 'growing-tips' }]);
     db.Brand.findAll.mockResolvedValue([{ slug: 'garden' }]);
     const xml = await seo.generateSitemap();
-    for (const path of ['/p/about', '/blogs/growing-tips', '/brands/garden']) expect(xml).toContain(`https://shop.test${path}</loc>`);
+    for (const path of ['/about', '/blogs/growing-tips', '/brands/garden']) expect(xml).toContain(`https://shop.test${path}</loc>`);
+    expect(xml).not.toContain('/p/about');
     expect(db.Page.findAll.mock.calls[0][0].where.status).toBe('published');
     expect(db.BlogPost.findAll.mock.calls[0][0].where.publishedAt[db.Sequelize.Op.lte]).toBeInstanceOf(Date);
     expect(db.Category.findAll.mock.calls[0][0].include[0].where).toEqual({ status: 'published', isEnabled: true });
@@ -90,6 +91,22 @@ describe('SEO regression coverage', () => {
     expect(xml).toContain('<loc>https://shop.test/our-story</loc>');
     expect(xml).not.toContain('/private-note');
     expect(await seo.getMetadataByPath('/unpublished-story')).toMatchObject({ noIndex: true });
+  });
+  it('uses the clean CMS canonical for new and legacy links and honors existing SEO overrides', async () => {
+    db.Page.findOne.mockResolvedValue({ slug: 'about', title: 'About our shop' });
+    db.SeoOverride.findOne.mockImplementation(async ({ where }) => where.path === '/p/about' ? { metaTitle: 'About our seeds' } : null);
+    for (const path of ['/about', '/p/about']) {
+      expect(await seo.getMetadataByPath(path)).toMatchObject({
+        title: 'About our seeds', canonicalUrl: 'https://shop.test/about',
+      });
+    }
+    expect(db.Page.findOne).toHaveBeenCalledWith({ where: { slug: 'about', status: 'published' } });
+  });
+  it('keeps conflicting CMS slugs accessible under their legacy address', async () => {
+    db.Page.findOne.mockResolvedValue({ slug: 'about', title: 'CMS About' });
+    db.Setting.findOne.mockResolvedValue({ value: { schemaVersion: 1, pages: { about: { title: 'Theme About' } } } });
+    expect(await seo.getMetadataByPath('/about')).toMatchObject({ title: 'Theme About', canonicalUrl: 'https://shop.test/about' });
+    expect(await seo.getMetadataByPath('/p/about')).toMatchObject({ title: 'CMS About', canonicalUrl: 'https://shop.test/p/about' });
   });
   it('applies product overrides after checking public visibility and preserves the product schema', async () => {
     db.SeoOverride.findOne.mockResolvedValue({ metaTitle: 'Better seed title' });

@@ -1,4 +1,5 @@
 import { TemplateBlocks } from '../storefront/TemplateBlocks';
+import { findBlock } from '../../utils/storefrontDesign';
 import { PRODUCT_LAYOUT_OPTIONS } from '../../utils/designRegistry';
 import './productOverview.css';
 
@@ -53,9 +54,12 @@ export default function ComposedProductTemplate({ template, document, layout, sl
   const details = layout === 'sticky-purchase-panel' ? findVisibleDetails(blocks) : null;
   const overview = (
     <div className="product-overview" data-product-layout={layout}>
-      <div className="product-overview__media">{slots['product-media']}</div>
-      <div className="product-overview__summary">{slots['product-summary']}</div>
-      <div className="product-overview__purchase">{slots['product-purchase']}</div>
+      {overviewTypes.map((type) => (
+        <div key={type} className={`product-overview__${type.slice('product-'.length)}`}
+          data-store-template-block={findBlock(blocks, type, document)?.id} data-store-template-region="body">
+          {slots[type]}
+        </div>
+      ))}
       {details && <div className="product-overview__details">
         <TemplateBlocks blocks={[details]} document={document} region="body" slots={slots} />
       </div>}

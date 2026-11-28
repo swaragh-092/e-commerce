@@ -25,6 +25,22 @@ const featureGate = require('../../middleware/featureGate.middleware');
 const { getEffectivePrice, getVariantUnitPrice, isSaleActive, resolveSaleLabel } = require('../product/product.pricing');
 const AppError = require('../../utils/AppError');
 
+const reservedCmsPageSlugs = new Set([...designRegistry.reservedPageSlugs, ...designRegistry.reservedCmsPageSlugs,
+  ...Object.values(designRegistry.routes).map(({ path: route }) => route.split('/')[1]),
+]);
+const isCmsPageSlug = (slug) => slug.length <= 255 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+  && !reservedCmsPageSlugs.has(slug);
+const legacyCmsPagePath = (slug) => `/p/${encodeURIComponent(slug)}`;
+const cmsPagePath = (slug, design) => isCmsPageSlug(slug) && !Object.hasOwn(design?.pages || {}, slug)
+  ? `/${slug}` : legacyCmsPagePath(slug);
+
+const publicSeoFields = (override) => {
+  const data = typeof override?.toJSON === 'function' ? override.toJSON() : override;
+  return Object.fromEntries(['metaTitle', 'metaDescription', 'metaKeywords', 'ogImage', 'canonicalUrl', 'noIndex']
+    .filter((key) => data?.[key] != null && data[key] !== '')
+    .map((key) => [key, data[key]]));
+};
+
 function escapeHtml(string) {
   if (string == null) return '';
   return String(string)
@@ -117,6 +133,7 @@ class SeoService {
       distinct: true,
     });
     const overrides = await SeoOverride.findAll({ attributes: ['path', 'updatedAt', 'noIndex'] });
+    const overridePaths = new Set(overrides.map((item) => item.path));
     const noIndexPaths = new Set(overrides.filter((item) => item.noIndex).map((item) => item.path));
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
@@ -158,9 +175,13 @@ class SeoService {
       where: { status: 'published' },
       attributes: ['slug', 'updatedAt'],
     }) : [];
-    for (const page of pages) addUrl(`/p/${encodeURIComponent(page.slug)}`, page.updatedAt, 'monthly', '0.4');
     if (features.pages) {
       const design = await getPublishedDesign();
+      for (const page of pages) {
+        const pathname = cmsPagePath(page.slug, design);
+        if (!overridePaths.has(pathname) && noIndexPaths.has(legacyCmsPagePath(page.slug))) continue;
+        addUrl(pathname, page.updatedAt, 'monthly', '0.4');
+      }
       for (const slug of Object.keys(design?.pages || {}).filter(isDesignPageSlug)) addUrl(`/${slug}`, null, 'monthly', '0.4');
     }
 
@@ -223,14 +244,17 @@ class SeoService {
     const override = context.override !== undefined
       ? context.override
       : await SeoOverride.findOne({ where: { path: urlPath } });
-    const overrideData = override && (typeof override.toJSON === 'function' ? override.toJSON() : override);
-    const overrides = Object.fromEntries(['metaTitle', 'metaDescription', 'metaKeywords', 'ogImage', 'canonicalUrl', 'noIndex']
-      .filter((key) => overrideData?.[key] != null && overrideData[key] !== '')
-      .map((key) => [key, overrideData[key]]));
-    const formatEntity = (entity, type, pathname, defaults = null) => this._formatMetadata({
-      ...(typeof entity.toJSON === 'function' ? entity.toJSON() : entity), ...overrides,
+    const formatEntity = (entity, type, pathname, defaults = null, seoOverride = override) => this._formatMetadata({
+      ...(typeof entity.toJSON === 'function' ? entity.toJSON() : entity), ...publicSeoFields(seoOverride),
       ...(context.noIndex && { noIndex: true }),
     }, type, context.publicPath ?? pathname, context.defaults || defaults);
+    const formatCmsPage = async (page, slug, design) => {
+      const pathname = cmsPagePath(slug, design);
+      const alternate = urlPath === pathname ? legacyCmsPagePath(slug) : pathname;
+      const alternateOverride = context.override === undefined && alternate !== urlPath && (urlPath !== pathname || !override)
+        ? await SeoOverride.findOne({ where: { path: alternate } }) : null;
+      return formatEntity(page, 'page', pathname, null, alternateOverride || override);
+    };
 
     if (context.entity) return formatEntity(context.entity, context.kind, urlPath);
 
@@ -330,7 +354,7 @@ class SeoService {
       let slug;
       try { slug = decodeURIComponent(pageMatch[1]); } catch (_) { slug = pageMatch[1]; }
       const page = await Page.findOne({ where: { slug, status: 'published' } });
-      if (page) return formatEntity(page, 'page', `/p/${encodeURIComponent(slug)}`);
+      if (page) return formatCmsPage(page, slug, await getPublishedDesign());
       throw new AppError('NOT_FOUND', 404, 'Page not found.');
     }
 
@@ -351,10 +375,14 @@ class SeoService {
     }
 
     const designSlug = urlPath.slice(1);
-    if (isDesignPageSlug(designSlug) && await featureGate.getResolvedFeature('pages')) {
+    if ((isDesignPageSlug(designSlug) || isCmsPageSlug(designSlug)) && await featureGate.getResolvedFeature('pages')) {
       const design = await getPublishedDesign();
       const page = Object.hasOwn(design?.pages || {}, designSlug) && design.pages[designSlug];
       if (page) return formatEntity({ metaTitle: page.title, metaDescription: page.description, ogImage: page.coverImage }, 'page', urlPath);
+      if (isCmsPageSlug(designSlug)) {
+        const cmsPage = await Page.findOne({ where: { slug: designSlug, status: 'published' } });
+        if (cmsPage) return formatCmsPage(cmsPage, designSlug, design);
+      }
     }
 
     const defaults = await this._getGlobalDefaults();

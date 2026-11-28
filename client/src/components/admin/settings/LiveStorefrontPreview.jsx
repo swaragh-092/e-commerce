@@ -59,7 +59,7 @@ const formToNestedSettings = (form) => {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export default function LiveStorefrontPreview({ form, settings, path = '/', device: controlledDevice, showToolbar = true, showStatusText = showToolbar, frameHeight, onSelectSection, onSelectComponent, onInsertSection, onInsertBlock, onSelectBlock, onSelectTemplateBlock, selectedSectionId, selectedBlockId, selectedComponent, inspectorActions }) {
+export default function LiveStorefrontPreview({ form, settings, path = '/', device: controlledDevice, minDesktopWidth, showToolbar = true, showStatusText = showToolbar, frameHeight, onSelectSection, onSelectComponent, onInsertSection, onInsertBlock, onSelectBlock, onSelectTemplateBlock, selectedSectionId, selectedBlockId, selectedComponent, selectedTemplateBlock, selectedTemplateRegion, inspectorActions }) {
   const iframeRef  = useRef(null);
   const frameContainer = useRef(null);
   const inspectorCleanup = useRef(() => {});
@@ -77,7 +77,7 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
     if (!doc?.head || !inspecting) return;
     const style = doc.createElement('style');
     style.textContent = '[data-store-section]:hover,[data-store-component]:hover,[data-store-block]:hover{outline:2px solid #92466d;outline-offset:-2px;cursor:pointer}[data-designer-selected]{outline:2px solid #92466d!important;outline-offset:-2px}';
-    if (canSelectTemplateBlock) style.textContent += '[data-store-template-block]:hover:not(:has([data-store-template-block]:hover)){outline:2px solid #92466d;outline-offset:-2px;cursor:pointer}';
+    if (canSelectTemplateBlock) style.textContent += '[data-store-template-block]:hover:not(:has([data-store-template-block]:hover)),[data-store-template-slot]:hover > *{outline:2px solid #92466d;outline-offset:-2px;cursor:pointer}[data-store-template-slot][data-designer-selected] > *{outline:2px solid #92466d!important;outline-offset:-2px}';
     style.textContent += '[data-designer-actions]{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 24px);gap:4px;padding:5px;background:#fffdfa;color:#32272d;border:1px solid #d9cbd2;border-radius:10px;box-shadow:0 4px 16px #32132630}[data-designer-actions] button{font:inherit;font-size:13px;min-height:36px;padding:4px 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit;cursor:pointer}[data-designer-actions] button:hover:not(:disabled){background:#f2e4ec}[data-designer-actions] button:focus-visible{outline:2px solid #713654}[data-designer-actions] button:disabled{opacity:.5;cursor:default}@media(pointer:coarse){[data-designer-actions] button{min-height:44px}}';
     const insertionSelectors = [
       canInsertSection && '[data-store-add-section]',
@@ -86,7 +86,9 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
     if (insertionSelectors.length) {
       style.textContent += `${insertionSelectors.join(',')}{display:block!important;margin:8px auto;padding:5px 12px;border:1px dashed #4f46e5;border-radius:6px;background:white;color:#3730a3;cursor:pointer;font:inherit}`;
     }
+    if (canInsertSection) style.textContent += '[data-store-add-section="header"]{position:relative;z-index:2}';
     doc.head.appendChild(style);
+    if (selectedTemplateBlock) doc.documentElement.dataset.designerTemplateBlock = selectedTemplateBlock;
     let highlighted;
     let slideRequested = false;
     let slideFrame;
@@ -116,19 +118,22 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
           }));
         });
       }
-      const target = block || section || find('data-store-component', selectedComponent);
+      const templateBlock = find('data-store-template-block', selectedTemplateBlock,
+        (node) => node.dataset.storeTemplateRegion === selectedTemplateRegion);
+      const target = templateBlock || block || section || find('data-store-component', selectedComponent);
       if (highlighted === target) return;
       highlighted?.removeAttribute('data-designer-selected');
       highlighted = target;
       target?.setAttribute('data-designer-selected', '');
-      target?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+      const scrollTarget = target?.hasAttribute('data-store-template-slot') ? target.firstElementChild : target;
+      scrollTarget?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
       if (target && toolbar.childElementCount && (!selectedBlockId || block)) doc.body.appendChild(toolbar);
       else toolbar.remove();
     };
     syncSelection();
     const observer = new MutationObserver(syncSelection);
     observer.observe(doc.body, { childList: true, subtree: true, attributes: true,
-      attributeFilter: ['data-store-section', 'data-store-block', 'data-store-owner', 'data-store-component'] });
+      attributeFilter: ['data-store-section', 'data-store-block', 'data-store-owner', 'data-store-component', 'data-store-template-block'] });
     const select = (event) => {
       if (event.target?.closest?.('[data-designer-actions]')) return;
       const selector = '[data-store-add-section],[data-store-add-block],[data-store-block],[data-store-section],[data-store-component]';
@@ -145,6 +150,10 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
         const ids = [target.dataset.storeTemplateBlock];
         let ancestor = target.parentElement?.closest('[data-store-template-block]');
         while (ancestor) {
+          if (target.dataset.storeTemplateRegion === 'body' && ancestor.dataset.storeTemplatePart) {
+            selectionCallbacks.current.onSelectTemplateBlock?.('body', ids, ancestor.dataset.storeTemplatePart);
+            return;
+          }
           ids.push(ancestor.dataset.storeTemplateBlock);
           ancestor = ancestor.parentElement?.closest('[data-store-template-block]');
         }
@@ -158,6 +167,7 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
       doc.removeEventListener('click', select, true);
       doc.removeEventListener('submit', select, true);
       style.remove();
+      delete doc.documentElement.dataset.designerTemplateBlock;
       observer.disconnect();
       if (slideFrame != null) doc.defaultView?.cancelAnimationFrame(slideFrame);
       if (slideRequested && doc.defaultView) {
@@ -168,7 +178,7 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
       toolbar.remove();
       highlighted?.removeAttribute('data-designer-selected');
     };
-  }, [inspecting, canInsertSection, canInsertBlock, canSelectTemplateBlock, selectedSectionId, selectedBlockId, selectedComponent, actionSignature]);
+  }, [inspecting, canInsertSection, canInsertBlock, canSelectTemplateBlock, selectedSectionId, selectedBlockId, selectedComponent, selectedTemplateBlock, selectedTemplateRegion, actionSignature]);
 
   useEffect(() => {
     attachInspector();
@@ -180,6 +190,24 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
   const [iframeKey, setIframeKey] = useState(() => Date.now()); // cache-bust each preview load
   const [ready, setReady]       = useState(false);
   const [loadTimedOut, setLoadTimedOut] = useState(false);
+  const normalizedPath = path && path !== '/home' ? path : '/';
+
+  const lastPreview = useRef({ inspecting, path: normalizedPath });
+  useEffect(() => {
+    const previous = lastPreview.current;
+    lastPreview.current = { inspecting, path: normalizedPath };
+    if (!inspecting || previous.inspecting || previous.path !== normalizedPath) return;
+    const frame = iframeRef.current;
+    // Browsing can move the iframe to a different page without changing its src.
+    // Return to the editor's selected page before attaching controls there.
+    if (frame?.contentDocument?.readyState === 'complete') {
+      const loadedUrl = frame.contentDocument.location;
+      if (loadedUrl?.protocol !== 'about:' && loadedUrl?.pathname !== new URL(normalizedPath, window.location.origin).pathname) {
+        setReady(false);
+        setIframeKey((key) => key + 1);
+      }
+    }
+  }, [inspecting, normalizedPath]);
 
   useEffect(() => {
     setLoadTimedOut(false);
@@ -191,15 +219,18 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
   const device = controlledDevice || localDevice;
   const cfg = DEVICES[device] || DEVICES.desktop;
   const [availableWidth, setAvailableWidth] = useState(0);
+  const minimumWidth = device === 'desktop' ? minDesktopWidth : undefined;
+  const frameWidth = cfg.width ?? (minimumWidth && Math.max(minimumWidth, availableWidth));
+  const needsWidth = Boolean(cfg.width || minimumWidth);
   useEffect(() => {
-    if (!cfg.width || !frameContainer.current) return undefined;
+    if (!needsWidth || !frameContainer.current) return undefined;
     const container = frameContainer.current;
     setAvailableWidth(container.clientWidth);
     if (typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(([entry]) => setAvailableWidth(entry.contentRect.width));
     observer.observe(container);
     return () => observer.disconnect();
-  }, [cfg.width]);
+  }, [needsWidth]);
 
   const syncSettings = useCallback(() => {
     const nested = settings || formToNestedSettings(form);
@@ -237,7 +268,6 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
     setIframeKey((k) => k + 1);
   };
 
-  const normalizedPath = path && path !== '/home' ? path : '/';
   const previewUrl = new URL(normalizedPath, window.location.origin);
   previewUrl.searchParams.set('previewMode', '1');
   previewUrl.searchParams.set('designerPreview', String(iframeKey));
@@ -245,9 +275,9 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
   const iframeSrc = previewUrl.toString();
 
   // ── Outer container width ─────────────────────────────────────────────────
-  const deviceFrame = cfg.width !== null;
-  const scale = deviceFrame && availableWidth ? Math.min(1, availableWidth / cfg.width) : 1;
-  const outerWidth = deviceFrame ? cfg.width * scale : '100%';
+  const deviceFrame = Boolean(cfg.width);
+  const scale = frameWidth && availableWidth ? Math.min(1, availableWidth / frameWidth) : 1;
+  const outerWidth = deviceFrame ? frameWidth * scale : '100%';
   const outerHeight = frameHeight || `${cfg.height * scale}px`;
 
   return (
@@ -352,7 +382,7 @@ export default function LiveStorefrontPreview({ form, settings, path = '/', devi
             sandbox="allow-scripts allow-same-origin"
             onLoad={handleLoad}
             style={{
-              width: deviceFrame ? cfg.width : '100%',
+              width: frameWidth || '100%',
               height: `${100 / scale}%`,
               transform: scale < 1 ? `scale(${scale})` : undefined,
               transformOrigin: 'top left',

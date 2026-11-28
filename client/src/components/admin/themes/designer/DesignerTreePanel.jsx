@@ -307,7 +307,6 @@ const DesignerTreePanel = ({
   onToggleSection,
   onDeleteSection,
   onChangePageSections,
-  homeLayout,
   onEditPageLayout,
   pageTemplateControls,
   onPageSettingChange,
@@ -648,7 +647,7 @@ const DesignerTreePanel = ({
 
         {/* Section rows */}
         <Stack spacing={0.35} sx={{ px: 1 }}>
-          {homeLayout || (templateSectionRows.length === 0 ? (
+          {templateSectionRows.length === 0 ? (
             <Box sx={{ p: 2, textAlign: 'center', bgcolor: 'action.hover', borderRadius: 1.5, border: '1px dashed', borderColor: 'divider' }}>
               <Typography variant="caption" color="text.secondary">No template sections yet</Typography>
               <Button
@@ -681,8 +680,8 @@ const DesignerTreePanel = ({
                 {renderExpandableBlocks(section)}
               </Box>}</Draggable>
             ))}{provided.placeholder}</Box>}</Droppable>
-          ))}
-          {!homeLayout && templateSectionRows.length > 0 && <AddSectionButton onClick={showSectionPicker(templateInsertIndex, 'template')} />}
+          )}
+          {templateSectionRows.length > 0 && <AddSectionButton onClick={showSectionPicker(templateInsertIndex, 'template')} />}
         </Stack>
         </> : (
           <Stack spacing={0.5} sx={{ px: 1, py: 1 }}>

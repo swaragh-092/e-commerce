@@ -14,8 +14,8 @@ export default function StorefrontSearchDialog({ showCategoryDropdown }) {
   return (
     <>
       <IconButton aria-label="Open search" aria-haspopup="dialog" aria-expanded={open}
-        color="inherit" onClick={() => setOpen(true)}>
-        <SearchOutlinedIcon fontSize="small" />
+        color="inherit" onClick={() => setOpen(true)} sx={{ p: { xs: 0.75, sm: 1 } }}>
+        <SearchOutlinedIcon />
       </IconButton>
       <Dialog open={open} onClose={() => setOpen(false)} aria-labelledby={titleId} fullWidth maxWidth="sm"
         PaperProps={{ sx: { m: { xs: 1.5, sm: 3 }, width: { xs: 'calc(100% - 24px)', sm: '100%' } } }}>

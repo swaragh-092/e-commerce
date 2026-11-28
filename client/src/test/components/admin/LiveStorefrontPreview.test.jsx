@@ -27,6 +27,10 @@ describe('real storefront inspector', () => {
     fireEvent.load(iframe);
     expect(fireEvent.click(doc.querySelector('a'))).toBe(false);
     expect(onSelectTemplateBlock).toHaveBeenCalledWith('body', ['link', 'group']);
+
+    doc.querySelector('section').setAttribute('data-store-template-part', 'support');
+    fireEvent.click(doc.querySelector('a'));
+    expect(onSelectTemplateBlock).toHaveBeenLastCalledWith('body', ['link'], 'support');
   });
   it('highlights only the owning nested block, restores highlight after DOM replacement, and runs its action', async () => {
     const onSelectBlock = vi.fn();

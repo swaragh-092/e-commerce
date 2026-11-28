@@ -24,10 +24,10 @@ const getFieldValue = (value, field) => {
   return rawValue;
 };
 
-export const HexColorField = ({ label, value, onChange, onBlur, placeholder, allowEmpty = false }) => {
+export const HexColorField = ({ label, value, onChange, onFocus, onBlur, placeholder, allowEmpty = false, allowAlpha = true }) => {
   const [invalidInput, setInvalidInput] = useState(null);
-  const isValid = (color) => /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)
-    || (allowEmpty && color === '');
+  const pattern = allowAlpha ? /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i : /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+  const isValid = (color) => pattern.test(color) || (allowEmpty && color === '');
   const text = invalidInput ?? value;
   const invalid = !isValid(text);
 
@@ -38,6 +38,7 @@ export const HexColorField = ({ label, value, onChange, onBlur, placeholder, all
       label={label}
       value={text}
       placeholder={placeholder}
+      onFocus={onFocus}
       onBlur={onBlur}
       error={invalid}
       helperText={invalid ? 'Enter a hex color such as #1a7a3a.' : undefined}

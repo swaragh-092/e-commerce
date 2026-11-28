@@ -12,10 +12,10 @@ import YouTubeIcon from '@mui/icons-material/YouTube';
 import { Link as RouterLink } from 'react-router-dom';
 import { useCurrency, useFeatureVisible, useSettings } from '../../hooks/useSettings';
 import { getNavigationFeature } from '../../utils/featureNavigation';
-import { getDesignPage, getPageTemplate, getStorefrontDesign, getStorefrontHref, registry } from '../../utils/storefrontDesign';
+import { cleanCmsPageLink, getDesignPage, getPageTemplate, getStorefrontDesign, getStorefrontHref, registry } from '../../utils/storefrontDesign';
 import { onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { isFreeShippingPromotion, resolveShippingAnnouncement } from '../../utils/shippingAnnouncement';
-import { TemplateContactForm, TemplateGallery, TemplatePanels, TemplateSitemap } from './TemplateContentBlocks';
+import { FooterPageLinks, TemplateContactForm, TemplateGallery, TemplatePanels, TemplateSitemap } from './TemplateContentBlocks';
 import './editorialStorefront.css';
 
 const surfaces = {
@@ -33,17 +33,20 @@ function targetProps(href) {
   return href.startsWith('/') ? { component: RouterLink, to: href } : { href };
 }
 
-function TemplateLink({ href, button = false, className, download, children }) {
+function TemplateLink({ href, button = false, className, download, children, prefix }) {
   const { settings } = useSettings();
-  const page = href?.startsWith('/') && getDesignPage(getStorefrontDesign(settings), href.split(/[?#]/)[0]);
+  const design = getStorefrontDesign(settings);
+  const page = href?.startsWith('/') && getDesignPage(design, href.split(/[?#]/)[0]);
   const feature = page ? 'pages' : getNavigationFeature(href);
   const visible = useFeatureVisible(feature);
   if (!href || (feature && !visible)) return null;
-  if (download) return <Link className={className} href={href} target="_blank" rel="noopener noreferrer">{children}</Link>;
-  if (className) return <Link className={className} {...targetProps(href)} color="inherit">{children}</Link>;
-  return button
-    ? <Button variant="contained" {...targetProps(href)}>{children}</Button>
-    : <Link {...targetProps(href)} color="inherit">{children}</Link>;
+  const target = cleanCmsPageLink(href, design?.pages);
+  const link = download
+    ? <Link className={className} href={target} target="_blank" rel="noopener noreferrer">{children}</Link>
+    : button && !className
+    ? <Button variant="contained" {...targetProps(target)}>{children}</Button>
+    : <Link className={className} {...targetProps(target)} color="inherit">{children}</Link>;
+  return prefix ? <span>{prefix}{' '}{link}</span> : link;
 }
 
 function ContentText({ text }) {
@@ -59,6 +62,7 @@ function ContactOffice({ props }) {
     const [label, href] = line.split('|');
     return { label: label?.trim(), href: getStorefrontHref(href?.trim(), true) };
   }).filter((entry) => entry.label && entry.href);
+  if (!title && !address && !emailHref && !phoneHref && !links.length && !map) return null;
   if (props.officeStyle === 'icon-links') return (
     <Stack component="section" spacing={1} className="editorial-office">
       {title && <Typography component="h2" variant="h6">{title}</Typography>}
@@ -154,18 +158,29 @@ function Slideshow({ slides, props, renderSlide }) {
   );
 }
 
-function ImmersiveSlideshow({ blocks, props }) {
+function ImmersiveSlideshow({ blocks, props, region }) {
   const slides = blocks.filter((block) => block.type === 'hero' && block.enabled !== false);
   const metrics = blocks.filter((block) => block.type === 'metric' && block.enabled !== false && block.props?.label);
   const [selected, setSelected] = useState(null);
+  const [editingBlock, setEditingBlock] = useState('');
+  useEffect(() => {
+    if (window.parent === window || new URLSearchParams(window.location.search).get('previewMode') !== '1') return undefined;
+    const root = window.document.documentElement;
+    const sync = () => setEditingBlock(root.dataset.designerTemplateBlock || '');
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributeFilter: ['data-designer-template-block'] });
+    return () => observer.disconnect();
+  }, []);
   const [interacting, setInteracting] = useState({ focus: false, hover: false });
   const [paused, setPaused] = useState(false);
   const reduced = useMediaQuery('(prefers-reduced-motion: reduce)');
   const start = useRef(null);
-  const index = Math.max(0, slides.findIndex(({ id }) => id === selected));
+  const editedIndex = slides.findIndex(({ id }) => id === editingBlock);
+  const index = editedIndex >= 0 ? editedIndex : Math.max(0, slides.findIndex(({ id }) => id === selected));
   const slide = slides[index];
   const nextId = slides.length ? slides[(index + 1) % slides.length].id : undefined;
-  const running = slides.length > 1 && !paused && !reduced && !interacting.focus && !interacting.hover;
+  const running = slides.length > 1 && !editingBlock && !paused && !reduced && !interacting.focus && !interacting.hover;
   useEffect(() => {
     if (!running) return undefined;
     const timer = window.setTimeout(() => setSelected(nextId), 5000);
@@ -201,7 +216,7 @@ function ImmersiveSlideshow({ blocks, props }) {
       <div className="editorial-container editorial-slide-content">
         <Typography component="h1" className="editorial-slide-heading">{props.title || slide.props?.title}</Typography>
         {metrics.length > 0 && <dl className="editorial-metrics">
-          {metrics.map(({ id, props: metric }) => <div key={id}><dt>{metric.label}</dt><dd>{metric.statValue}</dd></div>)}
+          {metrics.map(({ id, props: metric }) => <div key={id} data-store-template-block={id} data-store-template-region={region}><dt>{metric.label}</dt><dd>{metric.statValue}</dd></div>)}
         </dl>}
         <TemplateLink href={getStorefrontHref(props.url || slide.props?.url)} className="editorial-button">
           {props.label || slide.props?.label}
@@ -210,6 +225,7 @@ function ImmersiveSlideshow({ blocks, props }) {
       {slides.length > 1 && <div className="editorial-container editorial-slide-controls" aria-label="Choose a homepage highlight">
         {slides.map(({ id, props: caption }, slideIndex) => (
           <button type="button" key={id} className="editorial-slide-control" aria-pressed={slideIndex === index}
+            data-store-template-block={id} data-store-template-region={region}
             onClick={() => slideIndex === index ? move(1) : setSelected(id)}>
             <span className="editorial-slide-arrow"><ArrowOutwardIcon fontSize="inherit" /></span>
             {caption?.caption || caption?.title || `Slide ${slideIndex + 1}`}
@@ -352,11 +368,18 @@ function Portrait({ props }) {
   );
 }
 
-function LayoutGroup({ props, children }) {
+function LayoutGroup({ props, children, blocks, region }) {
   const layout = props.panelStyle || 'plain';
+  const footerColumns = layout === 'footer-columns';
+  const footerLinks = layout === 'footer-links';
+  const maxColumns = Number(props.columns) || (footerColumns ? 4 : footerLinks ? 2 : 1);
+  const flexibleFooter = region === 'footer' && (footerColumns || footerLinks || maxColumns > 1);
   const image = getStorefrontHref(props.image);
+  if (region === 'footer' && !props.title && !props.text && !image && !blocks.some((block) => block.enabled !== false)) return null;
   return (
     <Box id={props.anchor || undefined} className={`editorial-layout editorial-layout--${layout}`}
+      component={layout === 'link-list' && props.title ? 'nav' : 'div'}
+      aria-label={layout === 'link-list' ? props.title : undefined}
       style={props.color ? { '--editorial-layout-accent': props.color } : undefined}
       sx={{ ...surfaces[props.tone], px: { xs: 2, sm: 3 }, py: padding[props.spacing] ?? 0 }}>
       {layout === 'timeline' && image && <img className="editorial-timeline-background" src={image} alt="" loading="lazy" />}
@@ -369,7 +392,23 @@ function LayoutGroup({ props, children }) {
         </Typography>}
         {props.text && <Typography className="editorial-layout-intro" sx={{ whiteSpace: 'pre-line' }}>{props.text}</Typography>}
         <Box className={`editorial-layout-grid${layout === 'tiles' ? ' editorial-tiles' : ''}`}
-          sx={{ display: 'grid', gridTemplateColumns: { xs: ['tiles', 'divided'].includes(layout) ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', md: columnsFor(props) }, gap: props.spacing === 'none' ? 0 : { xs: 2, md: 3 } }}>
+          sx={{
+            display: flexibleFooter ? 'flex' : 'grid',
+            gridTemplateColumns: flexibleFooter ? undefined : {
+              xs: ['tiles', 'divided'].includes(layout) ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)',
+              md: columnsFor(props),
+            },
+            ...(flexibleFooter ? {
+              '--footer-gap': props.spacing === 'none' ? '0px' : { xs: '16px', md: '24px' },
+              gap: 'var(--footer-gap)',
+              flexWrap: 'wrap',
+              '& > *': {
+                flex: `1 0 max(min(100%, ${footerLinks ? 280 : 216}px), calc((100% + var(--footer-gap)) / ${maxColumns} - var(--footer-gap)))`,
+                minWidth: 0,
+              },
+              '& > :empty': { display: 'none' },
+            } : { gap: props.spacing === 'none' ? 0 : { xs: 2, md: 3 } }),
+          }}>
           {children}
         </Box>
       </Box>
@@ -379,20 +418,21 @@ function LayoutGroup({ props, children }) {
 
 const renderers = {
   group: LayoutGroup,
+  'footer-pages': ({ props }) => <FooterPageLinks {...props} />,
   hero: Hero,
   'social-bar': SocialBar,
   'store-announcement': StoreAnnouncement,
   'back-to-top': BackToTop,
   'feature-story': FeatureStory,
   portrait: Portrait,
-  text: ({ props }) => (
+  text: ({ props }) => (props.title || props.text) ? (
     <Box className={{ feature: 'editorial-feature-copy', 'accent-heading': 'editorial-accent-copy' }[props.textStyle]} sx={{ textAlign: props.alignment || 'start' }}>
       {props.title && <Typography component="h2" variant={props.textStyle === 'standard' || !props.textStyle ? 'h5' : 'h3'} gutterBottom>
         {props.textStyle === 'accent-heading' ? <AccentHeading title={props.title} /> : props.title}
       </Typography>}
       <ContentText text={props.text?.replaceAll('{year}', String(new Date().getFullYear()))} />
     </Box>
-  ),
+  ) : null,
   image: ({ props }) => {
     const src = getStorefrontHref(props.image);
     const href = getStorefrontHref(props.url);
@@ -404,7 +444,7 @@ const renderers = {
   link: ({ props }) => {
     const href = getStorefrontHref(props.url);
     return href && props.label ? <TemplateLink href={href} download={props.linkStyle === 'download'}
-      className={['button', 'download'].includes(props.linkStyle) ? 'editorial-button' : undefined}>{props.label}</TemplateLink> : null;
+      prefix={props.linkPrefix} className={['button', 'download'].includes(props.linkStyle) ? 'editorial-button' : undefined}>{props.label}</TemplateLink> : null;
   },
   'contact-office': ({ props }) => <ContactOffice props={props} />,
   'contact-form': ({ props }) => <TemplateContactForm {...props} />,
@@ -423,7 +463,13 @@ export function TemplateBlocks({ blocks, document, slots = {}, region, ancestors
     const spec = registry.blocks[block?.type];
     if (!spec?.regions?.includes(region) || block.enabled === false) return null;
     const props = block.props || {};
-    if (spec.core && !spec.optional) return <Fragment key={block.id}>{slots[block.type]}</Fragment>;
+    if (spec.core && !spec.optional) {
+      const content = slots[block.type];
+      return spec.route === 'product'
+        ? <Box key={block.id} data-store-template-slot="" data-store-template-block={block.id} data-store-template-region={region}
+          sx={{ display: 'contents' }}>{content}</Box>
+        : <Fragment key={block.id}>{content}</Fragment>;
+    }
     const part = block.type === 'part' && document?.parts?.[props.part];
     const Renderer = renderers[block.type];
     const descend = (children) => <TemplateBlocks blocks={children} document={document} slots={slots}
@@ -433,14 +479,15 @@ export function TemplateBlocks({ blocks, document, slots = {}, region, ancestors
       ? <TemplateBlocks blocks={part.blocks} document={document} slots={slots} region={region} ancestors={[...ancestors, props.part]} />
       : block.type === 'slideshow'
         ? props.slideshowLayout === 'immersive'
-          ? <ImmersiveSlideshow props={props} blocks={block.children || []} />
+          ? <ImmersiveSlideshow props={props} blocks={block.children || []} region={region} />
           : <Slideshow props={props} slides={block.children || []} renderSlide={(slide) => descend([slide])} />
-        : Renderer && <Renderer props={props} document={document} blocks={block.children || []} renderBlock={(child) => descend([child])}>
+        : Renderer && <Renderer props={props} document={document} region={region} blocks={block.children || []} renderBlock={(child) => descend([child])}>
           {spec.children && descend(block.children)}
         </Renderer>;
     return (
       <Box key={block.id} data-store-template-block={block.id} data-store-template-region={region}
-        sx={{ minWidth: 0, display: visibilityStyles[block.visibility] }}>
+        data-store-template-part={part?.region === region ? props.part : undefined}
+        sx={{ minWidth: 0, display: visibilityStyles[block.visibility], ...(region === 'footer' && { '&:empty': { display: 'none' } }) }}>
         {children}
       </Box>
     );

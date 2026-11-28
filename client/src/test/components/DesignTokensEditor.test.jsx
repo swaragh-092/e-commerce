@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import DesignTokensEditor from '../../components/admin/themes/DesignTokensEditor';
 
 const Editor = () => {
@@ -20,5 +20,17 @@ describe('Storefront style editing', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Buttons', exact: true }));
     expect(screen.getByRole('button', { name: 'Outline button style' })).toHaveAttribute('aria-pressed', 'true');
     expect(JSON.parse(screen.getByTestId('settings').textContent)).toEqual({ buttonStyle: 'outline', primaryColor: '#123456', fontFamily: 'Inter' });
+  });
+
+  it('opens template styles for overridden colors and preserves inherited color controls', () => {
+    const openStyles = vi.fn();
+    render(<DesignTokensEditor value={{ primaryColor: '#2563eb' }} onChange={() => {}}
+      layoutStyles={{ primaryColor: '#ab136a' }} onOpenLayoutStyles={openStyles} />);
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Edit storefront style' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Colors', exact: true }));
+    expect(screen.queryByLabelText('Primary Color')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Secondary Color')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit template colors and fonts' }));
+    expect(openStyles).toHaveBeenCalledOnce();
   });
 });

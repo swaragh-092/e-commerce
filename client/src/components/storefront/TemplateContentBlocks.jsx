@@ -6,13 +6,13 @@ import {
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { Link as RouterLink } from 'react-router-dom';
 import { useCategories } from '../../context/CategoryContext';
-import { useFeatureVisible } from '../../hooks/useSettings';
+import { useFeatureVisible, useSettings } from '../../hooks/useSettings';
 import api from '../../services/api';
 import PageService from '../../services/pageService';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import { onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { isReadOnlyStorefrontPreview } from '../../utils/previewStorage';
-import { getStorefrontHref } from '../../utils/storefrontDesign';
+import { getCmsPagePath, getStorefrontDesign, getStorefrontHref } from '../../utils/storefrontDesign';
 
 const panelLabel = (block, index) => block.props?.title || `Section ${index + 1}`;
 const panelContent = (block) => ({ ...block, props: { ...block.props, title: undefined } });
@@ -143,6 +143,38 @@ export function TemplateContactForm({ title, label, formStyle }) {
   );
 }
 
+export function FooterPageLinks({ title, footerPageGroup }) {
+  const { settings } = useSettings();
+  const designPages = getStorefrontDesign(settings)?.pages;
+  const pagesVisible = useFeatureVisible('pages');
+  const [pages, setPages] = useState([]);
+  useEffect(() => {
+    if (!pagesVisible) return undefined;
+    const controller = new AbortController();
+    PageService.getPublicPages('bottom', { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setPages(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [pagesVisible]);
+
+  const group = footerPageGroup?.trim().toLowerCase();
+  const links = pages.filter(({ slug, title: name, linkPlacement }) =>
+    slug && name && (!group || group === linkPlacement?.trim().toLowerCase()));
+  if (!pagesVisible || !links.length) return null;
+  return (
+    <Box component="nav" aria-label={title || footerPageGroup || 'Footer pages'} className="editorial-footer-pages">
+      {title && <Typography component="h2" variant="h6" gutterBottom>{title}</Typography>}
+      <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+        {links.map(({ slug, title: name }) => (
+          <li key={slug}><Link to={getCmsPagePath(slug, designPages)} component={RouterLink} color="inherit">{name}</Link></li>
+        ))}
+      </Box>
+    </Box>
+  );
+}
+
 export function TemplateSitemap({ title, document, directoryStyle }) {
   const { categories } = useCategories();
   const pagesVisible = useFeatureVisible('pages');
@@ -167,7 +199,7 @@ export function TemplateSitemap({ title, document, directoryStyle }) {
     ...categories.filter(({ slug }) => slug).map(({ slug, name }) => [`/category/${encodeURIComponent(slug)}`, name]),
     ...(pagesVisible ? [
       ...Object.entries(document?.pages || {}).map(([slug, page]) => [`/${slug}`, page.title]),
-      ...published.map(({ slug, title: name }) => [`/p/${encodeURIComponent(slug)}`, name]),
+      ...published.map(({ slug, title: name }) => [getCmsPagePath(slug, document?.pages), name]),
     ] : []),
   ];
   const query = filter.trim().toLocaleLowerCase();

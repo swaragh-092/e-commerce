@@ -2,7 +2,7 @@ import { Box, Container, Typography } from '@mui/material';
 import { TemplateBlocks } from '../../components/storefront/TemplateBlocks';
 import EditorialPageBanner from '../../components/storefront/EditorialPageBanner';
 import PageSEO from '../../components/common/PageSEO';
-import { getStorefrontHref } from '../../utils/storefrontDesign';
+import { getStorefrontHref, PAGE_BANNER_SELECTION } from '../../utils/storefrontDesign';
 
 export default function DesignPage({ page, document }) {
   const cover = getStorefrontHref(page.coverImage);
@@ -10,7 +10,9 @@ export default function DesignPage({ page, document }) {
   return (
     <Box component="article" className={editorial ? 'editorial-page' : undefined}>
       <PageSEO title={page.title} description={page.description} image={cover} type="page" />
-      {editorial ? <EditorialPageBanner title={page.coverTitle || page.title} image={cover} breadcrumbs={[{ label: page.title }]} /> : <Box component="header" sx={{
+      {editorial ? <EditorialPageBanner title={page.coverTitle || page.title} image={cover} breadcrumbs={[{ label: page.title }]}
+        designBlockId={PAGE_BANNER_SELECTION} /> : <Box component="header" data-store-template-block={PAGE_BANNER_SELECTION}
+        data-store-template-region="body" sx={{
         bgcolor: cover ? '#152521' : 'background.paper', color: cover ? '#fff' : 'text.primary',
         position: 'relative', isolation: 'isolate', display: 'flex', alignItems: 'end',
         borderBottom: 1, borderColor: 'divider', py: { xs: 4, md: 6 },

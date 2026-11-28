@@ -64,6 +64,9 @@ const StoreLayout = () => {
   const leadBlock = pageTemplate?.blocks?.find((block) => block.enabled !== false);
   const overlaysPage = isEditorialHeader && (leadBlock?.props?.slideshowLayout === 'immersive'
     || pageCover?.coverStyle === 'editorial' || pageTemplate?.layout === 'editorial-cover-catalogue');
+  const designerSection = (region, label) => isDesignerPreview && (
+    <button type="button" hidden data-store-add-section={region}>{label}</button>
+  );
   const customMenuSlug = headerProps?.menuSlug;
   const storeName = getStoreName(settings);
   const { cartCount } = useCart();
@@ -596,7 +599,7 @@ const StoreLayout = () => {
                     </IconButton>
                   ) : null;
                 }
-                return showAccount ? (
+                return showAccount && !isMobileSearchExpanded ? (
                   <Box key="account" sx={{ display: 'flex', alignItems: 'center' }}>
                     <Button color="inherit" component={RouterLink} to="/login" sx={{ fontWeight: 700 }}>Login</Button>
                     <Button
@@ -707,23 +710,19 @@ const StoreLayout = () => {
       {!isAuthPage && (settings?.homepage?.sections || []).filter((section) =>
         section.type === 'composed-hero' && section.placement === 'header'
       ).map((section) => <Box key={section.id}>
-        {isDesignerPreview && <button type="button" hidden data-store-add-section="header" data-store-anchor={section.id}>Add section here</button>}
+        {isDesignerPreview && !headerPart && <button type="button" hidden data-store-add-section="header" data-store-anchor={section.id}>Add section here</button>}
         <Box data-store-section={section.id}><SectionRenderer section={section} lazy={false} /></Box>
       </Box>)}
-      {!isAuthPage && isDesignerPreview && (
-        <button type="button" hidden data-store-add-section="header">Add section to header</button>
-      )}
+      {!isAuthPage && !headerPart && designerSection('header', 'Add section to header')}
   </>);
   const nativeFooter = (<>
       {!isAuthPage && (settings?.homepage?.sections || []).filter((section) =>
         section.type === 'composed-hero' && section.placement === 'footer'
       ).map((section) => <Box key={section.id}>
-        {isDesignerPreview && <button type="button" hidden data-store-add-section="footer" data-store-anchor={section.id}>Add section here</button>}
+        {isDesignerPreview && !footerPart && <button type="button" hidden data-store-add-section="footer" data-store-anchor={section.id}>Add section here</button>}
         <Box data-store-section={section.id}><SectionRenderer section={section} lazy={false} /></Box>
       </Box>)}
-      {!isAuthPage && isDesignerPreview && (
-        <button type="button" hidden data-store-add-section="footer">Add section to footer</button>
-      )}
+      {!isAuthPage && !footerPart && designerSection('footer', 'Add section to footer')}
       {!isAuthPage && <Box data-store-component="footer"><StorefrontFooter /></Box>}
   </>);
 
@@ -732,7 +731,20 @@ const StoreLayout = () => {
       style={isEditorialHeader ? { '--editorial-primary': design.styles?.primaryColor, '--editorial-ink': design.styles?.textColor,
         '--store-color-paper': design.styles?.surfaceColor, '--store-color-secondary': design.styles?.secondaryColor,
         '--editorial-overlap': overlaysPage ? 'var(--editorial-header-height)' : undefined } : undefined}
-      sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        minHeight: '100vh',
+        ...(isEditorialHeader && {
+          '&:has(> main .editorial-page--cms > .editorial-cover--page)': {
+            '--editorial-overlap': 'var(--editorial-header-height)',
+            '& [data-store-component="headerLayout"]': {
+              background: alpha(headerProps.color || '#032630', 0.81),
+              backdropFilter: 'blur(8px)',
+            },
+          },
+        }),
+      }}>
       <StorefrontAnalytics />
       <Box
         component="a"
@@ -753,17 +765,23 @@ const StoreLayout = () => {
         Skip to content
       </Box>
       {headerPart
-        ? <TemplateBlocks blocks={headerPart.blocks} document={design} region="header"
-            slots={{ 'native-announcement': nativeAnnouncement, 'native-header': nativeHeader }} />
+        ? <>
+            <TemplateBlocks blocks={headerPart.blocks} document={design} region="header"
+              slots={{ 'native-announcement': nativeAnnouncement, 'native-header': nativeHeader }} />
+            {!isAuthPage && designerSection('header', 'Add section to header')}
+          </>
         : <>{nativeAnnouncement}{nativeHeader}</>}
       <Box component="main" id="main" tabIndex={-1} sx={{ flexGrow: 1 }}>
         {route === 'product' || route === 'category'
           ? <Outlet />
           : <StorefrontTemplate page={route}><Outlet /></StorefrontTemplate>}
+        {(pageCover || (route === 'home' && pageTemplate && !findBlock(pageTemplate.blocks, 'page-content', design)))
+          && designerSection('template', 'Add section to page')}
       </Box>
       {!isAuthPage && (footerPart
         ? <Box component={findBlock(footerPart.blocks, 'native-footer', design) ? 'div' : 'footer'}>
             <TemplateBlocks blocks={footerPart.blocks} document={design} region="footer" slots={{ 'native-footer': nativeFooter }} />
+            {designerSection('footer', 'Add section to footer')}
           </Box>
         : nativeFooter)}
       {/* Resolved entity metadata and URL overrides take precedence over page fallbacks. */}

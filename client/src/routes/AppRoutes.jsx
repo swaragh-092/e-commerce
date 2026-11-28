@@ -11,7 +11,7 @@ const AdminLayout = lazy(() => import('../layouts/AdminLayout'));
 import { ProtectedRoute } from './ProtectedRoute';
 import { ADMIN_ACCESS_PERMISSIONS, PERMISSIONS, getFirstAccessibleAdminPath } from '../utils/permissions';
 import { StorefrontTemplate } from '../components/storefront/TemplateBlocks';
-import { getDesignPage, getStorefrontDesign } from '../utils/storefrontDesign';
+import { getCmsPageSlug, getDesignPage, getStorefrontDesign } from '../utils/storefrontDesign';
 import { useAuth } from '../hooks/useAuth';
 
 const LoadingFallback = () => (
@@ -106,6 +106,12 @@ function StorefrontFallback() {
   const page = getDesignPage(document, pathname);
   if (!resolved) return <LoadingFallback />;
   if (enabled && page) return <DesignPage key={pathname} page={page} document={document} />;
+  const cmsSlug = enabled && getCmsPageSlug(pathname);
+  if (cmsSlug) return <StaticPageView key={cmsSlug} slug={cmsSlug} canonicalize notFound={<StorefrontNotFound />} />;
+  return <StorefrontNotFound />;
+}
+
+function StorefrontNotFound() {
   return (
     <StorefrontTemplate page="not-found">
       <RoutedProductRows page="not-found"><NotFoundPage /></RoutedProductRows>
@@ -193,7 +199,7 @@ const AppRoutes = () => (
         <Route path="product/:slug" element={<RoutedProductRows page="product"><ProductDetailPage /></RoutedProductRows>} />
         <Route path="category/:categorySlug" element={<RoutedProductRows page="category"><CategoryPage /></RoutedProductRows>} />
         <Route element={<FeatureRoute feature="pages" />}>
-          <Route path="p/:slug" element={<StaticPageView />} />
+          <Route path="p/:slug" element={<StaticPageView canonicalize notFound={<StorefrontNotFound />} />} />
         </Route>
         <Route path="search" element={<RoutedProductRows page="search"><SearchResultsPage /></RoutedProductRows>} />
         <Route element={<FeatureRoute feature="brands" />}>

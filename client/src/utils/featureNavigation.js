@@ -1,3 +1,5 @@
+import { cleanCmsPageLink } from './storefrontDesign';
+
 // Hide local links to disabled storefront features, including legacy HTML URLs.
 export const getNavigationFeature = (url, origin = globalThis.location?.origin || 'http://localhost') => {
   if (!url || String(url).startsWith('#')) return null;
@@ -21,10 +23,14 @@ export const getNavigationFeature = (url, origin = globalThis.location?.origin |
 export const filterFeatureLinks = (items = [], features = {}, designPages) => items
   .filter((item) => {
     const slug = item.url?.match(/^\/([a-z0-9-]+)\/?(?:[?#].*)?$/)?.[1];
-    const feature = slug && Object.hasOwn(designPages || {}, slug) ? 'pages' : getNavigationFeature(item.url);
+    const feature = item.targetType === 'page' || (slug && Object.hasOwn(designPages || {}, slug))
+      ? 'pages' : getNavigationFeature(item.url);
     return !feature || features[feature] === true;
   })
-  .map((item) => Array.isArray(item.children)
-    ? { ...item, children: filterFeatureLinks(item.children, features, designPages) }
-    : item)
+  .map((item) => {
+    const url = cleanCmsPageLink(item.url, designPages);
+    return Array.isArray(item.children)
+      ? { ...item, url, children: filterFeatureLinks(item.children, features, designPages) }
+      : url === item.url ? item : { ...item, url };
+  })
   .filter((item) => !(item.targetType === 'none' && item.children?.length === 0 && !item.childrenPagination?.hasMore));
