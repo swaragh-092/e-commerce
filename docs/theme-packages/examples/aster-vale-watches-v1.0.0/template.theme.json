@@ -1,0 +1,833 @@
+{
+  "schemaVersion": 4,
+  "meta": {
+    "slug": "aster-vale-watches",
+    "name": "Aster Vale Watches",
+    "version": "1.0.0",
+    "author": "Storefront Template Studio",
+    "description": "An image-led watch storefront with an editorial campaign, three collections and a sticky purchase panel.",
+    "category": "fashion",
+    "tags": [
+      "watches",
+      "editorial"
+    ],
+    "industries": [],
+    "previewImage": "/assets/campaign.webp"
+  },
+  "capabilities": {
+    "storefrontDesign": true,
+    "customCode": false
+  },
+  "design": {
+    "theme": {
+      "primaryColor": "#5579CE",
+      "secondaryColor": "#946C4C",
+      "backgroundColor": "#EFF0F2",
+      "surfaceColor": "#FCFCFC",
+      "textColor": "#11192B",
+      "fontFamily": "Arial",
+      "headingFont": "Georgia",
+      "headerStyle": "solid",
+      "mode": "light",
+      "buttonStyle": "solid",
+      "cardStyle": "flat",
+      "headingWeight": "400"
+    }
+  },
+  "storefrontDesign": {
+    "schemaVersion": 1,
+    "styles": {
+      "primaryColor": "#5579CE",
+      "secondaryColor": "#946C4C",
+      "backgroundColor": "#EFF0F2",
+      "surfaceColor": "#FCFCFC",
+      "textColor": "#11192B",
+      "fontFamily": "Arial",
+      "headingFont": "Georgia",
+      "headerStyle": "solid"
+    },
+    "shell": {
+      "header": "watch-header",
+      "footer": "watch-footer"
+    },
+    "parts": {
+      "watch-header": {
+        "region": "header",
+        "label": "Aster Vale navigation",
+        "blocks": [
+          {
+            "id": "navigation",
+            "type": "native-header",
+            "props": {
+              "title": "ASTER VALE",
+              "headerLayout": "editorial",
+              "mobileMenu": "drawer",
+              "color": "#101827"
+            },
+            "children": [
+              {
+                "id": "home-nav",
+                "type": "menu-link",
+                "props": {
+                  "label": "Home",
+                  "url": "/"
+                }
+              },
+              {
+                "id": "collections-nav",
+                "type": "menu-link",
+                "props": {
+                  "label": "Collections",
+                  "url": "/products"
+                },
+                "children": [
+                  {
+                    "id": "horizon-nav",
+                    "type": "menu-link",
+                    "props": {
+                      "label": "Horizon",
+                      "url": "/category/aster-vale-horizon"
+                    }
+                  },
+                  {
+                    "id": "nocturne-nav",
+                    "type": "menu-link",
+                    "props": {
+                      "label": "Nocturne",
+                      "url": "/category/aster-vale-nocturne"
+                    }
+                  },
+                  {
+                    "id": "solstice-nav",
+                    "type": "menu-link",
+                    "props": {
+                      "label": "Solstice",
+                      "url": "/category/aster-vale-solstice"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "craft-nav",
+                "type": "menu-link",
+                "props": {
+                  "label": "Craft",
+                  "url": "/aster-vale-craft"
+                }
+              },
+              {
+                "id": "care-nav",
+                "type": "menu-link",
+                "props": {
+                  "label": "Watch Care",
+                  "url": "/aster-vale-care"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "watch-footer": {
+        "region": "footer",
+        "label": "Aster Vale footer",
+        "blocks": [
+          {
+            "id": "footer-columns",
+            "type": "group",
+            "props": {
+              "tone": "dark",
+              "columns": "3",
+              "panelStyle": "footer-columns",
+              "width": "wide",
+              "spacing": "comfortable"
+            },
+            "children": [
+              {
+                "id": "footer-brand",
+                "type": "text",
+                "props": {
+                  "title": "Aster Vale",
+                  "text": "Independent watch design. Explore the collection and find care guidance for your watch."
+                }
+              },
+              {
+                "id": "footer-discover",
+                "type": "group",
+                "props": {
+                  "title": "Explore",
+                  "spacing": "none"
+                },
+                "children": [
+                  {
+                    "id": "footer-watches",
+                    "type": "link",
+                    "props": {
+                      "label": "All watches",
+                      "url": "/products"
+                    }
+                  },
+                  {
+                    "id": "footer-craft",
+                    "type": "link",
+                    "props": {
+                      "label": "Craft",
+                      "url": "/aster-vale-craft"
+                    }
+                  },
+                  {
+                    "id": "footer-care",
+                    "type": "link",
+                    "props": {
+                      "label": "Watch care",
+                      "url": "/aster-vale-care"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "policies",
+                "type": "footer-pages",
+                "props": {
+                  "title": "Store policies",
+                  "footerPageGroup": "Aster Vale policies"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "patterns": {
+      "watch-campaign": {
+        "label": "Aster Vale campaign",
+        "region": "body",
+        "blocks": [
+          {
+            "id": "campaign",
+            "type": "hero",
+            "props": {
+              "title": "A study in blue.",
+              "eyebrow": "Aster Vale · The Horizon collection",
+              "text": "Brushed steel. A sunray dial. A watch shaped by the changing light.",
+              "image": "/assets/campaign.webp",
+              "alt": "A blue steel watch against angular cobalt glass",
+              "label": "Explore watches",
+              "url": "/products",
+              "bannerStyle": "campaign",
+              "tone": "dark"
+            },
+            "children": [
+              {
+                "id": "craft-link",
+                "type": "link",
+                "props": {
+                  "label": "The making of Horizon",
+                  "url": "/aster-vale-craft"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "watch-collections": {
+        "label": "Aster Vale collections",
+        "region": "body",
+        "blocks": [
+          {
+            "id": "collections",
+            "type": "group",
+            "props": {
+              "title": "Find your collection",
+              "anchor": "collections",
+              "spacing": "spacious",
+              "width": "wide",
+              "columns": "3"
+            },
+            "children": [
+              {
+                "id": "horizon",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "tone": "surface"
+                },
+                "children": [
+                  {
+                    "id": "horizon-photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/assets/horizon.webp",
+                      "alt": "Horizon",
+                      "imageSize": "full",
+                      "url": "/category/aster-vale-horizon"
+                    }
+                  },
+                  {
+                    "id": "horizon-intro",
+                    "type": "text",
+                    "props": {
+                      "title": "Horizon",
+                      "text": "Brushed steel and a deep blue dial."
+                    }
+                  },
+                  {
+                    "id": "horizon-link",
+                    "type": "link",
+                    "props": {
+                      "label": "Explore Horizon",
+                      "url": "/category/aster-vale-horizon"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "nocturne",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "tone": "surface"
+                },
+                "children": [
+                  {
+                    "id": "nocturne-photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/assets/nocturne.webp",
+                      "alt": "Nocturne",
+                      "imageSize": "full",
+                      "url": "/category/aster-vale-nocturne"
+                    }
+                  },
+                  {
+                    "id": "nocturne-intro",
+                    "type": "text",
+                    "props": {
+                      "title": "Nocturne",
+                      "text": "A black finish with a quiet, sculpted profile."
+                    }
+                  },
+                  {
+                    "id": "nocturne-link",
+                    "type": "link",
+                    "props": {
+                      "label": "Explore Nocturne",
+                      "url": "/category/aster-vale-nocturne"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "solstice",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "tone": "surface"
+                },
+                "children": [
+                  {
+                    "id": "solstice-photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/assets/solstice.webp",
+                      "alt": "Solstice",
+                      "imageSize": "full",
+                      "url": "/category/aster-vale-solstice"
+                    }
+                  },
+                  {
+                    "id": "solstice-intro",
+                    "type": "text",
+                    "props": {
+                      "title": "Solstice",
+                      "text": "Clean silver and a warm leather strap."
+                    }
+                  },
+                  {
+                    "id": "solstice-link",
+                    "type": "link",
+                    "props": {
+                      "label": "Explore Solstice",
+                      "url": "/category/aster-vale-solstice"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "watch-story": {
+        "label": "Aster Vale material story",
+        "region": "body",
+        "blocks": [
+          {
+            "id": "material-story",
+            "type": "hero",
+            "props": {
+              "eyebrow": "Design and materials",
+              "title": "Look a little closer.",
+              "text": "A radial finish catches the light at different angles. Fine brushing adds depth without gloss.",
+              "image": "/assets/detail.webp",
+              "alt": "Close-up of the blue sunray dial and brushed steel case",
+              "label": "Explore the craft",
+              "url": "/aster-vale-craft",
+              "bannerStyle": "campaign",
+              "tone": "surface"
+            }
+          }
+        ]
+      },
+      "watch-care": {
+        "label": "Aster Vale care link",
+        "region": "body",
+        "blocks": [
+          {
+            "id": "care-callout",
+            "type": "group",
+            "props": {
+              "title": "Care for your watch",
+              "text": "Find guidance on cleaning, storage, and keeping your watch ready to wear.",
+              "width": "narrow",
+              "spacing": "spacious",
+              "alignment": "center"
+            },
+            "children": [
+              {
+                "id": "care-link",
+                "type": "link",
+                "props": {
+                  "label": "Read the care guide",
+                  "url": "/aster-vale-care",
+                  "linkStyle": "button"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "watch-policies": {
+        "label": "Store policy links",
+        "region": "footer",
+        "blocks": [
+          {
+            "id": "policies",
+            "type": "footer-pages",
+            "props": {
+              "title": "Store policies",
+              "footerPageGroup": "Aster Vale policies"
+            }
+          }
+        ]
+      }
+    },
+    "templates": {
+      "watch-home": {
+        "label": "Aster Vale home",
+        "route": "home",
+        "blocks": [
+          {
+            "id": "campaign",
+            "type": "hero",
+            "props": {
+              "title": "A study in blue.",
+              "eyebrow": "Aster Vale · The Horizon collection",
+              "text": "Brushed steel. A sunray dial. A watch shaped by the changing light.",
+              "image": "/assets/campaign.webp",
+              "alt": "A blue steel watch against angular cobalt glass",
+              "label": "Explore watches",
+              "url": "/products",
+              "bannerStyle": "campaign",
+              "tone": "dark"
+            },
+            "children": [
+              {
+                "id": "craft-link",
+                "type": "link",
+                "props": {
+                  "label": "The making of Horizon",
+                  "url": "/aster-vale-craft"
+                }
+              }
+            ]
+          },
+          {
+            "id": "collections",
+            "type": "group",
+            "props": {
+              "title": "Find your collection",
+              "anchor": "collections",
+              "spacing": "spacious",
+              "width": "wide",
+              "columns": "3"
+            },
+            "children": [
+              {
+                "id": "horizon",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "tone": "surface"
+                },
+                "children": [
+                  {
+                    "id": "horizon-photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/assets/horizon.webp",
+                      "alt": "Horizon",
+                      "imageSize": "full",
+                      "url": "/category/aster-vale-horizon"
+                    }
+                  },
+                  {
+                    "id": "horizon-intro",
+                    "type": "text",
+                    "props": {
+                      "title": "Horizon",
+                      "text": "Brushed steel and a deep blue dial."
+                    }
+                  },
+                  {
+                    "id": "horizon-link",
+                    "type": "link",
+                    "props": {
+                      "label": "Explore Horizon",
+                      "url": "/category/aster-vale-horizon"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "nocturne",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "tone": "surface"
+                },
+                "children": [
+                  {
+                    "id": "nocturne-photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/assets/nocturne.webp",
+                      "alt": "Nocturne",
+                      "imageSize": "full",
+                      "url": "/category/aster-vale-nocturne"
+                    }
+                  },
+                  {
+                    "id": "nocturne-intro",
+                    "type": "text",
+                    "props": {
+                      "title": "Nocturne",
+                      "text": "A black finish with a quiet, sculpted profile."
+                    }
+                  },
+                  {
+                    "id": "nocturne-link",
+                    "type": "link",
+                    "props": {
+                      "label": "Explore Nocturne",
+                      "url": "/category/aster-vale-nocturne"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "solstice",
+                "type": "group",
+                "props": {
+                  "spacing": "compact",
+                  "tone": "surface"
+                },
+                "children": [
+                  {
+                    "id": "solstice-photo",
+                    "type": "image",
+                    "props": {
+                      "image": "/assets/solstice.webp",
+                      "alt": "Solstice",
+                      "imageSize": "full",
+                      "url": "/category/aster-vale-solstice"
+                    }
+                  },
+                  {
+                    "id": "solstice-intro",
+                    "type": "text",
+                    "props": {
+                      "title": "Solstice",
+                      "text": "Clean silver and a warm leather strap."
+                    }
+                  },
+                  {
+                    "id": "solstice-link",
+                    "type": "link",
+                    "props": {
+                      "label": "Explore Solstice",
+                      "url": "/category/aster-vale-solstice"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "material-story",
+            "type": "hero",
+            "props": {
+              "eyebrow": "Design and materials",
+              "title": "Look a little closer.",
+              "text": "A radial finish catches the light at different angles. Fine brushing adds depth without gloss.",
+              "image": "/assets/detail.webp",
+              "alt": "Close-up of the blue sunray dial and brushed steel case",
+              "label": "Explore the craft",
+              "url": "/aster-vale-craft",
+              "bannerStyle": "campaign",
+              "tone": "surface"
+            }
+          },
+          {
+            "id": "care-callout",
+            "type": "group",
+            "props": {
+              "title": "Care for your watch",
+              "text": "Find guidance on cleaning, storage, and keeping your watch ready to wear.",
+              "width": "narrow",
+              "spacing": "spacious",
+              "alignment": "center"
+            },
+            "children": [
+              {
+                "id": "care-link",
+                "type": "link",
+                "props": {
+                  "label": "Read the care guide",
+                  "url": "/aster-vale-care",
+                  "linkStyle": "button"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "watch-catalogue": {
+        "label": "Watch catalogue",
+        "route": "collection",
+        "layout": "image-led-grid",
+        "blocks": [
+          {
+            "id": "catalogue",
+            "type": "page-content",
+            "props": {
+              "title": "The collection",
+              "text": "Explore all Aster Vale watches."
+            }
+          }
+        ]
+      },
+      "watch-category": {
+        "label": "Watch collection",
+        "route": "category",
+        "blocks": [
+          {
+            "id": "category-content",
+            "type": "page-content"
+          }
+        ]
+      },
+      "watch-product": {
+        "label": "Watch details and purchase",
+        "route": "product",
+        "layout": "sticky-purchase-panel",
+        "blocks": [
+          {
+            "id": "gallery",
+            "type": "product-media",
+            "props": {
+              "mediaFit": "contain"
+            }
+          },
+          {
+            "id": "summary",
+            "type": "product-summary"
+          },
+          {
+            "id": "purchase",
+            "type": "product-purchase",
+            "props": {
+              "purchaseStyle": "standard"
+            }
+          },
+          {
+            "id": "details",
+            "type": "product-details",
+            "props": {
+              "title": "Details and specifications"
+            }
+          },
+          {
+            "id": "related",
+            "type": "product-related"
+          }
+        ]
+      },
+      "watch-search": {
+        "label": "Find a watch",
+        "route": "search",
+        "blocks": [
+          {
+            "id": "search-content",
+            "type": "page-content"
+          }
+        ]
+      },
+      "watch-content": {
+        "label": "Store policy page",
+        "route": "content",
+        "blocks": [
+          {
+            "id": "policy-content",
+            "type": "page-content"
+          }
+        ]
+      }
+    },
+    "routes": {
+      "home": "watch-home",
+      "collection": "watch-catalogue",
+      "category": "watch-category",
+      "product": "watch-product",
+      "search": "watch-search",
+      "content": "watch-content"
+    },
+    "pages": {
+      "aster-vale-craft": {
+        "title": "The craft of Aster Vale",
+        "description": "The materials behind the Horizon, Nocturne, and Solstice watches.",
+        "coverImage": "/assets/detail.webp",
+        "blocks": [
+          {
+            "id": "craft-heading",
+            "type": "hero",
+            "props": {
+              "title": "Design in the details",
+              "text": "Three finishes, each designed to bring out a different quality of light.",
+              "variant": "stacked",
+              "tone": "surface",
+              "alignment": "center"
+            }
+          },
+          {
+            "id": "material-story",
+            "type": "hero",
+            "props": {
+              "eyebrow": "Design and materials",
+              "title": "Look a little closer.",
+              "text": "A radial finish catches the light at different angles. Fine brushing adds depth without gloss.",
+              "image": "/assets/detail.webp",
+              "alt": "Close-up of the blue sunray dial and brushed steel case",
+              "label": "Explore the craft",
+              "url": "/aster-vale-craft",
+              "bannerStyle": "campaign",
+              "tone": "surface"
+            }
+          },
+          {
+            "id": "craft-details",
+            "type": "group",
+            "props": {
+              "width": "wide",
+              "spacing": "spacious",
+              "columns": "3"
+            },
+            "children": [
+              {
+                "id": "steel",
+                "type": "text",
+                "props": {
+                  "title": "Brushed steel",
+                  "text": "Fine strokes bring a satin finish to the Horizon’s angular case."
+                }
+              },
+              {
+                "id": "titanium",
+                "type": "text",
+                "props": {
+                  "title": "Dark titanium",
+                  "text": "A dark coating gives Nocturne its even, understated profile."
+                }
+              },
+              {
+                "id": "leather",
+                "type": "text",
+                "props": {
+                  "title": "Saddle leather",
+                  "text": "Solstice pairs its pale dial with a warm, textured strap."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "aster-vale-care": {
+        "title": "Watch care",
+        "description": "Care and storage guidance for Aster Vale watches.",
+        "coverImage": "/assets/care.webp",
+        "blocks": [
+          {
+            "id": "care-hero",
+            "type": "hero",
+            "props": {
+              "title": "Care for your watch",
+              "eyebrow": "Aster Vale service",
+              "text": "Simple habits help keep your watch ready to wear.",
+              "image": "/assets/care.webp",
+              "alt": "A watchmaker handling a dark metal watch",
+              "bannerStyle": "campaign",
+              "tone": "dark"
+            }
+          },
+          {
+            "id": "care-details",
+            "type": "group",
+            "props": {
+              "width": "wide",
+              "spacing": "spacious",
+              "columns": "2"
+            },
+            "children": [
+              {
+                "id": "care-cleaning",
+                "type": "text",
+                "props": {
+                  "title": "Cleaning",
+                  "text": "Use a soft, dry cloth on the case and bracelet. Keep leather straps dry."
+                }
+              },
+              {
+                "id": "care-storage",
+                "type": "text",
+                "props": {
+                  "title": "Storage",
+                  "text": "Store your watch away from moisture and direct sunlight when it is not in use."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "layout": {
+    "nav": {
+      "showMenu": true,
+      "showStoreName": true,
+      "showSearch": true,
+      "showCart": true,
+      "showWishlist": true,
+      "showAccount": true,
+      "showCategoryBar": false,
+      "showCategoryDropdown": false
+    }
+  }
+}

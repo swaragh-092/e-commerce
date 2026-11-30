@@ -4,8 +4,8 @@ const PageService = {
     /**
      * Public: Fetch published pages for a specific link position (e.g., 'bottom')
      */
-    getPublicPages: async (linkPosition) => {
-        const response = await api.get('/pages/public', { params: { linkPosition } });
+    getPublicPages: async (linkPosition, { signal } = {}) => {
+        const response = await api.get('/pages/public', { params: { linkPosition }, signal });
         return response.data;
     },
 
@@ -13,7 +13,7 @@ const PageService = {
      * Public: Fetch a single public page by its slug
      */
     getPageBySlug: async (slug) => {
-        const response = await api.get(`/pages/public/${slug}`);
+        const response = await api.get(`/pages/public/${encodeURIComponent(slug)}`);
         return response.data;
     },
 

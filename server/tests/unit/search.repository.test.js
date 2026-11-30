@@ -10,6 +10,18 @@ afterEach(() => {
 });
 
 describe('search relevance', () => {
+  it('returns an exact variant SKU match without adding fuzzy neighbors', async () => {
+    const product = { id: 'tomato', sku: 'SEED-TOMATO' };
+    const findProducts = vi.spyOn(db.Product, 'findAndCountAll').mockResolvedValue({ rows: [product], count: 1 });
+
+    expect(await SearchRepository.searchProducts('SEED-TOMATO-50', 10, 0)).toEqual({ rows: [product], count: 1 });
+    expect(findProducts).toHaveBeenCalledTimes(1);
+    const [query] = findProducts.mock.calls[0];
+    expect(query.bind.queryText).toBe('SEED-TOMATO-50');
+    expect(query.where[db.Sequelize.Op.and][0].val).toContain('LOWER("search_variants"."sku") = LOWER($queryText)');
+    expect(query.where[db.Sequelize.Op.and][0].val).toContain('"search_variants"."is_active" = TRUE');
+  });
+
   it('applies the category and descendant restriction to full-text and fuzzy search', async () => {
     vi.spyOn(db.Category, 'findOne').mockResolvedValue({ id: 'parent' });
     vi.spyOn(db.Category, 'findAll').mockResolvedValue([{ id: 'child', parentId: 'parent' }]);

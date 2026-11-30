@@ -307,6 +307,7 @@ const DesignerTreePanel = ({
   onToggleSection,
   onDeleteSection,
   onChangePageSections,
+  onEditPageLayout,
   pageTemplateControls,
   onPageSettingChange,
   onHeaderClick,
@@ -583,9 +584,11 @@ const DesignerTreePanel = ({
               </Typography>
             </AccordionSummary>
             <AccordionDetails sx={{ px: 1.5, pb: 2 }}>
+              {onEditPageLayout && <Button size="small" onClick={onEditPageLayout} sx={{ mb: 1 }}>Edit template layout</Button>}
               {PageEditor ? (
                 <PageEditor
                   value={currentPageSettings}
+                  hideTemplateLayout={Boolean(onEditPageLayout)}
                   onChange={(v) => onPageSettingChange(activePage, v)}
                 />
               ) : (
@@ -638,7 +641,7 @@ const DesignerTreePanel = ({
         {isHomePage ? <>
         <Divider sx={{ mx: 1, my: 0.75 }}>
           <Typography component="h3" variant="caption" color="text.secondary" sx={{ px: 1 }}>
-            Template
+            Page content
           </Typography>
         </Divider>
 

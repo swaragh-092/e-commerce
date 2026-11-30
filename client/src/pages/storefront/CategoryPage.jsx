@@ -1,3 +1,6 @@
+import ReactThemeView, { getThemeConfig } from '../../storefront/themes/ReactThemeView';
+import { getReactTheme } from '../../storefront/themes/registry';
+import { StorefrontTemplate } from '../../components/storefront/TemplateBlocks';
 import React, { useState, useEffect } from 'react';
 import {
     Box, Breadcrumbs, Container, Grid, Link as MuiLink,
@@ -290,8 +293,12 @@ const CategoryPage = () => {
 
     const hasActiveFilters = Boolean(filters.brand || filters.minPrice || filters.maxPrice);
     const customSchema = parseSchemaOverride(category?.schemaOverride, 'category');
+    const reactTheme = getReactTheme(settings);
+    const ThemeCategoryHeader = reactTheme?.components.CategoryHeader;
+    const nativeCategoryHeader = <CategoryHeader category={category} layout={categoryHeaderLayout} fallbackTitle={categoryFallbackTitle} />;
 
     return (
+        <StorefrontTemplate page="category" recordId={category?.id}>
         <Container maxWidth={isCompact ? 'lg' : 'xl'} sx={{ py: 4 }}>
             <PageSEO
                 title={category?.metaTitle || pageTitle}
@@ -303,13 +310,11 @@ const CategoryPage = () => {
             />
 
             {/* ── Category header ─────────────────────────────────── */}
-            {loading ? <BannerSkeleton /> : (
-                <CategoryHeader
-                    category={category}
-                    layout={categoryHeaderLayout}
-                    fallbackTitle={categoryFallbackTitle}
-                />
-            )}
+            {loading ? <BannerSkeleton /> : ThemeCategoryHeader ? (
+                <ReactThemeView theme={reactTheme} View={ThemeCategoryHeader}
+                    configuration={getThemeConfig(reactTheme, settings)} fallback={nativeCategoryHeader}
+                    collection={{ name: pageTitle, description: category?.description, image: getMediaUrl(category?.bannerImage || category?.image) }} />
+            ) : nativeCategoryHeader}
 
             {/* ── Breadcrumbs ─────────────────────────────────────── */}
             {showBreadcrumbs && (
@@ -479,6 +484,7 @@ const CategoryPage = () => {
                 </Box>
             </Drawer>
         </Container>
+        </StorefrontTemplate>
     );
 };
 

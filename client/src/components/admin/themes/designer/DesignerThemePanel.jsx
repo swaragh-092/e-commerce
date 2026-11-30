@@ -272,6 +272,8 @@ const DesignerThemePanel = ({
   onBack,
   // Value getters
   themeSettings,
+  layoutStyles,
+  onOpenLayoutStyles,
   componentStyles,
   navSettings,
   announcementSettings,
@@ -371,6 +373,7 @@ const DesignerThemePanel = ({
                 onChange={handleValueChange}
                 disabled={activeItem.requiresAdvanced && !canManageAdvancedSettings}
                 isSidebar={true}
+                {...(activeComponent === 'designTokens' && { layoutStyles, onOpenLayoutStyles })}
               />
             )}
           </Box>

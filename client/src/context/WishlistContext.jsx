@@ -2,6 +2,7 @@ import React, { createContext, useState, useEffect, useCallback, useContext } fr
 import { wishlistService } from '../services/wishlistService';
 import { useFeature } from '../hooks/useSettings';
 import { useNotification } from './NotificationContext';
+import { isReadOnlyStorefrontPreview } from '../utils/previewStorage';
 
 export const getWishlistKey = (productId, variantId = null) => `${productId}::${variantId || 'base'}`;
 
@@ -19,7 +20,7 @@ export const WishlistProvider = ({ children }) => {
   const wishlistEnabled = useFeature('wishlist');
 
   const refreshWishlist = useCallback(async () => {
-    if (!wishlistEnabled) {
+    if (!wishlistEnabled || isReadOnlyStorefrontPreview) {
       setWishlistKeys(new Set());
       return { items: [], meta: {} };
     }

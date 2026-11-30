@@ -26,7 +26,7 @@ const {
   Sequelize,
 } = require('../index');
 const logger = require('../../utils/logger');
-const { buildSearchPattern } = require('./search.utils');
+const { buildSearchPattern, buildVariantSkuMatchSql } = require('./search.utils');
 const { buildCategorySearchSql } = require('./search.category');
 const { getCategoryAndDescendantIds } = require('../category/category.service');
 
@@ -119,6 +119,7 @@ const tagMatchSql = () => `EXISTS (
 const productPartialMatchSql = () => `(
   LOWER(COALESCE("Product"."name", '')) LIKE LOWER($queryPattern)
   OR LOWER(COALESCE("Product"."sku", '')) LIKE LOWER($queryPattern)
+  OR ${buildVariantSkuMatchSql('$queryPattern')}
   OR LOWER(COALESCE("Product"."short_description", '')) LIKE LOWER($queryPattern)
   OR LOWER(COALESCE("Product"."description", '')) LIKE LOWER($queryPattern)
 )`;
@@ -221,6 +222,19 @@ const searchProducts = async (queryText, limit, offset, { includeBrands = true, 
     if (!selected) return { rows: [], count: 0 };
     categoryIds = await getCategoryAndDescendantIds(selected.id);
   }
+  // A code-shaped query can identify a single product or an active variant.
+  // Prefer that result to fuzzy neighbors that share a long SKU prefix.
+  if (/^[a-z\d._/-]+$/i.test(queryText) && /[\d._/-]/.test(queryText)) {
+    const exactSku = Sequelize.literal(`(
+      LOWER("Product"."sku") = LOWER($queryText)
+      OR ${buildVariantSkuMatchSql('$queryText', { exact: true })}
+    )`);
+    const exact = await Product.unscoped().findAndCountAll(baseQueryOptions(
+      queryText, limit, offset, [Sequelize.literal('1'), 'relevance'],
+      { ...PUBLISHED_WHERE, [Op.and]: [exactSku] }, { includeBrands, categoryIds },
+    ));
+    if (exact.count > 0) return exact;
+  }
   const ftsResults = await Product.unscoped().findAndCountAll(
     baseQueryOptions(
       queryText,
@@ -233,7 +247,7 @@ const searchProducts = async (queryText, limit, offset, { includeBrands = true, 
   );
 
   // Fast path: FTS returned enough results — no fallback needed
-  if (ftsResults.rows.length > TRIGRAM_FALLBACK_THRESHOLD) {
+  if (ftsResults.count > TRIGRAM_FALLBACK_THRESHOLD) {
     return { rows: ftsResults.rows, count: ftsResults.count };
   }
 

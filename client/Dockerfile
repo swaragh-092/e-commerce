@@ -1,8 +1,13 @@
 FROM node:20-alpine AS builder
-WORKDIR /app
-COPY package*.json ./
+WORKDIR /app/client
+COPY client/package*.json ./
 RUN npm ci
-COPY . .
+COPY client/index.html client/vite.config.js ./
+COPY client/public/ ./public/
+COPY client/src/ ./src/
+COPY client/workshop/ ./workshop/
+COPY shared/ /app/shared/
+COPY scripts/generate-react-themes.mjs /app/scripts/
 # Vite bakes VITE_* at build time. Forward API URL and masked admin prefix.
 ARG VITE_API_URL=/api
 ARG VITE_APP_URL=
@@ -19,6 +24,6 @@ RUN if [ -z "$VITE_ADMIN_ROUTE_PREFIX" ] && [ -n "$ADMIN_ROUTE_PREFIX" ]; then \
     npm run build
 
 FROM nginx:alpine
-COPY --from=builder /app/dist /usr/share/nginx/html
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/client/dist /usr/share/nginx/html
+COPY client/nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useContext } from 'react';
 import { useLocation, useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Box,
@@ -31,6 +31,8 @@ import MediaPicker from '../../components/common/MediaPicker';
 import { getMediaUrl } from '../../utils/media';
 import { useNotification } from '../../context/NotificationContext';
 import { useAuth } from '../../hooks/useAuth';
+import { SettingsContext } from '../../context/ThemeContext';
+import { getCmsPagePath, getStorefrontDesign } from '../../utils/storefrontDesign';
 import { PERMISSIONS } from '../../utils/permissions';
 import RichTextEditor from '../../components/editor/RichTextEditor';
 import { getApiErrorMessage } from '../../utils/apiErrors';
@@ -143,6 +145,8 @@ const PageEditPage = () => {
   const [activeTab, setActiveTab] = useState(0); // 0: Visual, 1: Code, 2: Preview
   const [saveError, setSaveError] = useState('');
   const [slug, setSlug] = useState('');
+  const designPages = getStorefrontDesign(useContext(SettingsContext)?.settings)?.pages;
+  const pagePath = slug && getCmsPagePath(slug, designPages);
   const [slugInput, setSlugInput] = useState('');
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
 
@@ -293,7 +297,7 @@ const PageEditPage = () => {
             </Typography>
             {slug && (
               <Typography variant="caption" color="text.secondary">
-                Slug: <code>/p/{slug}</code>
+                URL <code>{pagePath}</code>
               </Typography>
             )}
           </Box>
@@ -307,7 +311,7 @@ const PageEditPage = () => {
               variant="outlined"
               size="small"
               startIcon={<OpenInNewIcon />}
-              onClick={() => window.open(`/p/${slug}`, '_blank')}
+              onClick={() => window.open(pagePath, '_blank')}
             >
               View Live
             </Button>
@@ -431,8 +435,9 @@ const PageEditPage = () => {
               Settings
             </Typography>
             <FormControl fullWidth sx={{ mb: 2 }}>
-              <InputLabel>Status</InputLabel>
+              <InputLabel id="page-status-label">Status</InputLabel>
               <Select
+                labelId="page-status-label"
                 name="status"
                 value={formData.status}
                 label="Status"
@@ -460,8 +465,9 @@ const PageEditPage = () => {
               Storefront Link Placement
             </Typography>
             <FormControl fullWidth sx={{ mb: 2 }}>
-              <InputLabel>Position</InputLabel>
+              <InputLabel id="page-link-position-label">Position</InputLabel>
               <Select
+                labelId="page-link-position-label"
                 name="linkPosition"
                 value={formData.linkPosition}
                 label="Position"

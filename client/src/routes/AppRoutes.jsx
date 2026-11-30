@@ -10,6 +10,8 @@ const StoreLayout = lazy(() => import('../layouts/StoreLayout'));
 const AdminLayout = lazy(() => import('../layouts/AdminLayout'));
 import { ProtectedRoute } from './ProtectedRoute';
 import { ADMIN_ACCESS_PERMISSIONS, PERMISSIONS, getFirstAccessibleAdminPath } from '../utils/permissions';
+import { StorefrontTemplate } from '../components/storefront/TemplateBlocks';
+import { getCmsPageSlug, getDesignPage, getStorefrontDesign } from '../utils/storefrontDesign';
 import { useAuth } from '../hooks/useAuth';
 
 const LoadingFallback = () => (
@@ -93,6 +95,29 @@ const BrandDetailPage = lazy(() => import('../pages/storefront/BrandDetailPage')
 const BlogsPage = lazy(() => import('../pages/storefront/BlogsPage'));
 const BlogDetailPage = lazy(() => import('../pages/storefront/BlogDetailPage'));
 const NotFoundPage = lazy(() => import('../pages/storefront/NotFoundPage'));
+const DesignPage = lazy(() => import('../pages/storefront/DesignPage'));
+
+function StorefrontFallback() {
+  const { pathname } = useLocation();
+  const { settings } = useSettings();
+  const enabled = useFeatureVisible('pages');
+  const resolved = useFeaturesResolved();
+  const document = getStorefrontDesign(settings);
+  const page = getDesignPage(document, pathname);
+  if (!resolved) return <LoadingFallback />;
+  if (enabled && page) return <DesignPage key={pathname} page={page} document={document} />;
+  const cmsSlug = enabled && getCmsPageSlug(pathname);
+  if (cmsSlug) return <StaticPageView key={cmsSlug} slug={cmsSlug} canonicalize notFound={<StorefrontNotFound />} />;
+  return <StorefrontNotFound />;
+}
+
+function StorefrontNotFound() {
+  return (
+    <StorefrontTemplate page="not-found">
+      <RoutedProductRows page="not-found"><NotFoundPage /></RoutedProductRows>
+    </StorefrontTemplate>
+  );
+}
 
 // Admin pages
 const AdminLoginPage = lazy(() => import('../pages/admin/AdminLoginPage'));
@@ -158,6 +183,10 @@ const AdminIndex = () => {
 
 const NewsletterUnsubscribePage = lazy(() => import('../pages/storefront/NewsletterUnsubscribePage'));
 const NewsletterConfirmPage = lazy(() => import('../pages/storefront/NewsletterConfirmPage'));
+const StoreGalleryPage = lazy(() => import('../pages/storefront/GalleryPage'));
+const SalePage = lazy(() => import('../pages/storefront/SalePage'));
+const EnquiryListPage = lazy(() => import('../pages/storefront/EnquiryListPage'));
+const EnquiryReceiptPage = lazy(() => import('../pages/storefront/EnquiryListPage').then((module) => ({ default: module.EnquiryReceiptPage })));
 
 const AppRoutes = () => (
   <Suspense fallback={<LoadingFallback />}>
@@ -171,7 +200,7 @@ const AppRoutes = () => (
         <Route path="product/:slug" element={<RoutedProductRows page="product"><ProductDetailPage /></RoutedProductRows>} />
         <Route path="category/:categorySlug" element={<RoutedProductRows page="category"><CategoryPage /></RoutedProductRows>} />
         <Route element={<FeatureRoute feature="pages" />}>
-          <Route path="p/:slug" element={<StaticPageView />} />
+          <Route path="p/:slug" element={<StaticPageView canonicalize notFound={<StorefrontNotFound />} />} />
         </Route>
         <Route path="search" element={<RoutedProductRows page="search"><SearchResultsPage /></RoutedProductRows>} />
         <Route element={<FeatureRoute feature="brands" />}>
@@ -181,9 +210,22 @@ const AppRoutes = () => (
         <Route element={<FeatureRoute feature="blogs" />}>
           <Route path="blogs" element={<RoutedProductRows page="blog"><BlogsPage /></RoutedProductRows>} />
           <Route path="blogs/:slug" element={<RoutedProductRows page="blog"><BlogDetailPage /></RoutedProductRows>} />
+          <Route path="resources" element={<RoutedProductRows page="blog"><BlogsPage /></RoutedProductRows>} />
+          <Route path="resources/:slug" element={<RoutedProductRows page="blog"><BlogDetailPage /></RoutedProductRows>} />
+        </Route>
+        <Route element={<FeatureRoute feature="gallery" />}>
+          <Route path="gallery" element={<StoreGalleryPage />} />
+          <Route path="gallery/:slug" element={<StoreGalleryPage />} />
+        </Route>
+        <Route element={<FeatureRoute feature="pricing" />}>
+          <Route path="sale" element={<SalePage />} />
         </Route>
         <Route element={<FeatureRoute feature="wishlist" />}>
           <Route path="wishlist" element={<RoutedProductRows page="wishlist"><WishlistPage /></RoutedProductRows>} />
+        </Route>
+        <Route element={<FeatureRoute feature="enquiry" />}>
+          <Route path="enquiry-list" element={<EnquiryListPage />} />
+          <Route path="thank-you" element={<EnquiryReceiptPage />} />
         </Route>
 
         {/* Auth */}
@@ -221,8 +263,7 @@ const AppRoutes = () => (
           <Route path="profile" element={<RoutedProductRows page="account"><AccountPage /></RoutedProductRows>} />
         </Route>
 
-        {/* 404 catch-all */}
-        <Route path="*" element={<RoutedProductRows page="not-found"><NotFoundPage /></RoutedProductRows>} />
+        <Route path="*" element={<StorefrontFallback />} />
       </Route>
 
       {/* Admin Login Route */}

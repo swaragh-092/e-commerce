@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ThemeGalleryPage from '../../../pages/admin/ThemeGalleryPage';
@@ -19,6 +19,7 @@ vi.mock('../../../services/themeService', () => ({
     getActivations: vi.fn(),
     exportDraftTheme: vi.fn(),
     exportTheme: vi.fn(),
+    removeLibraryTheme: vi.fn(),
   },
 }));
 
@@ -28,16 +29,7 @@ vi.mock('../../../services/settingsService', () => ({ getDesignDraft: vi.fn(), g
 vi.mock('../../../context/NotificationContext', () => ({ useNotification: () => ({ notify: vi.fn() }) }));
 vi.mock('../../../context/ThemeContext', () => ({ SettingsContext: { Provider: ({ children }) => children } }));
 
-// Render only the open state so the tests can assert open/closed without the
-// real dialog internals.
-vi.mock('../../../components/admin/themes/ThemeCard', () => ({
-  default: ({ theme, onApply }) => (
-    <div>
-      <span>{theme?.meta?.name || 'theme'}</span>
-      {onApply && <button onClick={() => onApply(theme)}>Install</button>}
-    </div>
-  ),
-}));
+// Keep the gallery and its controls real while isolating unrelated dialogs.
 vi.mock('../../../components/admin/themes/ThemePreviewModal', () => ({ default: () => null }));
 vi.mock('../../../components/admin/themes/ThemeDetailModal', () => ({ default: () => null }));
 vi.mock('../../../components/admin/themes/ThemeHistoryPanel', () => ({ default: () => null }));
@@ -55,6 +47,7 @@ const themeService = await import('../../../services/themeService').then((m) => 
 const { getDesignDraft } = await import('../../../services/settingsService');
 
 const BUILTIN = { id: 't1', meta: { slug: 'aurora', name: 'Aurora' } };
+const SAVED_TEMPLATE = { id: 'saved-1', packageData: { meta: { slug: 'testing', name: 'testing' } } };
 const ACTIVE_ACTIVATION = {
   id: 'a1',
   themeName: 'Aurora',
@@ -76,6 +69,7 @@ describe('ThemeGalleryPage permission gating', () => {
     themeService.getBuiltinThemes.mockResolvedValue([BUILTIN]);
     themeService.getLibraryThemes.mockResolvedValue([]);
     themeService.getActivations.mockResolvedValue([ACTIVE_ACTIVATION]);
+    themeService.removeLibraryTheme.mockResolvedValue({ success: true });
     getDesignDraft.mockResolvedValue({ draft: null });
   });
 
@@ -84,11 +78,28 @@ describe('ThemeGalleryPage permission gating', () => {
     const saved = await screen.findByRole('tab', { name: 'My Templates (0)' });
     fireEvent.click(saved);
     expect(screen.queryByLabelText('Search templates')).not.toBeInTheDocument();
-    expect(screen.queryByText('Sort:')).not.toBeInTheDocument();
-    expect(screen.queryByText('All Themes')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Built-in Templates (1)' }));
+    expect(screen.queryByLabelText('Sort by')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Favorites' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Built-in Templates (2)' }));
     expect(screen.getByLabelText('Search templates')).toBeInTheDocument();
-    expect(screen.getByText('Sort:')).toBeInTheDocument();
+    expect(screen.getByLabelText('Sort by')).toBeInTheDocument();
+  });
+
+  it('lists the React template with other built-ins and offers developer source downloads', async () => {
+    render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
+    await screen.findByRole('tab', { name: 'Built-in Templates (2)' });
+    expect(screen.queryByRole('tab', { name: 'React Themes' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Aster Vale Watches' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Download React files for Aster Vale Watches' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Download React files for Aurora' })).toBeEnabled();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search templates' }), { target: { value: 'aster vale' } });
+    expect(screen.getByRole('heading', { name: 'Aster Vale Watches' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Aurora' })).not.toBeInTheDocument();
+
+    const card = screen.getByRole('heading', { name: 'Aster Vale Watches' }).closest('.MuiCard-root');
+    fireEvent.click(within(card).getByRole('button', { name: 'Use template' }));
+    expect(screen.getByRole('dialog', { name: 'Use Aster Vale Watches?' })).toBeVisible();
   });
 
   it('defaults Export Current to the saved draft revision for a settings manager', async () => {
@@ -104,23 +115,23 @@ describe('ThemeGalleryPage permission gating', () => {
 
   it('shows the draft-tab write controls to a settings manager', async () => {
     render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Theme Drafts/ })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Drafts & live changes/ })).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('tab', { name: /Theme Drafts/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Drafts & live changes/ }));
     expect(await screen.findByText('Save as Custom Theme')).toBeInTheDocument();
-    expect(screen.getByText('Reset All Drafts')).toBeInTheDocument();
+    expect(screen.getByText('Restore published settings')).toBeInTheDocument();
     expect(screen.getByText('Export Custom Package')).toBeInTheDocument();
   });
 
   it('hides the draft-tab write controls from a read-only viewer', async () => {
     perms.current = grant(false);
     render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Theme Drafts/ })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Drafts & live changes/ })).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('tab', { name: /Theme Drafts/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Drafts & live changes/ }));
     expect(await screen.findByText('Export Custom Package')).toBeInTheDocument();
     expect(screen.queryByText('Save as Custom Theme')).not.toBeInTheDocument();
-    expect(screen.queryByText('Reset All Drafts')).not.toBeInTheDocument();
+    expect(screen.queryByText('Restore published settings')).not.toBeInTheDocument();
   });
 
   it('closes the import dialog when settings.manage is revoked', async () => {
@@ -137,9 +148,8 @@ describe('ThemeGalleryPage permission gating', () => {
 
   it('closes the apply dialog when settings.manage is revoked', async () => {
     const { rerender } = render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
-    await waitFor(() => expect(screen.getAllByRole('button', { name: /Install/ }).length).toBeGreaterThan(0));
-
-    fireEvent.click(screen.getAllByRole('button', { name: /Install/ })[0]);
+    const card = (await screen.findByRole('heading', { name: 'Aurora' })).closest('.MuiCard-root');
+    fireEvent.click(within(card).getByRole('button', { name: 'Use template' }));
     expect(await screen.findByText('apply-dialog-open')).toBeInTheDocument();
 
     perms.current = grant(false);
@@ -157,5 +167,52 @@ describe('ThemeGalleryPage permission gating', () => {
     perms.current = grant(false);
     rerender(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
     await waitFor(() => expect(screen.queryByText('save-template-dialog-open')).not.toBeInTheDocument());
+  });
+
+  it('confirms deletion by name and updates the saved library count', async () => {
+    themeService.getLibraryThemes.mockResolvedValue({ themes: [SAVED_TEMPLATE] });
+    render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
+    const savedTab = await screen.findByRole('tab', { name: 'My Templates (1)' });
+    expect(screen.queryByRole('button', { name: 'Delete Aurora' })).not.toBeInTheDocument();
+    fireEvent.click(savedTab);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete testing' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Delete saved template?' }));
+    expect(dialog.getByText('testing', { exact: true })).toBeVisible();
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(themeService.removeLibraryTheme).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Delete saved template?' })).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Delete testing' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete template', exact: true }));
+    expect(themeService.removeLibraryTheme).toHaveBeenCalledOnce();
+    expect(themeService.removeLibraryTheme).toHaveBeenCalledWith(SAVED_TEMPLATE.id);
+    expect(await screen.findByRole('tab', { name: 'My Templates (0)' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'testing' })).not.toBeInTheDocument();
+  });
+
+  it('shows a failed delete in the dialog and lets the manager retry', async () => {
+    themeService.getLibraryThemes.mockResolvedValue({ themes: [SAVED_TEMPLATE] });
+    themeService.removeLibraryTheme.mockRejectedValueOnce(new Error('Offline'));
+    render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('tab', { name: 'My Templates (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete testing' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Delete saved template?' }));
+    const confirm = dialog.getByRole('button', { name: 'Delete template' });
+    fireEvent.click(confirm);
+    expect(await dialog.findByRole('alert')).toBeVisible();
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    expect(await screen.findByRole('heading', { name: 'No saved templates yet' })).toBeVisible();
+  });
+
+  it('hides saved-template deletion after manage access is revoked', async () => {
+    themeService.getLibraryThemes.mockResolvedValue({ themes: [SAVED_TEMPLATE] });
+    const { rerender } = render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('tab', { name: 'My Templates (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete testing' }));
+    perms.current = grant(false);
+    rerender(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
+    expect(screen.queryByRole('button', { name: 'Delete testing' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Delete saved template?' })).not.toBeInTheDocument();
+    expect(themeService.removeLibraryTheme).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { getProducts } from '../services/productService';
 import { getCategoryTree } from '../services/categoryService';
+import PageService from '../services/pageService';
+import { getPublicTags } from '../services/tagService';
+import { SettingsContext } from '../context/ThemeContext';
+import { getCmsPagePath, getStorefrontDesign } from '../utils/storefrontDesign';
 
 const findCategorySlug = (categories) => {
   for (const category of categories) {
@@ -11,27 +15,37 @@ const findCategorySlug = (categories) => {
   return null;
 };
 
-export const useDesignerPreviewPath = (activePage, fallbackPath) => {
+export const useDesignerPreviewPath = (activePage, fallbackPath, retryKey = 0) => {
   const [result, setResult] = useState({ page: null, path: null, loading: true, error: null });
-  const needsRecord = activePage === 'product' || activePage === 'category';
+  const needsRecord = ['product', 'category', 'content', 'tags'].includes(activePage);
+  const settings = useContext(SettingsContext)?.settings;
+  const designPages = activePage === 'content' ? getStorefrontDesign(settings)?.pages : undefined;
 
   useEffect(() => {
     if (!needsRecord) return undefined;
     let cancelled = false;
     setResult({ page: activePage, path: null, loading: true, error: null });
-    const request = activePage === 'product'
-      ? getProducts({ limit: 1, status: 'published' })
-      : getCategoryTree();
+    const loadRecord = {
+      product: () => getProducts({ limit: 1, status: 'published' }),
+      category: () => getCategoryTree(),
+      content: () => PageService.getPublicPages(),
+      tags: async () => ({ data: await getPublicTags() }),
+    };
+    const base = { product: 'products', category: 'category', tags: 'tags' };
+    const label = { product: 'published product', category: 'category', content: 'published content page', tags: 'published tag' };
+    const request = loadRecord[activePage]();
     request.then((response) => {
       if (cancelled) return;
-      const records = Array.isArray(response?.data) ? response.data : [];
-      const slug = activePage === 'product' ? records[0]?.slug : findCategorySlug(records);
+      const rows = response?.data?.categories ?? response?.data;
+      const records = Array.isArray(rows) ? rows : [];
+      const slug = activePage === 'category' ? findCategorySlug(records) : records[0]?.slug;
       const error = slug ? null : activePage === 'product'
         ? 'Add a published product to preview a product page.'
-        : 'Add a category to preview a category page.';
+        : activePage === 'category' ? 'Add a category to preview a category page.' : `Add a ${label[activePage]} to preview this template.`;
       setResult({
         page: activePage,
-        path: slug ? `/${activePage === 'product' ? 'products' : 'category'}/${encodeURIComponent(slug)}` : null,
+        path: !slug ? null : activePage === 'content'
+          ? getCmsPagePath(slug, designPages) : `/${base[activePage]}/${encodeURIComponent(slug)}`,
         loading: false,
         error,
       });
@@ -42,7 +56,7 @@ export const useDesignerPreviewPath = (activePage, fallbackPath) => {
       });
     });
     return () => { cancelled = true; };
-  }, [activePage, needsRecord]);
+  }, [activePage, needsRecord, retryKey, designPages]);
 
   if (!needsRecord) return { path: fallbackPath, loading: false, error: null };
   if (result.page !== activePage) return { path: null, loading: true, error: null };

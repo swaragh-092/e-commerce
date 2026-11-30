@@ -18,11 +18,28 @@ const {
 } = require('../index');
 const tagService = require('../product/tag.service');
 const { isGalleryPath, normalizeSeoPath } = require('./seoPaths');
+const { isDesignPageSlug, registry: designRegistry } = require('../settings/storefrontDesign');
 const { parseSchemaOverride } = require('./schemaOverride');
 const { buildFeatures } = require('../../config/modes');
 const featureGate = require('../../middleware/featureGate.middleware');
 const { getEffectivePrice, getVariantUnitPrice, isSaleActive, resolveSaleLabel } = require('../product/product.pricing');
 const AppError = require('../../utils/AppError');
+
+const reservedCmsPageSlugs = new Set([...designRegistry.reservedPageSlugs, ...designRegistry.reservedCmsPageSlugs,
+  ...Object.values(designRegistry.routes).map(({ path: route }) => route.split('/')[1]),
+]);
+const isCmsPageSlug = (slug) => slug.length <= 255 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)
+  && !reservedCmsPageSlugs.has(slug);
+const legacyCmsPagePath = (slug) => `/p/${encodeURIComponent(slug)}`;
+const cmsPagePath = (slug, design) => isCmsPageSlug(slug) && !Object.hasOwn(design?.pages || {}, slug)
+  ? `/${slug}` : legacyCmsPagePath(slug);
+
+const publicSeoFields = (override) => {
+  const data = typeof override?.toJSON === 'function' ? override.toJSON() : override;
+  return Object.fromEntries(['metaTitle', 'metaDescription', 'metaKeywords', 'ogImage', 'canonicalUrl', 'noIndex']
+    .filter((key) => data?.[key] != null && data[key] !== '')
+    .map((key) => [key, data[key]]));
+};
 
 function escapeHtml(string) {
   if (string == null) return '';
@@ -68,6 +85,11 @@ const toAbsoluteUrl = (baseUrl, pathname) => {
   }
 };
 
+async function getPublishedDesign() {
+  const row = await Setting.findOne({ where: { group: designRegistry.group, key: designRegistry.key } });
+  return row?.value?.schemaVersion === designRegistry.version ? row.value : null;
+}
+
 const formatPageTitle = (title, defaults = {}) => {
   const pageTitle = String(title || defaults.title || defaults.siteName || 'Store').trim();
   if (pageTitle.toLowerCase() === String(defaults.siteName || '').trim().toLowerCase()) return pageTitle;
@@ -111,6 +133,7 @@ class SeoService {
       distinct: true,
     });
     const overrides = await SeoOverride.findAll({ attributes: ['path', 'updatedAt', 'noIndex'] });
+    const overridePaths = new Set(overrides.map((item) => item.path));
     const noIndexPaths = new Set(overrides.filter((item) => item.noIndex).map((item) => item.path));
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
@@ -152,7 +175,15 @@ class SeoService {
       where: { status: 'published' },
       attributes: ['slug', 'updatedAt'],
     }) : [];
-    for (const page of pages) addUrl(`/p/${encodeURIComponent(page.slug)}`, page.updatedAt, 'monthly', '0.4');
+    if (features.pages) {
+      const design = await getPublishedDesign();
+      for (const page of pages) {
+        const pathname = cmsPagePath(page.slug, design);
+        if (!overridePaths.has(pathname) && noIndexPaths.has(legacyCmsPagePath(page.slug))) continue;
+        addUrl(pathname, page.updatedAt, 'monthly', '0.4');
+      }
+      for (const slug of Object.keys(design?.pages || {}).filter(isDesignPageSlug)) addUrl(`/${slug}`, null, 'monthly', '0.4');
+    }
 
     const blogPosts = features.blogs ? await BlogPost.findAll({
       where: { status: 'published', publishedAt: { [Op.lte]: new Date() } },
@@ -213,23 +244,27 @@ class SeoService {
     const override = context.override !== undefined
       ? context.override
       : await SeoOverride.findOne({ where: { path: urlPath } });
-    const overrideData = override && (typeof override.toJSON === 'function' ? override.toJSON() : override);
-    const overrides = Object.fromEntries(['metaTitle', 'metaDescription', 'metaKeywords', 'ogImage', 'canonicalUrl', 'noIndex']
-      .filter((key) => overrideData?.[key] != null && overrideData[key] !== '')
-      .map((key) => [key, overrideData[key]]));
-    const formatEntity = (entity, type, pathname, defaults = null) => this._formatMetadata({
-      ...(typeof entity.toJSON === 'function' ? entity.toJSON() : entity), ...overrides,
+    const formatEntity = (entity, type, pathname, defaults = null, seoOverride = override) => this._formatMetadata({
+      ...(typeof entity.toJSON === 'function' ? entity.toJSON() : entity), ...publicSeoFields(seoOverride),
       ...(context.noIndex && { noIndex: true }),
     }, type, context.publicPath ?? pathname, context.defaults || defaults);
+    const formatCmsPage = async (page, slug, design) => {
+      const pathname = cmsPagePath(slug, design);
+      const alternate = urlPath === pathname ? legacyCmsPagePath(slug) : pathname;
+      const alternateOverride = context.override === undefined && alternate !== urlPath && (urlPath !== pathname || !override)
+        ? await SeoOverride.findOne({ where: { path: alternate } }) : null;
+      return formatEntity(page, 'page', pathname, null, alternateOverride || override);
+    };
 
     if (context.entity) return formatEntity(context.entity, context.kind, urlPath);
 
     if (tag) return formatEntity(tag, 'tag', `/tags/${encodeURIComponent(tag.slug)}`);
 
     const galleryUrl = new URL(urlPath, 'http://localhost');
-    if (isGalleryPath(galleryUrl.pathname)) {
+    const galleryMatch = galleryUrl.pathname.match(/^\/gallery(?:\/([a-z0-9-]+))?$/);
+    if (galleryMatch || isGalleryPath(galleryUrl.pathname)) {
       if (!(await featureGate.getResolvedFeature('gallery'))) throw new AppError('NOT_FOUND', 404, 'Gallery not found.');
-      const slug = galleryUrl.searchParams.get('album');
+      const slug = galleryMatch ? galleryMatch[1] : galleryUrl.searchParams.get('album');
       if (slug) {
         const gallery = await Gallery.findOne({
           where: { slug, isActive: true, isShowcase: true },
@@ -245,7 +280,7 @@ class SeoService {
     // Extract slug from common patterns: /products/slug or the legacy /product/slug
     const productMatch = urlPath.match(/^\/products?\/([^/]+)$/);
     const categoryMatch = urlPath.match(/^\/category\/([^/]+)$/);
-    const blogMatch = urlPath.match(/^\/blogs\/([^/]+)$/);
+    const blogMatch = urlPath.match(/^\/(?:blogs|resources)\/([^/]+)$/);
     const pageMatch = urlPath.match(/^\/p\/([^/]+)$/);
     const brandMatch = urlPath.match(/^\/brands\/([^/]+)$/);
 
@@ -319,7 +354,7 @@ class SeoService {
       let slug;
       try { slug = decodeURIComponent(pageMatch[1]); } catch (_) { slug = pageMatch[1]; }
       const page = await Page.findOne({ where: { slug, status: 'published' } });
-      if (page) return formatEntity(page, 'page', `/p/${encodeURIComponent(slug)}`);
+      if (page) return formatCmsPage(page, slug, await getPublishedDesign());
       throw new AppError('NOT_FOUND', 404, 'Page not found.');
     }
 
@@ -332,11 +367,22 @@ class SeoService {
       throw new AppError('NOT_FOUND', 404, 'Brand not found.');
     }
 
-    if (urlPath === '/blogs' && !(await featureGate.getResolvedFeature('blogs'))) {
+    if (['/blogs', '/resources'].includes(urlPath) && !(await featureGate.getResolvedFeature('blogs'))) {
       throw new AppError('NOT_FOUND', 404, 'Blog page not found.');
     }
     if (urlPath === '/brands' && !(await featureGate.getResolvedFeature('brands'))) {
       throw new AppError('NOT_FOUND', 404, 'Brand page not found.');
+    }
+
+    const designSlug = urlPath.slice(1);
+    if ((isDesignPageSlug(designSlug) || isCmsPageSlug(designSlug)) && await featureGate.getResolvedFeature('pages')) {
+      const design = await getPublishedDesign();
+      const page = Object.hasOwn(design?.pages || {}, designSlug) && design.pages[designSlug];
+      if (page) return formatEntity({ metaTitle: page.title, metaDescription: page.description, ogImage: page.coverImage }, 'page', urlPath);
+      if (isCmsPageSlug(designSlug)) {
+        const cmsPage = await Page.findOne({ where: { slug: designSlug, status: 'published' } });
+        if (cmsPage) return formatCmsPage(cmsPage, designSlug, design);
+      }
     }
 
     const defaults = await this._getGlobalDefaults();
@@ -344,6 +390,7 @@ class SeoService {
       '/': { title: defaults.homeTitle, description: defaults.homeDescription, path: '/' },
       '/products': { title: 'Products', description: 'Browse our products', path: '/products' },
       '/blogs': { title: 'Blogs', description: 'Read the latest stories, updates, and guides from our store.', path: '/blogs' },
+      '/resources': { title: 'Resources', description: 'Read the latest stories, updates, and guides from our store.', path: '/blogs' },
       '/brands': { title: 'Brands', description: 'Browse brands available in our store', path: '/brands' },
     }[urlPath];
     if (listingMetadata) {

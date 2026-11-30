@@ -1,3 +1,5 @@
+import { getReactTheme } from '../../storefront/themes/registry';
+import { findBlock, getPageTemplate, getStorefrontDesign, getStorefrontHref } from '../../utils/storefrontDesign';
 import React, { useState, useEffect } from 'react';
 import { Chip, Box, Breadcrumbs, Container, Grid, Link as MuiLink, Typography, Pagination, Drawer, IconButton, useTheme, useMediaQuery, FormControl, Select, MenuItem, alpha } from '@mui/material';
 import { FilterList as FilterIcon, Sort as SortIcon } from '@mui/icons-material';
@@ -11,6 +13,8 @@ import { getCategoryTree } from '../../services/categoryService';
 import { buildBreadcrumbJsonLd } from '../../utils/seo/buildStructuredData';
 import PageSEO from '../../components/common/PageSEO';
 import { useSettings, useFeature, useFeatureVisible } from '../../hooks/useSettings';
+import { CatalogueCategoryStrip } from '../../components/storefront/TemplateCategoryLinks';
+import SearchWidget from '../../components/search/SearchWidget';
 
 const ProductListPage = ({ tag = null }) => {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -29,8 +33,18 @@ const ProductListPage = ({ tag = null }) => {
     const defaultLimit = Math.min(100, Math.max(1, Number.parseInt(catalog.defaultPageSize, 10) || 20));
     const gridCols     = Math.min(6, Math.max(2, Number.parseInt(catalog.gridColumns, 10) || 4));
     const showFilters  = catalog.showFilters !== false;
-    const collectionLayout = catalog.templateLayout || 'sidebar-filters-grid';
-    const filterLayout = catalog.filterLayout || (collectionLayout.includes('top') ? 'topbar' : 'sidebar');
+    const design = getStorefrontDesign(settings);
+    const template = getPageTemplate(design, 'collection');
+    const layoutOverride = template?.layout;
+    const collectionLayout = layoutOverride || catalog.templateLayout || 'sidebar-filters-grid';
+    const reactTheme = getReactTheme(settings);
+    const reactCover = !tag && Boolean(reactTheme?.components.pages?.collection && !reactTheme.components.preset);
+    const coveredCatalogue = !tag && !reactCover && collectionLayout === 'editorial-cover-catalogue';
+    const cover = coveredCatalogue && findBlock(template?.blocks, 'page-content', design)?.props;
+    const coverImage = getStorefrontHref(cover?.image);
+    const filterLayout = layoutOverride
+        ? (collectionLayout.includes('top') ? 'topbar' : 'sidebar')
+        : catalog.filterLayout || (collectionLayout.includes('top') ? 'topbar' : 'sidebar');
     const isCompactCatalog = collectionLayout.includes('compact') || collectionLayout.includes('table') || collectionLayout.includes('b2b');
     const isEditorialCatalog = collectionLayout.includes('editorial') || collectionLayout.includes('image-led');
     const useFilterDrawer = isMobile || filterLayout === 'drawer';
@@ -45,7 +59,7 @@ const ProductListPage = ({ tag = null }) => {
 
 
     const filters = {
-        search: searchParams.get('search') || '',
+        search: searchParams.get('search') || searchParams.get('q') || '',
         category: searchParams.get('category') || '',
         tags: tag?.slug || searchParams.get('tags') || '',
         brand: brandsEnabled ? (searchParams.get('brand') || '') : '',
@@ -105,10 +119,14 @@ const ProductListPage = ({ tag = null }) => {
             return null;
         };
 
+        let active = true;
         getCategoryTree({ hideEmpty: true }).then((res) => {
-            const path = findPathInTree(res?.data || [], categorySlug);
+            if (!active) return;
+            const rows = res?.data?.categories ?? res?.data;
+            const path = findPathInTree(Array.isArray(rows) ? rows : [], categorySlug);
             setCategoryName(path || '');
-        }).catch(() => setCategoryName(''));
+        }).catch(() => { if (active) setCategoryName(''); });
+        return () => { active = false; };
     }, [searchParams.get('category')]);
 
     const handleFilterChange = (newFilters) => {
@@ -147,11 +165,45 @@ const ProductListPage = ({ tag = null }) => {
         buildBreadcrumbJsonLd({ items: [{ name: 'Home', url: '/' }, { name: 'Products', url: '/products' }, { name: tag.name, url: tagPath }], canonicalBaseUrl: settings?.seo?.canonicalBaseUrl, pageUrl: tagUrl }),
     ] : undefined;
 
+    const title = tag?.name || cover?.title || 'Our Products';
+    const sortAndFilter = (
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+            {showFilters && useFilterDrawer && (
+                <IconButton onClick={() => setMobileFilterOpen(true)} color="primary" aria-label="Open filter menu"><FilterIcon /></IconButton>
+            )}
+            <FormControl size="small" sx={{ minWidth: 160 }}>
+                <Select value={filters.sort || 'newest'} onChange={(event) => handleFilterChange({ ...filters, sort: event.target.value, page: 1 })}
+                    displayEmpty inputProps={{ 'aria-label': 'Sort products' }}
+                    startAdornment={<SortIcon fontSize="small" sx={{ mr: 0.5, color: 'text.secondary' }} />}
+                    sx={{ borderRadius: 1.5, bgcolor: 'background.paper' }}>
+                    <MenuItem value="newest">Newest Added</MenuItem>
+                    <MenuItem value="arrivals">New Arrivals</MenuItem>
+                    {ordersEnabled && <MenuItem value="best-selling">Best Sellers</MenuItem>}
+                    <MenuItem value="trending">Trending This Week</MenuItem>
+                    <MenuItem value="most-viewed">Most Viewed</MenuItem>
+                    {pricingEnabled && showPrice && <MenuItem value="price_asc">Price: Low to High</MenuItem>}
+                    {pricingEnabled && showPrice && <MenuItem value="price_desc">Price: High to Low</MenuItem>}
+                    <MenuItem value="name_asc">Name: A to Z</MenuItem>
+                </Select>
+            </FormControl>
+        </Box>
+    );
     return (
-        <Container maxWidth={isCompactCatalog ? 'lg' : 'xl'} sx={{ py: isEditorialCatalog ? { xs: 3, md: 5 } : 4 }}>
-            <PageSEO title={tag?.name || "Products"} description={tag ? tagMetadataDescription : "Browse our products"} url={tagUrl} structuredData={tagSchemas} />
+        <>
+        <PageSEO title={tag?.name || cover?.title || 'Products'} description={tag ? tagMetadataDescription : 'Browse our products'} url={tagUrl} structuredData={tagSchemas} />
+        {coveredCatalogue && <header className={`editorial-cover editorial-cover--page editorial-cover--catalogue${coverImage ? ' editorial-cover--image' : ''}`}>
+            {coverImage && <img src={coverImage} alt="" fetchPriority="high" />}
+            <div className="editorial-container editorial-cover-content">
+                <Typography component="h1" variant="h3">{title}</Typography>
+                {showCatalogBreadcrumbs && <nav className="editorial-crumbs" aria-label="Breadcrumb">
+                    <RouterLink to="/">Home</RouterLink><span aria-hidden="true">/</span><span>{title}</span>
+                </nav>}
+            </div>
+        </header>}
+        <Container maxWidth={coveredCatalogue ? false : isCompactCatalog ? 'lg' : 'xl'}
+            sx={{ maxWidth: coveredCatalogue ? 1288 : undefined, py: isEditorialCatalog ? { xs: 3, md: 5 } : 4 }}>
             {!tag && filters.tags && <Chip sx={{ mb: 2 }} label={`Tagged: ${filters.tags}`} onDelete={() => handleFilterChange({ ...filters, tags: '', page: 1 })} /> }
-            {showCatalogBreadcrumbs && (
+            {showCatalogBreadcrumbs && !coveredCatalogue && (
             <Breadcrumbs aria-label="breadcrumb" sx={{ mb: 2 }}>
                 <MuiLink component={RouterLink} underline="hover" color="inherit" to="/">
                     Home
@@ -171,7 +223,7 @@ const ProductListPage = ({ tag = null }) => {
                 ))}
             </Breadcrumbs>
             )}
-            <Box sx={{
+            {!coveredCatalogue && <Box sx={{
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
@@ -187,42 +239,13 @@ const ProductListPage = ({ tag = null }) => {
                 <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', minWidth: 0, maxWidth: '65ch' }}>
                   {tag?.image?.url && <Box component="img" src={getMediaUrl(tag.image.url)} alt={tag.image.alt || tag.name} onError={onImageError()} sx={{ width: { xs: 72, sm: 112 }, height: { xs: 72, sm: 112 }, objectFit: 'cover', borderRadius: 2, flexShrink: 0 }} />}
                   <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="h4" component="h1" fontWeight="bold">{tag?.name || 'Our Products'}</Typography>
+                    <Typography variant="h4" component={reactCover ? 'h2' : 'h1'} fontWeight="bold">{title}</Typography>
                     {tag?.description && <Typography color="text.secondary" sx={{ mt: 1, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{tag.description}</Typography>}
                   </Box>
                 </Box>
 
-                <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
-                    {showFilters && useFilterDrawer && (
-                        <IconButton 
-                            onClick={() => setMobileFilterOpen(true)} 
-                            color="primary"
-                            aria-label="Open filter menu"
-                        >
-                            <FilterIcon />
-                        </IconButton>
-                    )}
-                    <FormControl size="small" sx={{ minWidth: 160 }}>
-                        <Select
-                            value={filters.sort || 'newest'}
-                            onChange={(e) => handleFilterChange({ ...filters, sort: e.target.value, page: 1 })}
-                            displayEmpty
-                            inputProps={{ 'aria-label': 'Sort products' }}
-                            startAdornment={<SortIcon fontSize="small" sx={{ mr: 0.5, color: 'text.secondary' }} />}
-                            sx={{ borderRadius: 1.5, bgcolor: 'background.paper' }}
-                        >
-                            <MenuItem value="newest">Newest Added</MenuItem>
-                            <MenuItem value="arrivals">New Arrivals</MenuItem>
-                            {ordersEnabled && <MenuItem value="best-selling">Best Sellers</MenuItem>}
-                            <MenuItem value="trending">Trending This Week</MenuItem>
-                            <MenuItem value="most-viewed">Most Viewed</MenuItem>
-                            {pricingEnabled && showPrice && <MenuItem value="price_asc">Price: Low to High</MenuItem>}
-                            {pricingEnabled && showPrice && <MenuItem value="price_desc">Price: High to Low</MenuItem>}
-                            <MenuItem value="name_asc">Name: A to Z</MenuItem>
-                        </Select>
-                    </FormControl>
-                </Box>
-            </Box>
+                {sortAndFilter}
+            </Box>}
 
             {showTopbarFilters && (
                 <Box sx={{ mb: 3, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 3, bgcolor: 'background.paper' }}>
@@ -232,18 +255,41 @@ const ProductListPage = ({ tag = null }) => {
 
             <Grid container spacing={isCompactCatalog ? 2.5 : 4}>
                 {showSidebarFilters && (
-                    <Grid item md={3} lg={2.5} sx={{ position: 'sticky', top: 24, alignSelf: 'flex-start', height: 'fit-content' }}>
+                    <Grid item md={3} lg={coveredCatalogue ? 3 : 2.5} sx={{ position: 'sticky', top: coveredCatalogue ? 'calc(var(--editorial-header-height, 0px) + 16px)' : 24, alignSelf: 'flex-start', height: 'fit-content' }}>
                         <StorefrontSidebarMenu />
                         <ProductFilters filters={filters} onFilterChange={handleFilterChange} priceRange={priceRange} />
                     </Grid>
                 )}
 
-                <Grid item xs={12} md={showSidebarFilters ? 9 : 12} lg={showSidebarFilters ? 9.5 : 12}>
+                <Grid item xs={12} md={showSidebarFilters ? 9 : 12} lg={showSidebarFilters ? coveredCatalogue ? 9 : 9.5 : 12}>
+                    {coveredCatalogue && <>
+                        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { sm: 'center' }, gap: 2,
+                            p: 2, mb: 2, borderRadius: '12px', border: '1px solid', borderColor: 'divider',
+                            bgcolor: 'var(--editorial-accent-background, #f1f8f7)' }}>
+                            <Box sx={{ flex: 1 }}>
+                                <Typography fontWeight={700}>Search all seed products</Typography>
+                                <Typography variant="caption" color="text.secondary">Find categories, products and varieties in one place.</Typography>
+                            </Box>
+                            <Box className="editorial-catalogue-search">
+                                <SearchWidget key={filters.search} variant="inline" placeholder="Search crops, products or varieties"
+                                    initialValue={filters.search} categoryScope={filters.category} showSubmit
+                                    onSearch={(search) => handleFilterChange({ ...filters, search, page: 1 })} />
+                            </Box>
+                        </Box>
+                        <CatalogueCategoryStrip activeCategory={filters.category} />
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1,
+                            p: 2, mb: 2, border: '1px solid', borderColor: 'divider', borderRadius: '12px',
+                            bgcolor: 'var(--editorial-accent-background, #f1f8f7)' }}>
+                            <Typography variant="h6" component="h2" fontWeight={700}>{filters.search ? `Results for “${filters.search}”` : categoryBreadcrumbs.at(-1) || 'All seed products'}</Typography>
+                            {sortAndFilter}
+                        </Box>
+                    </>}
                     <ProductGrid
                         products={products}
                         loading={loading}
                         gridCols={gridCols}
                         fromCategory={categoryName}
+                        fromCatalog={coveredCatalogue ? `/products${searchParams.size ? `?${searchParams}` : ''}` : undefined}
                         hasActiveFilters={hasActiveFilters}
                         onClearFilters={() => setSearchParams(new URLSearchParams())}
                         variant={isCompactCatalog ? 'compact-list' : 'grid'}
@@ -270,6 +316,7 @@ const ProductListPage = ({ tag = null }) => {
                 </Box>
             </Drawer>
         </Container>
+        </>
     );
 };
 

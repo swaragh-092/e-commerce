@@ -134,6 +134,23 @@ describe('product editor section navigation', () => {
 });
 
 describe('product type and inventory editor', () => {
+  it('shows the default layout and saves or clears a per-product override', async () => {
+    mount();
+    await loaded();
+    const layout = screen.getByRole('combobox', { name: 'Storefront layout' });
+    expect(layout).toHaveTextContent('Use store default');
+    fireEvent.mouseDown(layout);
+    fireEvent.click(screen.getByRole('option', { name: 'Gallery top, details below' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Product' }));
+    await waitFor(() => expect(updateProduct).toHaveBeenCalledWith('product', expect.objectContaining({
+      storefrontLayout: 'gallery-top-details-below',
+    })));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Storefront layout' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Use store default' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Product' }));
+    await waitFor(() => expect(updateProduct).toHaveBeenLastCalledWith('product', expect.objectContaining({ storefrontLayout: null })));
+  });
+
   it('previews a saved share override and falls back to the primary product image when cleared', async () => {
     disabledFeatures.delete('seo');
     getProductById.mockResolvedValue({ data: {

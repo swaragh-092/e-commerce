@@ -1,3 +1,6 @@
+import ReactThemeDesigner from '../../components/admin/themes/ReactThemeDesigner';
+import { applyReactThemeDraft } from '../../components/admin/themes/reactThemeDraft';
+import { createThemeConfig, findReactTheme, themeConfigKey, themeSelection } from '../../storefront/themes/registry';
 import { getHeroTitle } from '../../utils/heroCopy';
 import { getPageSections, getPageSectionTypes, PAGE_TEMPLATE_ASSIGNMENT_KEYS } from '../../utils/designerSections';
 import { isValidPromoLink } from '../../utils/urls';
@@ -38,7 +41,7 @@ import FavoriteBorderOutlinedIcon from '@mui/icons-material/FavoriteBorderOutlin
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDesignerPreviewPath } from '../../hooks/useDesignerPreviewPath';
 
 import { discardDesignDraft, getDesignDraft, getDesignState, getDesignVersions, getSettingsGroup, publishDesignDraft, restoreDesignVersion, saveDesignDraft } from '../../services/settingsService';
@@ -53,12 +56,13 @@ import SaveAsTemplateDialog from '../../components/admin/themes/SaveAsTemplateDi
 import DraftReviewDialog from '../../components/admin/themes/DraftReviewDialog';
 import DraftArchivesDialog from '../../components/admin/themes/DraftArchivesDialog';
 import DesignVersionHistoryDialog from '../../components/admin/themes/DesignVersionHistoryDialog';
-import StorefrontTemplatePreview from '../../components/admin/themes/StorefrontTemplatePreview';
 import PageTemplateControls from '../../components/admin/themes/designer/PageTemplateControls';
 import DesignerTreePanel from '../../components/admin/themes/designer/DesignerTreePanel';
 import DesignerSectionEditor from '../../components/admin/themes/designer/DesignerSectionEditor';
 import DesignerThemePanel from '../../components/admin/themes/designer/DesignerThemePanel';
 import LiveStorefrontPreview from '../../components/admin/settings/LiveStorefrontPreview';
+import StorefrontLayoutEditor, { findLayoutBlockPath, getLayoutEditorTarget } from '../../components/admin/themes/designer/StorefrontLayoutEditor';
+import { findBlock, getPageTemplate, getShellPart, getStorefrontDesign, PAGE_BANNER_SELECTION, registry as layoutRegistry } from '../../utils/storefrontDesign';
 import CssVarsPanel from '../../components/admin/settings/CssVarsPanel';
 import DesignTokensEditor from '../../components/admin/themes/DesignTokensEditor';
 import CustomCssEditor from '../../components/admin/settings/CustomCssEditor';
@@ -122,11 +126,12 @@ const COMPONENT_EDITOR_BY_KEY = {
 
 // The registry owns labels, routes, statuses, and permissions. This page
 // only attaches the existing preview icons and editor components.
-const DESIGNER_PAGES = DESIGN_PAGE_REGISTRY.map((page) => ({
-  ...page,
-  value: page.key,
-  icon: PAGE_ICON_BY_KEY[page.key],
-}));
+const DESIGNER_PAGES = [
+  ...DESIGN_PAGE_REGISTRY.map((page) => ({ ...page, value: page.key, icon: PAGE_ICON_BY_KEY[page.key] })),
+  ...Object.entries(layoutRegistry.routes)
+    .filter(([value]) => value !== 'brands' && !DESIGN_PAGE_REGISTRY.some(({ key }) => value === key))
+    .map(([value, spec]) => ({ value, label: spec.label, previewPath: spec.path, status: 'active' })),
+];
 
 const DESIGNER_COMPONENTS = DESIGN_COMPONENT_REGISTRY.map((component) => ({
   ...component,
@@ -205,6 +210,13 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   const [footerSettings, setFooterSettings] = useState({});
   const [announcementSettings, setAnnouncementSettings] = useState({});
   const [advancedSettings, setAdvancedSettings] = useState({ customCSS: '' });
+  const [storefrontDesign, setStorefrontDesign] = useState(null);
+  const [liveLayouts, setLiveLayouts] = useState({});
+  const [layoutEditor, setLayoutEditor] = useState(null);
+  const [useBuiltInEditor, setUseBuiltInEditor] = useState(false);
+  const [previewLayoutId, setPreviewLayoutId] = useState('');
+  const [customSlug, setCustomSlug] = useState('');
+  const layoutEditedRef = useRef(false);
   const [designSources, setDesignSources] = useState({});
   const [designDefaults, setDesignDefaults] = useState({});
   const [resettingDesign, setResettingDesign] = useState(false);
@@ -229,7 +241,6 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   const designEditRevision = useRef(0);
 
   // Viewport mode state for live preview
-  const [viewportMode, setViewportMode] = useState('desktop');
   // The editor canvas is the primary selection surface. The live route remains
   // available as a read-only verification view.
   const [previewRenderMode, setPreviewRenderMode] = useState('mock');
@@ -241,6 +252,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
 
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const [viewportMode, setViewportMode] = useState(() => isMobile ? 'mobile' : 'desktop');
   const [mobileTab, setMobileTab] = useState('editor');
   const [editDevicePreview, setEditDevicePreview] = useState(false);
   // A real iframe gives device previews their own responsive CSS viewport.
@@ -250,8 +262,65 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   const designerCanvas = theme.palette.mode === 'dark' ? theme.palette.background.default : '#f3efeb';
   const designerAccent = theme.palette.mode === 'dark' ? '#e8b9d0' : '#713654';
 
-  const activePageConfig = DESIGNER_PAGES.find((page) => page.value === activePage) || DESIGNER_PAGES[0];
-  const previewTarget = useDesignerPreviewPath(activePage, activePageConfig.previewPath || '/');
+  const layoutArea = activePage === 'brand' ? 'brands' : activePage;
+  const activePageConfig = DESIGNER_PAGES.find((page) => page.value === activePage)
+    || { label: layoutRegistry.routes[layoutArea]?.label || 'Custom pages', previewPath: layoutRegistry.routes[layoutArea]?.path };
+  const [retryPreview, setRetryPreview] = useState(0);
+  const customPage = activePage === 'custom-pages';
+  const customTarget = customPage ? getLayoutEditorTarget(storefrontDesign, 'custom-pages', customSlug) : null;
+  const activeLayout = getPageTemplate(storefrontDesign, layoutArea);
+  const layoutSelection = !useBuiltInEditor && (layoutEditor
+    || (customPage && { area: 'custom-pages', id: customTarget.activeId })
+    || (activeLayout && { area: layoutArea, id: previewLayoutId }));
+  const usingNativePreview = !layoutSelection;
+  const selectedPageLayout = getLayoutEditorTarget(storefrontDesign, layoutArea, previewLayoutId);
+  const renderedLayout = usingNativePreview ? activeLayout : selectedPageLayout.item;
+  const canUseNativeContent = !customPage && (!renderedLayout || Boolean(findBlock(renderedLayout.blocks, 'page-content', storefrontDesign)));
+  const previewTarget = useDesignerPreviewPath(activePage, customTarget?.activeId ? `/${customTarget.activeId}` : activePageConfig.previewPath || '/', retryPreview);
+
+  const selectLayout = (selection) => {
+    if (loadError) return;
+    const { area, id } = selection;
+    setUseBuiltInEditor(false);
+    if (area !== layoutSelection?.area) setPreviewRenderMode('mock');
+    setLayoutEditor(selection);
+    setPagePickerAnchor(null);
+    setMobileTab('editor');
+    if (area === 'custom-pages') {
+      setActivePage(area);
+      setCustomSlug(id || '');
+    } else if (layoutRegistry.routes[area]) {
+      setActivePage(area === 'brands' ? 'brand' : area);
+      setPreviewLayoutId(id || '');
+    }
+  };
+
+  const openLayouts = (area = layoutArea, id, blockIds) => selectLayout({ area, id: id ?? (area === layoutArea
+    ? customPage ? customTarget.activeId : previewLayoutId : undefined), blockIds });
+  const editLayoutBlock = (region, blockIds, partId) => {
+    if (region === 'body' && partId && storefrontDesign?.parts?.[partId]?.region === 'body') {
+      selectLayout({ area: 'parts', id: partId, blockIds });
+      return;
+    }
+    const area = region && region !== 'body' ? region : layoutArea;
+    if (area === 'custom-pages' && blockIds[0] === PAGE_BANNER_SELECTION) {
+      selectLayout({ area, id: customTarget.activeId, view: 'banner' });
+      return;
+    }
+    const id = layoutEditor?.area === area ? layoutEditor.id : undefined;
+    openLayouts(area, id, blockIds);
+  };
+  const layoutTarget = layoutSelection && getLayoutEditorTarget(storefrontDesign, layoutSelection.area, layoutSelection.id);
+  const selectedLayoutBlockPath = layoutTarget && findLayoutBlockPath(layoutTarget.item?.blocks, layoutSelection.blockIds);
+  const selectedLayoutBlock = layoutSelection?.view === 'banner'
+    ? PAGE_BANNER_SELECTION : (selectedLayoutBlockPath || undefined)?.split('/').at(-1);
+
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (event) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   const { notify } = useNotification();
   const { hasPermission } = useAuth();
@@ -301,12 +370,14 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
 
   // FSM helper transitions
   const selectSection = (section) => {
+    setUseBuiltInEditor(true);
     setPanelView({ mode: 'section-editor', sectionId: section?.id || null, componentKey: null, blockKey: null, blockIndex: null });
     if (!devicePreview) setPreviewRenderMode('mock');
     setMobileTab('editor');
   };
 
   const openProductBlockPicker = (section, insertion) => {
+    setUseBuiltInEditor(true);
     setPanelView({ mode: 'section-editor', sectionId: section.id, componentKey: null,
       blockInsertion: { ...insertion, anchorEl: isMobile ? null : insertion.anchorEl } });
   };
@@ -320,6 +391,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   };
 
   const handleInlineBlockFocus = (sectionId, blockKey, blockIndex) => {
+    setUseBuiltInEditor(true);
     setPanelView({ mode: 'section-editor', sectionId, componentKey: null, blockKey, blockIndex });
     if (!devicePreview) setPreviewRenderMode('mock');
   };
@@ -333,9 +405,33 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   };
 
   const openComponentEditor = (componentKey) => {
+    setUseBuiltInEditor(true);
     setPanelView({ mode: 'theme-settings', sectionId: null, componentKey, blockKey: null, blockIndex: null });
     if (!devicePreview) setPreviewRenderMode('mock');
     setMobileTab('editor');
+  };
+
+  const editBuiltInLayout = (type) => {
+    const component = {
+      'native-header': 'headerLayout', 'native-footer': 'footer',
+      'native-announcement': 'announcementBar', 'store-announcement': 'announcementBar',
+    }[type] || (type ? null : { header: 'headerLayout', footer: 'footer' }[layoutSelection?.area]);
+    if (component || layoutSelection?.area === 'styles') {
+      openComponentEditor(component);
+      return;
+    }
+    setUseBuiltInEditor(true);
+    backToTree();
+  };
+
+  const selectPreviewComponent = (component) => {
+    const region = component?.startsWith('header') || component === 'announcementBar' ? 'header' : component === 'footer' ? 'footer' : '';
+    const type = component === 'announcementBar' ? 'native-announcement' : region === 'header' ? 'native-header' : 'native-footer';
+    const previewingPart = layoutTarget?.shellRegion && layoutSelection.area === region;
+    const part = previewingPart ? layoutTarget.item : getShellPart(storefrontDesign, region);
+    const block = part && findBlock(part.blocks, type, storefrontDesign);
+    if (part) openLayouts(region, previewingPart ? layoutTarget.activeId : undefined, block ? [block.id] : undefined);
+    else openComponentEditor(component);
   };
 
   const backToTree = () => {
@@ -419,6 +515,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
       component.value === requestedComponent
       && (!component.requiresAdvanced || canManageAdvancedSettings)
     ))) {
+      setUseBuiltInEditor(true);
       setPanelView({ mode: 'theme-settings', sectionId: null, componentKey: requestedComponent, blockKey: null, blockIndex: null });
     }
   }, [searchParams, canManageAdvancedSettings]);
@@ -466,6 +563,8 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     if (merged.footer) setFooterSettings(merged.footer);
     if (merged.announcement) setAnnouncementSettings(merged.announcement);
     if (merged.advanced) setAdvancedSettings({ customCSS: merged.advanced.customCSS || '' });
+    setStorefrontDesign(getStorefrontDesign(merged));
+    layoutEditedRef.current = false;
 
     const nextPages = Object.entries(DESIGNER_PAGE_GROUP_MAP).reduce((result, [page, group]) => {
       if (merged[group]) result[page] = merged[group];
@@ -483,17 +582,19 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     setLoading(true);
     setLoadError(null);
     try {
-      const [homepage, draftState, designState] = await Promise.all([
+      const [homepage, draftState, designState, liveLayouts] = await Promise.all([
         getSettingsGroup('homepage'),
         getDesignDraft(...(draftKey ? [draftKey] : [])),
         getDesignState().catch(() => ({ groups: {}, sources: {}, defaults: {} })),
+        getSettingsGroup(layoutRegistry.group),
       ]);
+      setLiveLayouts(liveLayouts);
       setDesignSources(designState?.sources || {});
       setDesignDefaults(designState?.defaults || {});
       const existingDraft = draftState?.draft || null;
       setDraftConflicts(draftState?.conflicts || []);
       if (draftKey && !existingDraft) throw new Error('This named draft is no longer available.');
-      const baseGroups = { ...liveSettingsRef.current, ...designState?.groups, homepage };
+      const baseGroups = { ...liveSettingsRef.current, ...designState?.groups, homepage, [layoutRegistry.group]: liveLayouts };
       const draftResult = applyDraftPayload(existingDraft?.payload || [], baseGroups, designState?.defaults || {});
       const initialSections = draftResult?.groups?.homepage?.sections || homepage?.sections || [];
       if (existingDraft) {
@@ -558,7 +659,8 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     const groupResets = new Set(draftDeletes.filter((target) => target.key === null).map((target) => target.group));
     const keyResets = new Set(draftDeletes.filter((target) => target.key !== null).map((target) => `${target.group}.${target.key}`));
     const deleteKeys = new Set();
-    const writes = basePayload.filter((entry) => {
+    const latest = new Map(basePayload.map((entry) => [`${entry.group}.${entry.key}`, entry]));
+    const writes = [...latest.values()].filter((entry) => {
       const targetKey = `${entry.group}.${entry.key}`;
       const shouldDelete = groupResets.has(entry.group) || keyResets.has(targetKey);
       if (shouldDelete) deleteKeys.add(targetKey);
@@ -620,10 +722,14 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
         ...Object.entries(announcementSettings || {}).map(([key, value]) => ({ key, value, group: 'announcement' })),
         ...(canManageAdvancedSettings ? Object.entries(advancedSettings || {}).map(([key, value]) => ({ key, value, group: 'advanced' })) : []),
         ...pageEntries,
+        ...(layoutEditedRef.current && storefrontDesign
+          ? [{ group: layoutRegistry.group, key: layoutRegistry.key, value: storefrontDesign }]
+          : []),
       ]);
       const savedDraft = await saveDesignDraft(payload, draft?.revision, ...(draftKey ? [draftKey] : []));
       setDraft(savedDraft);
       if (designEditRevision.current === savedEditRevision && sectionsRef.current === sectionsToSave) {
+        layoutEditedRef.current = false;
         setDraftDeletes((savedDraft?.payload || []).filter((entry) => entry.operation === 'delete').map(({ group, key }) => ({ group, key })));
       }
       try {
@@ -727,13 +833,17 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
       setDraft(null);
       setDraftConflicts([]);
       setDraftDeletes([]);
-      if (refreshSettings) await refreshSettings();
-      const state = await getDesignState();
-      setDesignSources(state?.sources || {});
-      setDesignDefaults(state?.defaults || {});
-      notify('Design draft published to the storefront.', 'success');
       setPublishOpen(false);
+      notify('Design draft published to the storefront.', 'success');
       if (draftKey) navigate('/admin/store-designer', { replace: true });
+      const [state, refreshed] = await Promise.allSettled([getDesignState(), refreshSettings?.()]);
+      if (state.status === 'fulfilled') {
+        setDesignSources(state.value?.sources || {});
+        setDesignDefaults(state.value?.defaults || {});
+      }
+      if (state.status === 'rejected' || refreshed.status === 'rejected') {
+        notify('Published successfully. Reload Store Designer to refresh its view.', 'warning');
+      }
     } catch (error) {
       const apiError = error.response?.data?.error;
       if (apiError?.code === 'DRAFT_CONFLICT' && apiError.details?.conflictToken) {
@@ -754,7 +864,12 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   const recordHistory = (entry) => {
     const { entries, index } = historyRef.current;
     const nextHistory = entries.slice(0, index + 1);
-    setDesignHistory([...nextHistory, entry], nextHistory.length);
+    const previous = nextHistory[index];
+    if (index === entries.length - 1 && entry.mergeKey && previous?.mergeKey === entry.mergeKey) {
+      const { before, beforeDeletes } = previous.change;
+      nextHistory[index] = { ...entry, change: { ...entry.change, before, beforeDeletes } };
+      setDesignHistory(nextHistory, index);
+    } else setDesignHistory([...nextHistory, entry], nextHistory.length);
   };
 
   const update = (next, skipHistory = false) => {
@@ -1069,34 +1184,26 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     return next;
   };
 
-  const handlePreviewFieldChange = (sectionId, key, value, seedPatch = null) => {
-    const nextSections = sections.map((section) => {
-      if (section.id !== sectionId) return section;
-      const base = seedPatch && typeof seedPatch === 'object' ? { ...section, ...seedPatch } : section;
-      return updateSectionField(base, key, value);
-    });
-    sectionsRef.current = nextSections;
-    setSections(nextSections);
-    setDirty(true);
-    const updated = nextSections.find((section) => section.id === sectionId);
-    if (updated) {
-      setPanelView({ mode: 'section-editor', sectionId: updated.id, componentKey: null });
-    }
-  };
-
-  const handlePreviewFieldCommit = (sectionId, key, value, seedPatch = null) => {
-    const nextSections = sections.map((section) => {
-      if (section.id !== sectionId) return section;
-      const base = seedPatch && typeof seedPatch === 'object' ? { ...section, ...seedPatch } : section;
-      return updateSectionField(base, key, value);
-    });
-    const updated = nextSections.find((section) => section.id === sectionId);
-    if (!updated) return;
-    update(nextSections);
-    setPanelView({ mode: 'section-editor', sectionId: updated.id, componentKey: null });
-  };
-
   const openAddSection = (index = sections.length, area = 'template', anchorEl = null) => {
+    const shellArea = ['header', 'footer'].includes(area);
+    const editingShell = shellArea && layoutTarget?.shellRegion && layoutSelection.area === area;
+    const template = shellArea
+      ? editingShell ? layoutTarget.item : getShellPart(storefrontDesign, area)
+      : customPage ? customTarget.item : renderedLayout;
+    if (template) {
+      const id = shellArea
+        ? editingShell ? layoutTarget.activeId : storefrontDesign.shell[area]
+        : customPage ? customTarget.activeId : usingNativePreview ? storefrontDesign.routes[layoutArea] : selectedPageLayout.activeId;
+      const footerColumns = area === 'footer' && (
+        template.blocks.find((block) => block.enabled !== false && block.props?.panelStyle === 'footer-columns')
+        || template.blocks.find((block) => block.enabled !== false && block.type === 'group' && Number(block.props?.columns) > 1)
+      );
+      selectLayout({
+        area: shellArea ? area : layoutArea, id, insertRequest: {},
+        blockIds: footerColumns ? [footerColumns.id] : undefined,
+      });
+      return;
+    }
     setAddTarget({ index, area, anchorEl: isMobile ? null : anchorEl });
     setAddOpen(true);
   };
@@ -1137,15 +1244,24 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     update(sections.map((s) => (s.id === editSection.id ? nextSection : s)));
   };
 
-  const changeDesignSetting = (group, key, setValue, before, after, reset = false) => {
+  const changeDesignSetting = (group, key, setValue, before, after, reset = false, mergeKey) => {
     designEditRevision.current += 1;
     const beforeDeletes = draftDeletesRef.current;
     const afterDeletes = beforeDeletes.filter((entry) => entry.group !== group || (key && entry.key && entry.key !== key));
     if (reset) afterDeletes.push({ group, key: key || null });
     setValue(after);
     setDraftDeletes(afterDeletes);
-    recordHistory({ sections: sectionsRef.current, change: { setValue, before, after, beforeDeletes, afterDeletes } });
+    recordHistory({ sections: sectionsRef.current, mergeKey, change: { setValue, before, after, beforeDeletes, afterDeletes } });
     setDirty(true);
+  };
+
+  const changeStorefrontLayout = (next, mergeKey) => {
+    if (next === storefrontDesign) return;
+    const apply = (value) => {
+      setStorefrontDesign(value);
+      layoutEditedRef.current = true;
+    };
+    changeDesignSetting(layoutRegistry.group, layoutRegistry.key, apply, storefrontDesign, next, !next, mergeKey);
   };
 
   const handleComponentStyleChange = (componentName, nextValue) => {
@@ -1173,63 +1289,11 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     notify('Reset staged in the design draft. Publish to make it live.', 'success');
   };
 
-  // Extract live block items from sections for demo content fallback
-  const extractLiveItems = (sectionType, blockKey) => {
-    const section = sections.find((s) => s.type === sectionType);
-    return section?.[blockKey]?.length ? section[blockKey] : null;
-  };
-
-  // Construct mock packageData dynamically using active settings + current sections list
-  const packageData = useMemo(() => {
-    if (!settings) return null;
-    return {
-      meta: { name: settings.general?.storeName || 'Store' },
-      design: { theme: themeSettings || settings.theme || {} },
-      layout: {
-        homepageSections: sections,
-        announcementStyle: announcementSettings || {},
-        footerStyle: footerSettings || {},
-        nav: navSettings || {},
-      },
-      demoContent: {
-        announcementText: announcementSettings?.text || '',
-        heroSlides: extractLiveItems('hero-carousel', 'slides') || stagedHomepage.heroSlides || settings.homepage?.heroSlides || [],
-        valueProps: extractLiveItems('value-props', 'items') || stagedHomepage.valueProps || settings.homepage?.valueProps || [],
-        promoBanners: extractLiveItems('promo-banners', 'items') || stagedHomepage.promoBanners || settings.homepage?.promoBanners || [],
-        categoryTiles: extractLiveItems('category-shortcuts', 'items') || settings.homepage?.categoryTiles || [],
-      },
-      componentStyles: componentStyles || settings.componentStyles || {},
-      sectionPresets,
-      productPage: pageSettings.product || {},
-      categoryPage: pageSettings.category || {},
-      catalog: pageSettings.collection || {},
-      blogPage: pageSettings.blog || {},
-      brandsPage: pageSettings.brand || {},
-      accountPage: pageSettings.account || {},
-      cartPage: pageSettings.cart || {},
-      checkoutPage: pageSettings.checkout || {},
-      wishlistPage: pageSettings.wishlist || {},
-      searchPage: pageSettings.search || {},
-      notFoundPage: pageSettings['not-found'] || {},
-      ordersPage: pageSettings.orders || {},
-    };
-  }, [settings, sections, themeSettings, componentStyles, navSettings, footerSettings, announcementSettings, pageSettings, sectionPresets, stagedHomepage]);
-
-  // Debounced live-preview derivation. The editor's local state updates
-  // synchronously on every keystroke / color-picker pixel, but the
-  // `livePreviewSettings` object that flows into StorefrontTemplatePreview
-  // is recomputed on a 200ms idle. Without this, dragging a color picker
-  // re-renders the entire 8-section preview tree 60+ times per second.
-  const [livePreviewTick, setLivePreviewTick] = useState(0);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setLivePreviewTick((t) => t + 1), 200);
-    return () => window.clearTimeout(timer);
-  }, [settings, sections, themeSettings, componentStyles, navSettings, footerSettings, announcementSettings, pageSettings, advancedSettings, canManageAdvancedSettings]);
-
   const livePreviewSettings = useMemo(() => {
     if (!settings) return null;
     return {
       ...settings,
+      [layoutRegistry.group]: storefrontDesign ? { [layoutRegistry.key]: storefrontDesign } : {},
       theme: themeSettings || settings.theme || {},
       homepage: { ...(settings.homepage || {}), ...stagedHomepage, sections },
       componentStyles: componentStyles || settings.componentStyles || {},
@@ -1250,15 +1314,28 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
       ordersPage: pageSettings.orders || {},
       advanced: canManageAdvancedSettings ? { ...(settings.advanced || {}), ...(advancedSettings || {}) } : settings.advanced || {},
     };
-  // Depend on `livePreviewTick` so the memo re-runs only after the 200ms debounce.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings, sections, themeSettings, componentStyles, navSettings, footerSettings, announcementSettings, pageSettings, advancedSettings, canManageAdvancedSettings, stagedHomepage, livePreviewTick]);
+  }, [settings, sections, themeSettings, componentStyles, navSettings, footerSettings, announcementSettings, pageSettings, advancedSettings, canManageAdvancedSettings, stagedHomepage, storefrontDesign]);
 
-  const templatePreviewSettings = useMemo(() =>
-    assignmentKey && livePreviewSettings
-      ? { ...livePreviewSettings, [pageGroup]: editablePageSettings }
-      : livePreviewSettings,
-  [assignmentKey, pageGroup, editablePageSettings, livePreviewSettings]);
+  const shellPreviewId = layoutTarget?.shellRegion ? layoutTarget.activeId : undefined;
+  const shellPreviewRegion = shellPreviewId ? layoutSelection.area : undefined;
+  const routePreviewId = !usingNativePreview && !customPage ? selectedPageLayout.activeId : undefined;
+  const templatePreviewSettings = useMemo(() => {
+    if (!livePreviewSettings) return null;
+    const document = getStorefrontDesign(livePreviewSettings);
+    const previewDesign = document && (routePreviewId || shellPreviewId) ? {
+      ...document,
+      ...(routePreviewId && {
+        routes: { ...document.routes, [layoutArea]: routePreviewId },
+        assignments: (document.assignments || []).filter((entry) => entry.route !== layoutArea),
+      }),
+      ...(shellPreviewId && { shell: { ...document.shell, [shellPreviewRegion]: shellPreviewId } }),
+    } : document;
+    return {
+      ...livePreviewSettings,
+      ...(previewDesign && { [layoutRegistry.group]: { [layoutRegistry.key]: previewDesign } }),
+      ...(assignmentKey && usingNativePreview && { [pageGroup]: editablePageSettings }),
+    };
+  }, [livePreviewSettings, routePreviewId, shellPreviewId, shellPreviewRegion, layoutArea, assignmentKey, usingNativePreview, pageGroup, editablePageSettings]);
 
   if (loading) {
     return (
@@ -1266,6 +1343,19 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
         <CircularProgress />
       </Container>
     );
+  }
+  const themeSettingsGroup = applyReactThemeDraft(liveLayouts, draft);
+  const reactTheme = findReactTheme(themeSettingsGroup[themeSelection]);
+  if (reactTheme && !loadError) {
+    return <ReactThemeDesigner key={reactTheme.id} theme={reactTheme}
+      initialConfig={createThemeConfig(reactTheme, themeSettingsGroup[themeConfigKey(reactTheme.id)])}
+      settings={livePreviewSettings} draft={draft} setDraft={setDraft} draftKey={draftKey}
+      canEdit={hasPermission(PERMISSIONS.SETTINGS_MANAGE)} readOnly={readOnlyDraftPreview}
+      refreshWorkspace={fetchSections} onPublished={async () => {
+        await refreshSettings?.();
+        if (draftKey) navigate('/admin/store-designer');
+        else await fetchSections();
+      }} />;
   }
   if (readOnlyDraftPreview) {
     return <Stack spacing={1.5} sx={{ p: 2, height: '100%' }}>
@@ -1300,7 +1390,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
 
   const editMappedComponent = editSection ? SECTION_COMPONENT_MAP[editSection.type] : null;
   const editMappedComponentLabel = editMappedComponent ? DESIGNER_COMPONENTS.find((item) => item.value === editMappedComponent)?.label : null;
-  const activePageLabel = activePageConfig.label;
+  const activePageLabel = customTarget?.item?.title || activePageConfig.label;
   const pagePickerOpen = Boolean(pagePickerAnchor);
   const pageSearchQuery = pageSearch.trim().toLowerCase();
   const filteredDesignerPages = pageSearchQuery
@@ -1312,8 +1402,11 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   const handleSelectDesignerPage = (page) => {
     if (page.status !== 'active') return;
     setActivePage(page.value);
+    setUseBuiltInEditor(false);
+    setLayoutEditor(null);
+    setPreviewLayoutId('');
     if (page.value !== 'home') {
-      setPreviewRenderMode('live');
+      setPreviewRenderMode(getPageTemplate(storefrontDesign, page.value === 'brand' ? 'brands' : page.value) ? 'mock' : 'live');
     }
     backToTree();
     setPagePickerAnchor(null);
@@ -1456,6 +1549,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     <DesignerTreePanel
       sections={editableSections}
       sharedSections={sections}
+      onEditPageLayout={activeLayout?.layout && ['product', 'collection'].includes(activePage) ? () => openLayouts() : undefined}
       onPageContentClick={activePage === 'cart' ? openComponentEditor : activePage === 'checkout' ? () => openComponentEditor('checkoutBlock') : undefined}
       loadError={loadError}
       onRetryLoad={fetchSections}
@@ -1504,9 +1598,9 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
       onDeleteSection={remove}
       onChangePageSections={changePageSections}
       onPageSettingChange={handlePageSettingChange}
-      onHeaderClick={() => openComponentEditor('headerLayout')}
-      onHeaderPartClick={openComponentEditor}
-      onFooterClick={() => openComponentEditor('footer')}
+      onHeaderClick={() => getShellPart(storefrontDesign, 'header') ? openLayouts('header') : openComponentEditor('headerLayout')}
+      onHeaderPartClick={selectPreviewComponent}
+      onFooterClick={() => getShellPart(storefrontDesign, 'footer') ? openLayouts('footer') : openComponentEditor('footer')}
     />
   );
 
@@ -1518,7 +1612,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
       <Paper elevation={0} variant="outlined" sx={{ px: { xs: 1.5, md: 2 }, py: 1, borderTop: 'none', borderLeft: 'none', borderRight: 'none', borderRadius: 0, bgcolor: designerSurface, zIndex: 10 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, '& .MuiButton-root': { minHeight: { xs: 40, md: 36 }, borderRadius: '6px', textTransform: 'none', fontWeight: 600, whiteSpace: 'nowrap', boxShadow: 'none' }, '& .MuiIconButton-root': { width: 40, height: 40, borderRadius: '6px' } }}>
           <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0, flex: { xs: '1 0 100%', md: '1 1 180px' } }}>
-            <Typography variant="subtitle2" fontWeight={800} noWrap sx={{ display: { xs: 'none', lg: 'block' }, pr: 1.5, borderRight: 1, borderColor: 'divider' }}>Store Designer</Typography>
+            <Typography component="h1" variant="subtitle2" fontWeight={800} noWrap sx={{ pr: 1, borderRight: 1, borderColor: 'divider' }}>Store Designer</Typography>
             <Box sx={{ minWidth: 0 }}>
               <Typography variant="subtitle2" fontWeight={800} noWrap title={draft?.templateSource?.name}>
                 {draft?.name || draft?.templateSource?.name || settings?.general?.storeName || 'Store design'}
@@ -1550,7 +1644,6 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
               {activePageLabel}
               <ExpandMoreIcon fontSize="small" sx={{ ml: 1 }} />
             </Button>
-            <Chip label={activePageConfig.status === 'active' ? 'Active' : 'Draft'} size="small" color="success" sx={{ height: 22, fontWeight: 700, display: { xs: 'none', lg: 'flex' } }} />
             <Popover
               open={pagePickerOpen}
               anchorEl={pagePickerAnchor}
@@ -1564,7 +1657,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
                   autoFocus
                   size="small"
                   fullWidth
-                  placeholder="Search store pages"
+                  label="Search store pages"
                   value={pageSearch}
                   onChange={(event) => setPageSearch(event.target.value)}
                 />
@@ -1579,21 +1672,31 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
                     sx={{ px: 2, py: 1, gap: 1.5 }}
                   >
                     {page.icon && (
-                      <Typography sx={{ fontSize: 18, lineHeight: 1, flexShrink: 0 }}>{page.icon}</Typography>
+                      <Box aria-hidden="true" sx={{ fontSize: 18, lineHeight: 1, flexShrink: 0 }}>{page.icon}</Box>
                     )}
                     <ListItemText
                       primary={page.label}
-                      secondary={page.previewPath}
                       primaryTypographyProps={{ fontWeight: page.value === activePage ? 800 : 600, fontSize: '0.9rem' }}
-                      secondaryTypographyProps={{ fontSize: '0.72rem' }}
                     />
                     {page.status !== 'active' && <Chip label="Soon" size="small" variant="outlined" />}
                   </ListItemButton>
                 ))}
-                {filteredDesignerPages.length === 0 && (
+                {Object.entries(storefrontDesign?.pages || {}).filter(([slug, page]) =>
+                  `${page.title} ${slug}`.toLowerCase().includes(pageSearchQuery)).map(([slug, page]) => (
+                  <ListItemButton key={slug} selected={customTarget?.activeId === slug} onClick={() => openLayouts('custom-pages', slug)} sx={{ px: 2, py: 1, gap: 1.5 }}>
+                    <ArticleOutlinedIcon fontSize="small" /><ListItemText primary={page.title} secondary="Custom page" />
+                  </ListItemButton>
+                ))}
+                {filteredDesignerPages.length === 0 && !Object.entries(storefrontDesign?.pages || {}).some(([slug, page]) =>
+                  `${page.title} ${slug}`.toLowerCase().includes(pageSearchQuery)) && (
                   <Box sx={{ px: 2, py: 3, textAlign: 'center' }}>
                     <Typography variant="body2" color="text.secondary">No matching pages.</Typography>
                   </Box>
+                )}
+                {!pageSearchQuery && (
+                  <ListItemButton onClick={() => selectLayout({ area: 'custom-pages', view: 'settings' })}>
+                    <AddIcon fontSize="small" sx={{ mr: 1 }} /><ListItemText primary="Manage custom pages" />
+                  </ListItemButton>
                 )}
               </List>
             </Popover>
@@ -1610,8 +1713,20 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
               aria-expanded={Boolean(actionsAnchor)} aria-controls={actionsAnchor ? 'designer-actions-menu' : undefined}
               onClick={(event) => setActionsAnchor(event.currentTarget)}><MoreHorizIcon /></IconButton>
             <Menu id="designer-actions-menu" anchorEl={actionsAnchor} open={Boolean(actionsAnchor)} onClose={() => setActionsAnchor(null)}>
-              <MenuItem disabled={activePage === 'checkout' || (activePage !== 'home' && pageSections.length >= 6)} onClick={() => { setActionsAnchor(null); openAddSection(activePage === 'home' ? sections.length : pageSections.length, 'template'); }}><AddIcon fontSize="small" sx={{ mr: 1.5 }} />Add section</MenuItem>
-              <MenuItem disabled={loadError || saving || publishing} onClick={() => {
+              <MenuItem disabled={Boolean(loadError) || (!renderedLayout && !customPage &&
+                (activePage === 'checkout' || (activePage !== 'home' && pageSections.length >= 6)))} onClick={() => {
+                setActionsAnchor(null);
+                openAddSection(activePage === 'home' ? sections.length : pageSections.length, 'template');
+              }}><AddIcon fontSize="small" sx={{ mr: 1.5 }} />Add section</MenuItem>
+              {!layoutSelection && !customPage && layoutRegistry.routes[layoutArea] && (
+                <MenuItem onClick={() => { setActionsAnchor(null); openLayouts(); }} disabled={Boolean(loadError)}>Manage page layout</MenuItem>
+              )}
+              {['header', 'footer'].filter((region) => !getShellPart(storefrontDesign, region)).map((region) => (
+                <MenuItem key={region} onClick={() => { setActionsAnchor(null); openLayouts(region); }}
+                  disabled={Boolean(loadError)}>Manage {region} layout</MenuItem>
+              ))}
+              <MenuItem onClick={() => { setActionsAnchor(null); openLayouts('parts'); }} disabled={Boolean(loadError)}>Reusable parts</MenuItem>
+              <MenuItem disabled={Boolean(loadError) || saving || publishing} onClick={() => {
                 setActionsAnchor(null);
                 if (dirty) {
                   notify('Save your design draft before saving it as a template.', 'info');
@@ -1620,6 +1735,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
                 setSaveTemplateOpen(true);
               }}><SaveIcon fontSize="small" sx={{ mr: 1.5 }} />Save as template</MenuItem>
               {!draftKey && <MenuItem onClick={() => { setActionsAnchor(null); openVersionHistory(); }} disabled={saving || publishing}><HistoryIcon fontSize="small" sx={{ mr: 1.5 }} />Version history</MenuItem>}
+              <MenuItem component={RouterLink} to="/admin/themes" target="_blank" rel="noopener" onClick={() => setActionsAnchor(null)}>Open Store Templates</MenuItem>
               {draft && <MenuItem onClick={() => { setActionsAnchor(null); setDiscardOpen(true); }} disabled={saving || publishing || discarding}>Discard draft</MenuItem>}
               {isMobile && <MenuItem onClick={() => { setActionsAnchor(null); handleUndo(); }} disabled={historyIndex <= 0}><UndoIcon fontSize="small" sx={{ mr: 1.5 }} />Undo section change</MenuItem>}
               {isMobile && <MenuItem onClick={() => { setActionsAnchor(null); handleRedo(); }} disabled={historyIndex >= history.length - 1}><RedoIcon fontSize="small" sx={{ mr: 1.5 }} />Redo section change</MenuItem>}
@@ -1631,8 +1747,8 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
               <span><Button size="small" variant="contained" sx={{ '&:not(.Mui-disabled)': { bgcolor: '#713654', color: '#fff', '&:hover': { bgcolor: '#572840' } } }}
                 onClick={() => { setPublishConflict(null); setPublishOpen(true); }} disabled={Boolean(publishDisabledReason) || saving || publishing}>Publish</Button></span>
             </Tooltip>
-            {publishDisabledReason && <Typography variant="caption" role="status">{publishDisabledReason}</Typography>}
           </Stack>
+          {publishDisabledReason && <Typography variant="caption" color="text.secondary" role="status" sx={{ flexBasis: { xs: '100%', lg: 'auto' } }}>{publishDisabledReason}</Typography>}
         </Box>
       </Paper>
 
@@ -1646,16 +1762,16 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
             fullWidth aria-label="Designer workspace" sx={{ minHeight: 44, '& .MuiToggleButton-root': { flex: 1, minHeight: 44 } }}
           >
             <ToggleButton value="editor" sx={{ px: 2, textTransform: 'none', fontWeight: 700, fontSize: '0.75rem' }}>
-              Controls & Settings
+              Edit
             </ToggleButton>
             <ToggleButton value="preview" sx={{ px: 2, textTransform: 'none', fontWeight: 700, fontSize: '0.75rem' }}>
-              Storefront Preview
+              Preview
             </ToggleButton>
           </ToggleButtonGroup>
         </Box>
       )}
 
-      <Box sx={{ px: 2, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+      {!layoutSelection && <Box sx={{ px: 2, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
         <Breadcrumbs aria-label="Store Designer location" separator="›" sx={{ fontSize: '0.78rem' }}>
           {designerBreadcrumbs.map((item, index) => {
             const isLast = index === designerBreadcrumbs.length - 1;
@@ -1686,18 +1802,57 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
             );
           })}
         </Breadcrumbs>
-      </Box>
+      </Box>}
 
+      <Stack component="nav" aria-label="Design areas" direction="row" gap={0.75} flexWrap="wrap" alignItems="center"
+        sx={{ px: { xs: 1, md: 2 }, py: 0.65, borderBottom: 1, borderColor: 'divider', bgcolor: designerSurface,
+          '& .MuiButton-root': { textTransform: 'none', minHeight: { xs: 36, md: 32 } } }}>
+        <Button size="small" variant={layoutSelection?.area === layoutArea ? 'contained' : 'text'} startIcon={<EditIcon />}
+          onClick={() => selectedPageLayout.item || customPage || layoutSelection?.area === layoutArea ? openLayouts() : editBuiltInLayout('page-content')} disabled={Boolean(loadError)}>
+          {selectedPageLayout.item || customPage ? 'Page blocks' : 'Page settings'}
+        </Button>
+        <Button size="small" variant={layoutSelection?.area === 'header' ? 'contained' : 'text'}
+          onClick={() => getShellPart(storefrontDesign, 'header') ? openLayouts('header') : openComponentEditor('headerLayout')} disabled={Boolean(loadError)}>Header</Button>
+        <Button size="small" variant={layoutSelection?.area === 'footer' ? 'contained' : 'text'}
+          onClick={() => getShellPart(storefrontDesign, 'footer') ? openLayouts('footer') : openComponentEditor('footer')} disabled={Boolean(loadError)}>Footer</Button>
+        <Button size="small" variant={layoutSelection?.area === 'styles' ? 'contained' : 'text'}
+          onClick={() => storefrontDesign ? openLayouts('styles') : openComponentEditor()} disabled={Boolean(loadError)}>Store styles</Button>
+        {canUseNativeContent && layoutSelection?.area === layoutArea && (
+          <Button size="small" color="inherit" onClick={() => editBuiltInLayout('page-content')}>Built-in content</Button>
+        )}
+      </Stack>
+      {loadError && <Alert severity="error" sx={{ borderRadius: 0 }}
+        action={<Button size="small" color="inherit" aria-label="Retry Loading Sections" onClick={fetchSections}>Retry</Button>}>
+        {loadError}
+      </Alert>}
+      {draftConflicts.length > 0 && (
+        <Alert severity="warning" sx={{ borderRadius: 0, flexWrap: 'wrap' }} action={
+          <Stack direction="row" gap={0.5} flexWrap="wrap">
+            <Button color="inherit" onClick={() => setReviewDraftOpen(true)}>Review differences</Button>
+            <Button color="inherit" onClick={() => setUseLiveOpen(true)} disabled={dirty || saving || publishing || usingLive}>Use live storefront</Button>
+          </Stack>
+        }>
+          The published storefront changed after this draft was started. Review the differences before publishing.
+        </Alert>
+      )}
       {/* Main Designer Grid */}
-      <Box sx={{ display: 'flex', flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden', bgcolor: designerCanvas, gap: { xs: 0, md: 1 }, p: { xs: 0, md: 1 } }}>
+      {!loadError && <Box sx={{ display: 'flex', flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden', bgcolor: designerCanvas, gap: { xs: 0, md: 1 }, p: { xs: 0, md: 1 } }}>
         
         <Box component="aside" aria-label="Design controls" sx={{
           display: !isMobile || mobileTab === 'editor' ? 'flex' : 'none',
-          width: isMobile ? '100%' : { md: 300, lg: 340 }, flexShrink: 0, flexDirection: 'column',
+          width: isMobile ? '100%' : { md: 320, lg: 365 }, flexShrink: 0, flexDirection: 'column',
           minHeight: 0, gap: { xs: 0, md: 0.75 },
           '& .MuiSwitch-switchBase.Mui-checked': { color: designerAccent },
           '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { bgcolor: designerAccent },
         }}>
+          {layoutSelection ? (
+            <Box sx={{ display: 'flex', flex: 1, flexDirection: 'column', minHeight: 0, overflow: 'hidden',
+              bgcolor: designerSurface, borderStyle: 'solid', borderWidth: { xs: 0, md: 1 }, borderColor: 'divider', borderRadius: { xs: 0, md: 2 } }}>
+              <StorefrontLayoutEditor selection={layoutSelection} value={storefrontDesign} onSelect={selectLayout}
+                startingDesign={draft?.templateSource ? undefined : getStorefrontDesign(settings)}
+                onChange={changeStorefrontLayout} onEditNative={editBuiltInLayout} inheritedStyles={themeSettings} notify={notify} />
+            </Box>
+          ) : <>
           <Box sx={{
             display: isMobile && (editSection || panelView.mode === 'theme-settings') ? 'none' : 'flex',
             flexDirection: 'column', minHeight: 0, overflow: 'hidden',
@@ -1746,6 +1901,8 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
               onComponentSelect={(key) => setPanelView({ mode: 'theme-settings', sectionId: null, componentKey: key })}
               onBack={backToTree}
               themeSettings={themeSettings}
+              layoutStyles={storefrontDesign?.styles}
+              onOpenLayoutStyles={() => openLayouts('styles')}
               componentStyles={componentStyles}
               navSettings={navSettings}
               announcementSettings={announcementSettings}
@@ -1765,6 +1922,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
           ) : null}
 
           </Box>
+          </>}
         </Box>
 
         {/* Mount device previews only when visible, rather than loading hidden iframes. */}
@@ -1814,7 +1972,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
               <ToggleButton value="tablet" aria-label="Tablet" title="Tablet View"><TabletMacIcon fontSize="small" /></ToggleButton>
               <ToggleButton value="mobile" aria-label="Mobile" title="Mobile View"><PhoneIphoneIcon fontSize="small" /></ToggleButton>
             </ToggleButtonGroup>
-            {activePage === 'product' && assignedSlugs.length > 1 && (
+            {usingNativePreview && activePage === 'product' && assignedSlugs.length > 1 && (
               <TextField select size="small" label="Preview product" value={assignedPreviewSlug}
                 onChange={(event) => setPreviewProductSlug(event.target.value)}>
                 {assignedSlugs.map((slug) => <MenuItem key={slug} value={slug}>{slug}</MenuItem>)}
@@ -1822,60 +1980,10 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
             )}
           </Box>
 
-          <Box sx={{ px: 1.5, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
-            {activePage !== 'home' ? (
-              <Alert
-                severity="info"
-                variant="outlined"
-                sx={{ py: 0, alignItems: 'center', '& .MuiAlert-message': { py: 0.5, fontSize: '0.78rem' } }}
-              >
-                Previewing <strong>{activePageLabel}</strong> with draft settings. Configure page settings in the sidebar.
-              </Alert>
-            ) : devicePreview && livePreview ? (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', py: 0.5 }}>
-                Device preview shows your draft as shoppers see it. Choose Edit design to select sections or blocks.
-              </Typography>
-            ) : previewRenderMode === 'live' ? (
-              <Alert
-                severity="info"
-                variant="outlined"
-                action={(
-                  <Button size="small" onClick={() => setPreviewRenderMode('mock')} sx={{ whiteSpace: 'nowrap' }}>
-                    Open editor
-                  </Button>
-                )}
-                sx={{ py: 0, alignItems: 'center', '& .MuiAlert-message': { py: 0.5, fontSize: '0.78rem' } }}
-              >
-                Draft preview is read-only. Open the editor to select sections and components.
-              </Alert>
-            ) : loadError ? (
-              <Alert
-                severity="error"
-                variant="outlined"
-                action={(
-                  <Button size="small" color="inherit" onClick={fetchSections} sx={{ whiteSpace: 'nowrap', fontWeight: 700 }}>
-                    Retry
-                  </Button>
-                )}
-                sx={{ py: 0, alignItems: 'center', '& .MuiAlert-message': { py: 0.5, fontSize: '0.78rem' } }}
-              >
-                Failed to load homepage sections. Saving and publishing are disabled until reload succeeds.
-              </Alert>
-            ) : (
-              <Alert
-                severity="info"
-                variant="standard"
-                sx={{ py: 0, alignItems: 'center', '& .MuiAlert-message': { py: 0.5, fontSize: '0.78rem' } }}
-              >
-                Select a section or block to edit. Save draft to keep your changes, then Publish to update your store.
-              </Alert>
-            )}
-          </Box>
-
-          {draftConflicts.length > 0 && (
-            <Alert severity="warning" action={<Stack direction="row"><Button color="inherit" onClick={() => setReviewDraftOpen(true)}>Review differences</Button><Button color="inherit" onClick={() => setUseLiveOpen(true)} disabled={dirty || saving || publishing || usingLive}>Use live storefront</Button></Stack>}>
-              This saved draft differs from changes made to the live storefront, possibly by installing another template. The editor is showing your draft, not the live design. Review the changes before publishing.
-            </Alert>
+          {!livePreview && (
+            <Typography variant="caption" color="text.secondary" sx={{ px: 1.5, py: 0.65, borderBottom: 1, borderColor: 'divider' }}>
+              Select something in the preview to edit it.
+            </Typography>
           )}
 
           {/* Preview Canvas Area */}
@@ -1897,115 +2005,55 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
               }}
             >
               <Box sx={{ width: '100%', flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
-                {activePage !== 'home' ? (
-                  previewTarget.error && !assignedPreviewSlug ? (
-                    <Box sx={{ p: 4, textAlign: 'center' }}>
-                      <Alert severity="info" variant="outlined" sx={{ maxWidth: 480, mx: 'auto' }}>
-                        {previewTarget.error}
-                      </Alert>
-                    </Box>
-                  ) : previewTarget.loading && !assignedPreviewSlug ? (
-                    <Box sx={{ p: 4, textAlign: 'center' }}>
-                      <CircularProgress size={28} />
-                    </Box>
-                  ) : (
-                    <LiveStorefrontPreview
-                      settings={templatePreviewSettings}
-                      path={assignedPreviewSlug
-                        ? `/${activePage === 'category' ? 'category' : 'products'}/${encodeURIComponent(assignedPreviewSlug)}`
-                        : previewTarget.path || '/'}
-                      reloadOnSettingsChange
-                      selectedSectionId={panelView.sectionId}
-                      selectedBlockId={selectedPreviewBlock}
-                      selectedComponent={panelView.componentKey}
-                      inspectorActions={inspectorActions}
-                      onSelectBlock={!livePreview ? selectPreviewBlock : undefined}
-                      onSelectSection={!livePreview ? (id) => {
-                        const section = editableSections.find((item) => item.id === id);
-                        if (section) selectSection(section);
-                      } : undefined}
-                      onSelectComponent={!livePreview ? openComponentEditor : undefined}
-                      onInsertSection={!livePreview
-                        ? (position, anchor) => {
-                          if (['header', 'footer'].includes(position)) {
-                            const index = sections.findIndex(({ id }) => id === anchor);
-                            openAddSection(index < 0 ? sections.length : index, position);
-                            return;
-                          }
-                          if (activePage === 'checkout' || pageSections.length >= 6) return;
-                          const index = pageSections.findIndex(({ id }) => id === anchor);
-                          openAddSection(index < 0 ? pageSections.length : index, position);
-                        } : undefined}
-                       onInsertBlock={!livePreview ? (id, placement, afterId) => {
-                         const section = editableSections.find((item) => item.id === id);
-                        if (section && (section.heroBlocks?.length || 0) < 12) openProductBlockPicker(section, placement === 'details-order'
-                          ? { detailAfter: afterId || null } : { placement, atStart: !afterId, afterId });
-                      } : undefined}
-                      device={viewportMode}
-                      showToolbar={false}
-                      frameHeight="100%"
-                    />
-                  )
-                ) : loadError ? (
-                  <Box sx={{ p: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-                    <Alert severity="error" sx={{ maxWidth: 500 }}>
-                      {loadError}
+                {activePage !== 'home' && !customPage && previewTarget.error && !(usingNativePreview && assignedPreviewSlug) ? (
+                  <Box sx={{ p: 4, textAlign: 'center' }}>
+                    <Alert severity="info" variant="outlined" action={<Button size="small" onClick={() => setRetryPreview((value) => value + 1)}>Retry</Button>} sx={{ maxWidth: 480, mx: 'auto' }}>
+                      {previewTarget.error}
                     </Alert>
-                    <Button variant="contained" onClick={fetchSections} sx={{ textTransform: 'none' }}>
-                      Retry Loading Sections
-                    </Button>
                   </Box>
-                ) : livePreview ? (
-                  livePreviewSettings && (
-                    <LiveStorefrontPreview
-                      settings={livePreviewSettings}
-                      path={activePageConfig.previewPath || '/'}
-                      device={viewportMode}
-                      showToolbar={false}
-                      frameHeight="100%"
-                    />
-                  )
-                ) : activePage === 'home' ? (
+                ) : activePage !== 'home' && !customPage && previewTarget.loading && !(usingNativePreview && assignedPreviewSlug) ? (
+                  <Box sx={{ p: 4, textAlign: 'center' }}><CircularProgress size={28} aria-label="Loading storefront preview" /></Box>
+                ) : customPage && !customTarget?.item ? (
+                  <Box sx={{ p: 4, textAlign: 'center' }}><Typography color="text.secondary">Add a custom page to preview it here.</Typography></Box>
+                ) : (
                   <LiveStorefrontPreview
-                    settings={livePreviewSettings}
-                    path="/"
+                    settings={templatePreviewSettings}
+                    path={usingNativePreview && assignedPreviewSlug
+                      ? `/${activePage === 'category' ? 'category' : 'products'}/${encodeURIComponent(assignedPreviewSlug)}`
+                      : activePage === 'home' ? '/' : previewTarget.path || '/'}
+                    selectedSectionId={layoutSelection ? undefined : panelView.sectionId}
+                    selectedBlockId={layoutSelection ? undefined : selectedPreviewBlock}
+                    selectedComponent={layoutSelection ? undefined : panelView.componentKey}
+                    selectedTemplateBlock={selectedLayoutBlock}
+                    selectedTemplateRegion={layoutTarget?.region}
+                    inspectorActions={layoutSelection ? undefined : inspectorActions}
+                    onSelectBlock={!livePreview ? selectPreviewBlock : undefined}
+                    onSelectSection={!livePreview ? (id) => {
+                      const section = editableSections.find((item) => item.id === id);
+                      if (section) selectSection(section);
+                    } : undefined}
+                    onSelectComponent={!livePreview ? selectPreviewComponent : undefined}
+                    onSelectTemplateBlock={!livePreview && storefrontDesign ? editLayoutBlock : undefined}
+                    onInsertSection={!livePreview && !loadError
+                      ? (position, anchor) => {
+                        if (activePage === 'home' || ['header', 'footer'].includes(position)) {
+                          const index = sections.findIndex(({ id }) => id === anchor);
+                          openAddSection(index < 0 ? sections.length : index, position);
+                          return;
+                        }
+                        if (!renderedLayout && !customPage && (activePage === 'checkout' || pageSections.length >= 6)) return;
+                        const index = pageSections.findIndex(({ id }) => id === anchor);
+                        openAddSection(index < 0 ? pageSections.length : index, position);
+                      } : undefined}
+                    onInsertBlock={!livePreview ? (id, placement, afterId) => {
+                      const section = editableSections.find((item) => item.id === id);
+                      if (section && (section.heroBlocks?.length || 0) < 12) openProductBlockPicker(section, placement === 'details-order'
+                        ? { detailAfter: afterId || null } : { placement, atStart: !afterId, afterId });
+                    } : undefined}
                     device={viewportMode}
+                    minDesktopWidth={1280}
                     showToolbar={false}
                     frameHeight="100%"
-                    onSelectSection={(sectionId) => {
-                      const section = sections.find((item) => item.id === sectionId);
-                      if (section) selectSection(section);
-                    }}
-                    selectedSectionId={panelView.sectionId}
-                    selectedBlockId={selectedPreviewBlock}
-                    selectedComponent={panelView.componentKey}
-                    inspectorActions={inspectorActions}
-                    onSelectBlock={selectPreviewBlock}
-                    onInsertBlock={(owner, _placement, afterId) => {
-                      const section = sections.find(({ id }) => id === owner);
-                      if (section && (section.heroBlocks?.length || 0) < 12) openProductBlockPicker(section, { atStart: !afterId, afterId });
-                    }}
-                    onInsertSection={(area, anchor) => {
-                      const index = sections.findIndex(({ id }) => id === anchor);
-                      openAddSection(index < 0 ? sections.length : index, area);
-                    }}
-                    onSelectComponent={openComponentEditor}
-                  />
-                ) : packageData && (
-                  <StorefrontTemplatePreview
-                    packageData={packageData}
-                    mode={viewportMode}
-                    activePage={activePage}
-                    currentSettings={livePreviewSettings}
-                    componentStyles={componentStyles}
-                    selectedSectionId={activePage === 'home' ? panelView.sectionId : undefined}
-                    onSelectSection={activePage === 'home' ? selectSection : undefined}
-                    onSelectComponent={(component) => openComponentEditor(component)}
-                    onInlineFieldChange={activePage === 'home' ? handlePreviewFieldChange : undefined}
-                    onInlineFieldCommit={activePage === 'home' ? handlePreviewFieldCommit : undefined}
-                    onInlineBlockFocus={activePage === 'home' ? handleInlineBlockFocus : undefined}
-                    onAddSectionAt={activePage === 'home' ? (index, area) => openAddSection(index, area) : undefined}
-                    onReorderSection={activePage === 'home' ? reorderSection : undefined}
                   />
                 )}
               </Box>
@@ -2014,7 +2062,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
 
         </Box>}
 
-      </Box>
+      </Box>}
 
       {/* Modals & Dialogs */}
       <AddSectionDialog

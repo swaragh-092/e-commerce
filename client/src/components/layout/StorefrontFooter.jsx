@@ -20,6 +20,7 @@ import MenuService from '../../services/menuService';
 import MenuChildrenMore from './MenuChildrenMore';
 import { appendMenuChildren } from '../../utils/menuPagination';
 import { filterFeatureLinks } from '../../utils/featureNavigation';
+import { getStorefrontDesign } from '../../utils/storefrontDesign';
 import { isExternalUrl } from '../../utils/urls';
 
 const SOCIAL = [
@@ -133,7 +134,7 @@ const StorefrontFooter = () => {
     ? [{ label: 'Gift cards', url: '/gift-cards' }] : [];
   const allLinks = filterFeatureLinks(dedupeLinks([...baseLinks, ...giftLinks]), {
     ...features, cart: cartVisible, checkout: checkoutVisible, orders: ordersVisible,
-  });
+  }, getStorefrontDesign(settings)?.pages);
 
   const hasSocial  = f.showSocial  && SOCIAL.some(({ key }) => f[key]);
   const hasLinks   = f.showLinks !== false && allLinks.length > 0;

@@ -51,6 +51,14 @@ const PAGE_DEFINITIONS = [
   { key: 'not-found', label: '404 Page', status: 'active', previewPath: '/not-found-preview', settingsGroup: 'notFoundPage', ownedKeys: ['headline', 'subtext', 'cta1Label', 'cta1Link', 'cta2Label', 'cta2Link'] },
 ];
 
+export const PRODUCT_LAYOUT_OPTIONS = [
+  { value: 'media-left-details-right', label: 'Media left, details right' },
+  { value: 'gallery-top-details-below', label: 'Gallery top, details below' },
+  { value: 'sticky-purchase-panel', label: 'Sticky purchase panel' },
+  { value: 'luxury-editorial', label: 'Luxury editorial' },
+  { value: 'editorial', label: 'Editorial' },
+];
+
 // Merchant-facing control metadata lives beside ownership metadata so the
 // Designer and compatibility surfaces cannot drift on labels, defaults, or
 // persisted setting keys. Values deliberately remain storage-compatible with
@@ -67,13 +75,7 @@ const PAGE_CONTROL_SCHEMAS = {
             label: 'Product Layout',
             type: 'select',
             defaultValue: 'media-left-details-right',
-            options: [
-              { value: 'media-left-details-right', label: 'Media left, details right' },
-              { value: 'gallery-top-details-below', label: 'Gallery top, details below' },
-              { value: 'sticky-purchase-panel', label: 'Sticky purchase panel' },
-              { value: 'luxury-editorial', label: 'Luxury editorial' },
-              { value: 'editorial', label: 'Editorial' },
-            ],
+            options: PRODUCT_LAYOUT_OPTIONS,
           },
           {
             key: 'imageAlignment',

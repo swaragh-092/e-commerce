@@ -1,179 +1,57 @@
-import { Box, Card, CardContent, Typography, Button, Chip, Stack, Divider, Tooltip } from '@mui/material';
-import VisibilityIcon from '@mui/icons-material/Visibility';
-import DownloadDoneIcon from '@mui/icons-material/DownloadDone';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
-import SpeedIcon from '@mui/icons-material/Speed';
-import AccessibilityNewIcon from '@mui/icons-material/AccessibilityNew';
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import { scoreTheme } from '../../../utils/themeScore';
+import { Box, Card, CardContent, Typography, Button, Chip, Stack, IconButton } from '@mui/material';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import FavoriteIcon from '@mui/icons-material/Favorite';
+import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
+import { getStorefrontHref } from '../../../utils/storefrontDesign';
 
-const CATEGORY_LABELS = {
-  general: 'General',
-  fashion: 'Fashion',
-  electronics: 'Electronics',
-  grocery: 'Grocery',
-  food: 'Food',
-  beauty: 'Beauty',
-  luxury: 'Luxury',
-  kids: 'Kids',
-  books: 'Books',
-  sports: 'Sports',
-  handmade: 'Handmade',
-  b2b: 'B2B',
-};
-
-const getTemplateSummary = (pkg, theme) => {
-  const meta = pkg.meta || theme || {};
-  const category = meta.category || theme.category || 'general';
-  const sections = pkg.layout?.homepageSections || [];
-  const demo = pkg.demoContent || {};
-  const included = [];
-
-  if (pkg.design?.theme) included.push('Design');
-  if (pkg.layout?.nav || pkg.layout?.footerStyle || pkg.layout?.announcementStyle) included.push('Layout');
-  if (sections.length) included.push(String(sections.length) + ' sections');
-  if (demo.heroSlides?.length || demo.promoBanners?.length || demo.valueProps?.length) included.push('Demo content');
-  if (pkg.componentStyles && Object.keys(pkg.componentStyles).length) included.push('Card styles');
-  if (pkg.pageTemplates && Object.keys(pkg.pageTemplates).length) included.push('Page layouts');
-  if (pkg.dataSources?.length) included.push(String(pkg.dataSources.length) + ' data sources');
-
-  return {
-    meta,
-    category,
-    categoryLabel: CATEGORY_LABELS[category] || category,
-    bestFor: meta.bestFor || meta.description || 'Launch-ready storefront design with layout and merchandising structure.',
-    included,
-    sections,
-  };
-};
-
-const ThemeCard = ({ theme, onPreview, onApply, onDetail, isActive }) => {
+export default function ThemeCard({ theme, onPreview, onApply, onDetail, onDelete, isFavorite, onToggleFavorite, compareControl, onDownload, downloadBusy, downloading, published }) {
   const pkg = theme.packageData || theme;
+  const meta = pkg.meta || theme;
   const design = pkg.design?.theme || {};
-  const colors = [design.primaryColor, design.secondaryColor, design.backgroundColor, design.surfaceColor].filter(Boolean);
-  const { meta, categoryLabel, bestFor, included, sections } = getTemplateSummary(pkg, theme);
-  const scores = scoreTheme(pkg);
+  const name = meta.name || 'Untitled template';
+  const sourceOnly = theme.source === 'react-source';
+  const downloadLabel = sourceOnly ? 'Download release files' : 'Download React files';
+  const preview = meta.previewImage?.startsWith('data:image/') ? meta.previewImage : getStorefrontHref(meta.previewImage);
+  const colors = [design.primaryColor, design.secondaryColor, design.backgroundColor].filter(Boolean);
 
   return (
-    <Card
-      variant="outlined"
-      sx={{
-        height: '100%',
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        borderRadius: 3,
-        transition: '160ms ease',
-        '&:hover': { transform: 'translateY(-3px)', boxShadow: 4, borderColor: 'primary.main' },
-      }}
-    >
-      {isActive && (
-        <Chip label="Currently Active" size="small" color="success" sx={{ alignSelf: 'flex-end', m: 1, fontWeight: 700 }} />
-      )}
-      <Box
-        sx={{
-          minHeight: 128,
-          p: 2,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          bgcolor: design.backgroundColor || 'background.default',
-          color: design.textColor || 'text.primary',
-          borderBottom: '1px solid',
-          borderColor: 'divider',
-        }}
-      >
-        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
-          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flexWrap: 'wrap', gap: 0.5 }}>
-            <Chip size="small" label={categoryLabel} color="primary" variant="outlined" sx={{ bgcolor: 'background.paper' }} />
-          </Stack>
-          <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flexWrap: 'wrap', gap: 0.5 }}>
-            {/* Colour swatches */}
-            {colors.slice(0, 4).map((color, idx) => (
-              <Box key={`${color}-${idx}`} sx={{ width: 16, height: 16, borderRadius: '50%', bgcolor: color, border: '1px solid rgba(0,0,0,0.14)' }} />
-            ))}
-            {/* Performance score badge */}
-            <Tooltip
-              title={`Performance: ${scores.performance}/100 — measures font count, CSS size, section count, and data source overhead.`}
-              arrow
-            >
-              <Chip
-                icon={<SpeedIcon style={{ fontSize: 12 }} />}
-                label={scores.performanceLabel}
-                size="small"
-                color={scores.performanceColor}
-                variant="outlined"
-                sx={{ fontSize: '0.62rem', height: 20, fontWeight: 700, cursor: 'help', ml: 0.5,
-                      '& .MuiChip-icon': { fontSize: 11, ml: '4px' },
-                      '& .MuiChip-label': { px: '6px' } }}
-              />
-            </Tooltip>
-            {/* Accessibility score badge */}
-            {scores.accessibility !== null && (
-              <Tooltip
-                title={`Accessibility: ${scores.accessibility}/100 — WCAG 2.1 contrast ratio check across primary, text, secondary, and white-on-primary colour pairs.`}
-                arrow
-              >
-                <Chip
-                  icon={<AccessibilityNewIcon style={{ fontSize: 12 }} />}
-                  label={scores.accessibilityLabel}
-                  size="small"
-                  color={scores.accessibilityColor}
-                  variant="outlined"
-                  sx={{ fontSize: '0.62rem', height: 20, fontWeight: 700, cursor: 'help',
-                        '& .MuiChip-icon': { fontSize: 11, ml: '4px' },
-                        '& .MuiChip-label': { px: '6px' } }}
-                />
-              </Tooltip>
-            )}
-          </Stack>
+    <Card variant="outlined" sx={{ display: 'flex', flexDirection: 'column', height: '100%', borderRadius: 3, overflow: 'hidden', '&:hover': { borderColor: 'primary.main' } }}>
+      <Box sx={{ position: 'relative', overflow: 'hidden', aspectRatio: '16 / 9', bgcolor: design.backgroundColor || 'action.hover', borderBottom: 1, borderColor: 'divider' }}>
+        <Stack aria-hidden="true" direction="row" spacing={1} sx={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
+          {colors.map((color, index) => <Box key={index} sx={{ width: 40, height: 40, borderRadius: '50%', bgcolor: color, border: 1, borderColor: 'divider' }} />)}
         </Stack>
-        <Box sx={{ mt: 3, p: 1.5, borderRadius: 2, bgcolor: 'rgba(255,255,255,0.72)', color: '#111827', boxShadow: '0 12px 30px rgba(15, 23, 42, 0.10)' }}>
-          <Typography variant="caption" fontWeight={800} color="primary.main">STORE TEMPLATE</Typography>
-          <Typography variant="body2" fontWeight={800}>{meta.name || theme.name}</Typography>
-          <Typography variant="caption" color="text.secondary">
-            {sections.length ? sections.length + ' homepage sections included' : 'Design and layout ready'}
-          </Typography>
-        </Box>
-      </Box>
-
-      <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-        <Box>
-          <Typography variant="subtitle1" fontWeight={800}>{meta.name || theme.name}</Typography>
-          <Typography variant="caption" color="text.secondary">
-            {meta.author || theme.author || 'Platform Templates'} • v{meta.version || theme.version || '1.0.0'}
-          </Typography>
-        </Box>
-
-        <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
-          {bestFor}
-        </Typography>
-
-        <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', gap: 0.75 }}>
-          {included.slice(0, 4).map((item) => (
-            <Chip key={item} icon={<AutoAwesomeIcon />} label={item} size="small" variant="outlined" />
-          ))}
-        </Stack>
-
-        {meta.tags?.length > 0 && (
-          <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', gap: 0.5 }}>
-            {meta.tags.slice(0, 4).map((tag) => (
-              <Chip key={tag} label={tag} size="small" />
-            ))}
-          </Stack>
+        {preview && <Box key={preview} component="img" src={preview} alt="" loading="lazy" decoding="async"
+          onError={(event) => { event.currentTarget.hidden = true; }}
+          sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
+        {onToggleFavorite && (
+          <IconButton size="small" aria-pressed={isFavorite}
+            aria-label={isFavorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
+            onClick={onToggleFavorite}
+            sx={{ position: 'absolute', top: 10, right: 10, width: 44, height: 44, bgcolor: 'background.paper', color: isFavorite ? 'error.main' : 'text.secondary', '&:hover': { bgcolor: 'background.paper', color: 'error.main' } }}>
+            {isFavorite ? <FavoriteIcon fontSize="small" /> : <FavoriteBorderIcon fontSize="small" />}
+          </IconButton>
         )}
-
-        <Divider />
-
-        <Stack direction="row" spacing={1}>
-          {onDetail && <Button size="small" startIcon={<InfoOutlinedIcon />} onClick={() => onDetail(pkg)}>Details</Button>}
-          <Button size="small" startIcon={<VisibilityIcon />} onClick={() => onPreview(pkg)}>Preview</Button>
-          {onApply && <Button size="small" variant="contained" startIcon={<DownloadDoneIcon />} onClick={() => onApply(pkg)}>Install</Button>}
+      </Box>
+      <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1.5, p: 2, '&:last-child': { pb: 2 } }}>
+        <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center" justifyContent="space-between">
+          <Typography variant="h6" component="h2" fontSize="1rem" fontWeight={800}>{name}</Typography>
+          <Chip size="small" variant="outlined" label={meta.category === 'b2b' ? 'B2B' : (meta.category || 'General')} sx={{ textTransform: 'capitalize' }} />
         </Stack>
+        <Typography variant="body2" color="text.secondary" sx={{ flex: 1, overflowWrap: 'anywhere' }}>{meta.bestFor || meta.description}</Typography>
+        {published && <Chip size="small" color="success" label="Published" sx={{ alignSelf: 'flex-start' }} />}
+        {sourceOnly && <Chip size="small" variant="outlined" label="Ready for app release" sx={{ alignSelf: 'flex-start' }} />}
+        {compareControl}
+        <Stack direction="row" gap={0.5} flexWrap="wrap" alignItems="center">
+          {onPreview && <Button size="small" variant="outlined" onClick={() => onPreview(pkg)}>Preview</Button>}
+          {onApply && <Button size="small" variant="contained" onClick={() => onApply(pkg)}>Use template</Button>}
+          {onDetail && <Button size="small" onClick={() => onDetail(pkg)}>Details</Button>}
+          {onDelete && <Button size="small" color="error" aria-label={`Delete ${name}`} onClick={onDelete}>Delete</Button>}
+        </Stack>
+        {onDownload && <Button size="small" startIcon={<FileDownloadIcon />} sx={{ alignSelf: 'flex-start' }}
+          aria-label={`${downloadLabel} for ${name}`} disabled={downloadBusy} onClick={onDownload}>
+          {downloading ? 'Preparing download…' : downloadLabel}
+        </Button>}
       </CardContent>
     </Card>
   );
-};
-
-export default ThemeCard;
+}

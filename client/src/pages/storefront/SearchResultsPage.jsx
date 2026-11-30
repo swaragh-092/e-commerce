@@ -12,13 +12,15 @@ import {
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import ProductGrid from '../../components/product/ProductGrid';
 import SearchWidget from '../../components/search/SearchWidget';
 import PageSEO from '../../components/common/PageSEO';
+import { usePageContentDesign } from '../../components/storefront/EditorialPageBanner';
 import { useSettings } from '../../hooks/useSettings';
 import { searchProducts } from '../../services/searchService';
 import normalizeSearchQuery, { getSearchQueryLength } from '../../utils/searchQuery';
+import { getStorefrontHref } from '../../utils/storefrontDesign';
 
 /**
  * SearchResultsPage — renders full-text search results.
@@ -31,6 +33,9 @@ const SearchResultsPage = () => {
   const theme = useTheme();
 
   const { settings } = useSettings();
+  const design = usePageContentDesign('search');
+  const editorial = design?.coverStyle === 'editorial';
+  const catalogueLink = getStorefrontHref(design?.url);
   const catalog = settings?.catalog || {};
   const searchStyle = settings?.searchPage || {};
   const gridCols = Math.min(6, Math.max(2, Number.parseInt(searchStyle.gridColumns ?? catalog.gridColumns, 10) || 4));
@@ -136,7 +141,7 @@ const SearchResultsPage = () => {
   };
 
   return (
-    <Container maxWidth="xl" sx={{ py: 4 }}>
+    <Container maxWidth={editorial ? 'lg' : 'xl'} sx={{ py: 4 }}>
       <PageSEO
         title={normalizedQuery ? `Search results for "${normalizedQuery}"` : 'Search'}
         description={normalizedQuery ? `Browse search results for "${normalizedQuery}"` : 'Search our products'}
@@ -146,6 +151,7 @@ const SearchResultsPage = () => {
       {/* Search Header */}
       <Paper
         elevation={0}
+        className={editorial ? 'editorial-search-header' : undefined}
         sx={{
           mb: 4,
           p: { xs: 2.5, md: 3.5 },
@@ -154,9 +160,16 @@ const SearchResultsPage = () => {
           border: `1px solid ${alpha(theme.palette.primary.main, 0.08)}`,
         }}
       >
-        <Typography variant="h4" component="h1" fontWeight={700} sx={{ mb: 2 }}>
-          {normalizedQuery ? `Search results for "${normalizedQuery}"` : (searchStyle.searchTitle || 'Search products')}
-        </Typography>
+        {editorial && <nav aria-label="Breadcrumb" className="editorial-crumbs"><Link to="/">Home</Link><span aria-hidden="true">/</span><span>Search</span></nav>}
+        <div className={editorial ? 'editorial-search-intro' : undefined}>
+          <div>
+            <Typography variant={editorial ? 'h3' : 'h4'} component="h1" fontWeight={700} sx={{ mb: 2 }}>
+              {editorial ? design.title || 'Search products' : normalizedQuery ? `Search results for "${normalizedQuery}"` : (searchStyle.searchTitle || 'Search products')}
+            </Typography>
+            {editorial && design.text && <Typography color="text.secondary">{design.text}</Typography>}
+          </div>
+          {editorial && catalogueLink && design.label && <Link className="editorial-button" to={catalogueLink}>{design.label}</Link>}
+        </div>
         <Box
           sx={{
             display: 'flex',
@@ -172,7 +185,9 @@ const SearchResultsPage = () => {
             initialValue={normalizedQuery}
             categoryScope={category}
             onSearch={(q) => setSearchParams({ q, page: '1', ...(category && { category }) })}
-            sx={{ maxWidth: { sm: 500 } }}
+            showSubmit={editorial}
+            inlineResults={editorial}
+            sx={{ maxWidth: editorial ? undefined : { sm: 500 } }}
           />
           {category && <Button size="small" onClick={() => setSearchParams({ q: normalizedQuery })}>
             Search all categories
@@ -190,7 +205,7 @@ const SearchResultsPage = () => {
           )}
         </Box>
 
-        {normalizedQuery && (
+        {!editorial && normalizedQuery && (
           <Typography
             variant="body2"
             color="text.secondary"
@@ -200,6 +215,10 @@ const SearchResultsPage = () => {
           </Typography>
         )}
       </Paper>
+
+      {editorial && normalizedQuery && <Typography variant="h5" component="h2" sx={{ mb: 3 }}>
+        {`Results for “${normalizedQuery}”`}
+      </Typography>}
 
       {/* Loading State */}
       {loading && (
@@ -246,7 +265,8 @@ const SearchResultsPage = () => {
       {/* Results */}
       {!loading && hasSearched && products.length > 0 && (
         <>
-          <ProductGrid products={products} loading={false} gridCols={gridCols} variant={isCompactCatalog ? 'compact-list' : 'grid'} />
+          <ProductGrid products={products} loading={false} gridCols={gridCols} fromCatalog={editorial ? `/search?${searchParams}` : undefined}
+            variant={isCompactCatalog ? 'compact-list' : 'grid'} />
 
           {meta.totalPages > 1 && (
             <Box sx={{ display: 'flex', justifyContent: 'center', mt: 6, mb: 2 }}>

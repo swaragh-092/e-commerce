@@ -7,7 +7,10 @@ import { getProducts } from '../../../services/productService';
 const settings = vi.hoisted(() => ({ catalog: { showFilters: false }, seo: { canonicalBaseUrl: 'https://shop.example.test' } }));
 vi.mock('../../../services/tagService', () => ({ getPublicTag: vi.fn() }));
 vi.mock('../../../services/productService', () => ({ getProducts: vi.fn() }));
-vi.mock('../../../services/categoryService', () => ({ getCategoryTree: vi.fn().mockResolvedValue({ data: [] }) }));
+vi.mock('../../../services/categoryService', () => ({
+  getCategories: vi.fn().mockResolvedValue({ data: [] }),
+  getCategoryTree: vi.fn().mockResolvedValue({ data: [] }),
+}));
 vi.mock('../../../components/common/PageSEO', () => ({ default: ({ title, description, url, type, structuredData }) => <div data-testid="seo" data-title={title} data-description={description} data-url={url} data-type={type} data-schemas={JSON.stringify(structuredData)} /> }));
 vi.mock('../../../components/product/ProductGrid', () => ({ default: ({ hasActiveFilters, onClearFilters }) => <button onClick={onClearFilters}>Clear filters {String(hasActiveFilters)}</button> }));
 vi.mock('../../../components/product/ProductFilters', () => ({ default: () => null }));

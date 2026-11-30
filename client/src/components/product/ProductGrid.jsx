@@ -15,12 +15,13 @@ const COLS_MAP = {
     6: { xs: 6, sm: 4,  md: 2.4, lg: 2   },
 };
 
-const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, hasActiveFilters = false, onClearFilters, variant = 'grid' }) => {
+const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, fromCatalog, hasActiveFilters = false, onClearFilters, variant = 'grid' }) => {
     const cols = COLS_MAP[parseInt(gridCols)] || COLS_MAP[4];
     const isCompactList = variant === 'compact-list';
     const { formatPrice } = useCurrency();
     const pricingVisible = useFeatureVisible('pricing', 'storefront');
-    const showPrice = pricingVisible && useFeature('showPrice');
+    const showPricePreference = useFeature('showPrice');
+    const showPrice = pricingVisible && showPricePreference;
     const brandsEnabled = useFeature('brands');
 
     if (loading) {
@@ -70,7 +71,7 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, hasActiveF
                             <Card
                                 component={Link}
                                 to={`/products/${product.slug}`}
-                                state={fromCategory ? { fromCategory } : undefined}
+                                state={fromCategory || fromCatalog ? { fromCategory, fromCatalog } : undefined}
                                 sx={{
                                     display: 'grid',
                                     gridTemplateColumns: { xs: '96px 1fr', sm: '132px 1fr auto' },
@@ -124,7 +125,7 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, hasActiveF
         <Grid container spacing={{ xs: 1.5, md: 2.5 }}>
             {products.map(product => (
                 <Grid item xs={cols.xs} sm={cols.sm} md={cols.md} lg={cols.lg} key={product.id} sx={{ display: 'flex' }}>
-                    <ProductCard product={product} fromCategory={fromCategory} />
+                    <ProductCard product={product} fromCategory={fromCategory} fromCatalog={fromCatalog} />
                 </Grid>
             ))}
         </Grid>

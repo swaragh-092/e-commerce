@@ -35,7 +35,8 @@ services:
 
   client:
     build:
-      context: ./client
+      context: .
+      dockerfile: client/Dockerfile
       args:
         ADMIN_ROUTE_PREFIX: ${ADMIN_ROUTE_PREFIX:-/api/admin}
         VITE_ADMIN_ROUTE_PREFIX: ${VITE_ADMIN_ROUTE_PREFIX:-}
