@@ -193,7 +193,8 @@ const customerContext = async ({ event, orderId, variables, transaction, custome
     context.variables = { order_number: order.orderNumber, order_id: order.id, order_date: order.createdAt,
       order_total: order.total, order_subtotal: order.subtotal, shipping_total: order.shippingCost, tax_total: order.tax,
       discount_total: order.discountAmount, payment_method: order.paymentMethod,
-      items: (order.items || []).map(item => ({ name: item.snapshotName, quantity: item.quantity, price: item.snapshotPrice, total: item.total, sku: item.snapshotSku })), ...variables };
+       items: (order.items || []).map(item => ({ name: item.snapshotName, quantity: item.quantity, price: item.snapshotPrice, total: item.total, sku: item.snapshotSku })), ...variables,
+       guest_order: !order.userId };
     context.occurrence = [order.id, variables.notification_event_id || '', variables.tracking_number || '', variables.status_label || '', variables.return_id || '', variables.refund_id || '', variables.request_type || ''];
   } else if (variables.enquiry_id || variables.enquiryId) {
     const enquiry = await Enquiry.findByPk(variables.enquiry_id || variables.enquiryId, optionsFor(transaction));
@@ -244,6 +245,20 @@ const delegatedRecipients = (rule, selections) => (rule.separateRuleIds || []).f
 const route = async ({ sourceTemplate, variables = {}, orderId = null, transaction = null, customer = null }) => {
   const event = eventForTemplate(sourceTemplate);
   if (!event) return null;
+  const alerts = require('./adminAlerts.service');
+  const sourceId = orderId || variables.order_id || variables.orderId || variables.enquiry_id || variables.enquiryId;
+  if (typeof sourceId === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(sourceId)
+    && (event.key !== 'order_placed' || sourceTemplate === 'admin_new_order')) {
+    const occurrence = hash([event.key, sourceId, variables.notification_event_id || '',
+      variables.tracking_number || '', variables.status_label || '', variables.return_id || '', variables.refund_id || '']);
+    const detail = {};
+    for (const key of alerts.definition(event.key).fields) {
+      if (typeof variables[key] === 'string') detail[key] = variables[key].slice(0, 100);
+    }
+    await alerts.capture(event.key, {
+      ...detail, sourceId, reference: String(variables.order_number || sourceId).slice(0, 100),
+    }, transaction, occurrence);
+  }
   const config = await configFor(event.key, transaction);
   if (!config) return null;
   const rules = config.rules.filter(rule => rule.isActive);

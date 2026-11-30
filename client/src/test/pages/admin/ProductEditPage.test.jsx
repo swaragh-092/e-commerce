@@ -54,6 +54,85 @@ beforeEach(() => {
   createProduct.mockImplementation(async (data) => ({ data: { ...product, ...data, id: 'product' } }));
 });
 
+describe('product editor section navigation', () => {
+  it('exposes every edit section and moves focus without resetting the product form', async () => {
+    disabledFeatures.delete('seo');
+    mount();
+    await loaded();
+
+    const picker = screen.getByLabelText('Jump to section');
+    const names = ['Storefront', 'Basic Info', 'Pricing & Tax', 'Media', 'Inventory', 'Categories & Brand',
+      'Shipping & Dimensions', 'Custom Tabs', 'Related Products', 'Search & Social'];
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(names);
+    expect(screen.getAllByRole('region').filter((region) => region.dataset.productEditSection)
+      .map((region) => region.getAttribute('aria-label'))).toEqual(names);
+
+    fireEvent.change(screen.getByLabelText('Short Description'), { target: { value: 'Updated description' } });
+    expect(screen.getByText('19 / 500 characters')).toBeInTheDocument();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+
+    const pricing = screen.getByRole('region', { name: 'Pricing & Tax' });
+    pricing.scrollIntoView = vi.fn();
+    fireEvent.change(picker, { target: { value: 'pricing-tax' } });
+    expect(pricing).toHaveFocus();
+    expect(pricing.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    expect(screen.getByLabelText('Short Description')).toHaveValue('Updated description');
+  });
+
+  it('jumps to Storefront and saves the selected state and featured setting', async () => {
+    mount();
+    await loaded();
+
+    const storefront = screen.getByRole('region', { name: 'Storefront' });
+    storefront.scrollIntoView = vi.fn();
+    fireEvent.change(screen.getByLabelText('Jump to section'), { target: { value: 'storefront' } });
+    expect(storefront).toHaveFocus();
+    expect(storefront.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+
+    const actions = screen.getByRole('button', { name: 'Save Product' }).parentElement;
+    const state = within(actions).getByRole('combobox', { name: 'Storefront state' });
+    const featured = within(storefront).getByRole('checkbox', { name: 'Featured product' });
+    expect(state).toHaveTextContent('Draft');
+    expect(featured).not.toBeChecked();
+    expect(within(storefront).getByRole('combobox', { name: 'Product Type' })).toHaveTextContent('Simple Product');
+
+    fireEvent.mouseDown(state);
+    expect(screen.getAllByRole('option', { hidden: false }).map((option) => option.textContent))
+      .toEqual(['Draft', 'Published', 'Paused', 'Archived']);
+    fireEvent.click(screen.getByRole('option', { name: 'Paused' }));
+    expect(screen.getByText('PAUSED')).toBeInTheDocument();
+    fireEvent.click(featured);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Product' }));
+
+    await waitFor(() => expect(updateProduct).toHaveBeenCalledWith('product', expect.objectContaining({
+      status: 'published', isEnabled: false, isFeatured: true,
+    })));
+  });
+
+  it('updates section navigation as soon as the product becomes Variable', async () => {
+    mount();
+    await loaded();
+    await type('Variable Product');
+
+    const picker = screen.getByLabelText('Jump to section');
+    expect(within(picker).getByRole('option', { name: 'Inventory & Variants' })).toBeInTheDocument();
+    const inventory = screen.getByRole('region', { name: 'Inventory & Variants' });
+    inventory.scrollIntoView = vi.fn();
+    fireEvent.change(picker, { target: { value: 'inventory' } });
+    expect(inventory).toHaveFocus();
+  });
+
+  it('lists only available sections for a new catalog product', () => {
+    disabledFeatures.add('pricing');
+    disabledFeatures.add('shipping');
+    mount('new');
+
+    const picker = screen.getByLabelText('Jump to section');
+    expect(within(picker).getAllByRole('option').map((option) => option.textContent))
+      .toEqual(['Storefront', 'Basic Info', 'Media', 'Inventory', 'Categories & Brand']);
+  });
+});
+
 describe('product type and inventory editor', () => {
   it('shows the default layout and saves or clears a per-product override', async () => {
     mount();
