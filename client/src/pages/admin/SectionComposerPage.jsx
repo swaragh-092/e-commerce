@@ -1,3 +1,6 @@
+import ReactThemeDesigner from '../../components/admin/themes/ReactThemeDesigner';
+import { applyReactThemeDraft } from '../../components/admin/themes/reactThemeDraft';
+import { createThemeConfig, findReactTheme, themeConfigKey, themeSelection } from '../../storefront/themes/registry';
 import { getHeroTitle } from '../../utils/heroCopy';
 import { getPageSections, getPageSectionTypes, PAGE_TEMPLATE_ASSIGNMENT_KEYS } from '../../utils/designerSections';
 import { isValidPromoLink } from '../../utils/urls';
@@ -208,6 +211,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   const [announcementSettings, setAnnouncementSettings] = useState({});
   const [advancedSettings, setAdvancedSettings] = useState({ customCSS: '' });
   const [storefrontDesign, setStorefrontDesign] = useState(null);
+  const [liveLayouts, setLiveLayouts] = useState({});
   const [layoutEditor, setLayoutEditor] = useState(null);
   const [useBuiltInEditor, setUseBuiltInEditor] = useState(false);
   const [previewLayoutId, setPreviewLayoutId] = useState('');
@@ -584,6 +588,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
         getDesignState().catch(() => ({ groups: {}, sources: {}, defaults: {} })),
         getSettingsGroup(layoutRegistry.group),
       ]);
+      setLiveLayouts(liveLayouts);
       setDesignSources(designState?.sources || {});
       setDesignDefaults(designState?.defaults || {});
       const existingDraft = draftState?.draft || null;
@@ -1338,6 +1343,19 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
         <CircularProgress />
       </Container>
     );
+  }
+  const themeSettingsGroup = applyReactThemeDraft(liveLayouts, draft);
+  const reactTheme = findReactTheme(themeSettingsGroup[themeSelection]);
+  if (reactTheme && !loadError) {
+    return <ReactThemeDesigner key={reactTheme.id} theme={reactTheme}
+      initialConfig={createThemeConfig(reactTheme, themeSettingsGroup[themeConfigKey(reactTheme.id)])}
+      settings={livePreviewSettings} draft={draft} setDraft={setDraft} draftKey={draftKey}
+      canEdit={hasPermission(PERMISSIONS.SETTINGS_MANAGE)} readOnly={readOnlyDraftPreview}
+      refreshWorkspace={fetchSections} onPublished={async () => {
+        await refreshSettings?.();
+        if (draftKey) navigate('/admin/store-designer');
+        else await fetchSections();
+      }} />;
   }
   if (readOnlyDraftPreview) {
     return <Stack spacing={1.5} sx={{ p: 2, height: '100%' }}>

@@ -1,5 +1,7 @@
 'use strict';
 
+const reactThemes = require('../../../shared/react-storefront-themes.json');
+const publishedThemeKeys = reactThemes.themes.map(theme => reactThemes.configPrefix + theme.id);
 const storefrontDesign = require('../../../shared/storefront-design.json');
 
 // Storefront-safe settings. Privileged, credential, and internal-ops groups are
@@ -42,7 +44,7 @@ const PUBLIC_SETTING_GROUPS = Object.freeze([
 ]);
 
 const PUBLIC_SETTING_KEYS = Object.freeze({
-  [storefrontDesign.group]: Object.freeze([storefrontDesign.key]),
+  [storefrontDesign.group]: Object.freeze([storefrontDesign.key, reactThemes.selection, ...publishedThemeKeys]),
   advanced: Object.freeze(['customCSS', 'headScripts', 'bodyScripts']),
 });
 
@@ -67,11 +69,7 @@ const pickPublicSettings = (allSettings = {}) => {
       continue;
     }
 
-    const allowedKeys = PUBLIC_SETTING_KEYS[group] || [];
-    const picked = {};
-    for (const key of allowedKeys) {
-      if (Object.prototype.hasOwnProperty.call(values, key)) picked[key] = values[key];
-    }
+    const picked = pickPublicGroup(group, values);
     if (Object.keys(picked).length > 0) result[group] = picked;
   }
   return result;
@@ -85,7 +83,9 @@ const pickPublicGroup = (group, values = {}) => {
     return { ...(values || {}) };
   }
   const picked = {};
+  const activeConfig = reactThemes.configPrefix + values?.[reactThemes.selection];
   for (const key of PUBLIC_SETTING_KEYS[group] || []) {
+    if (group === reactThemes.group && key.startsWith(reactThemes.configPrefix) && key !== activeConfig) continue;
     if (Object.prototype.hasOwnProperty.call(values || {}, key)) picked[key] = values[key];
   }
   return picked;

@@ -1,6 +1,7 @@
 'use strict';
 
 const { registry, target } = require('./storefrontDesign');
+const { isReactThemeTarget } = require('./reactThemes');
 const DESIGN_DRAFT_KEY = 'store';
 
 // These are the groups the Store Designer can stage. Payment, shipping,
@@ -32,7 +33,7 @@ const DESIGN_DRAFT_GROUPS = Object.freeze([
 const isDesignDraftTarget = (group, key) => (
   DESIGN_DRAFT_GROUPS.includes(group)
   && (group !== 'advanced' || key === 'customCSS')
-  && (group !== registry.group || target(group, key))
+  && (group !== registry.group || target(group, key) || isReactThemeTarget(group, key))
 );
 
 module.exports = {

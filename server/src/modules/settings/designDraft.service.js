@@ -8,6 +8,7 @@ const AuditService = require('../audit/audit.service');
 const AppError = require('../../utils/AppError');
 const { getPermissionsForUser, PERMISSIONS } = require('../../config/permissions');
 const { DESIGN_DRAFT_KEY, DESIGN_DRAFT_GROUPS, isDesignDraftTarget } = require('./designDraft');
+const { manifest: reactThemes, isReactThemeTarget, assertReactThemeSetting } = require('./reactThemes');
 const { registry: storefrontDesign, target: isStorefrontDesign, assertStorefrontDesign, lockStorefrontDesign } = require('./storefrontDesign');
 
 const { TEMPLATE_ASSIGNMENT_KEYS, buildAlternateTemplatesSchema } = require('./alternateTemplates');
@@ -101,6 +102,7 @@ const normalizePayload = (settings) => {
       throw new AppError('VALIDATION_ERROR', 400, `Design draft setting '${group}.${key}' is missing a value.`);
     }
     if (operation === 'upsert' && isStorefrontDesign(group, key)) assertStorefrontDesign(entry.value);
+    if (operation === 'upsert' && isReactThemeTarget(group, key)) assertReactThemeSetting(key, entry.value);
     const templateSchema = alternateTemplateSchemas[group];
     if (operation === 'upsert' && group === 'nav' && key === 'headerLinks') {
       const { error } = themeHeaderLinksSchema.validate(entry.value, { convert: false });
@@ -298,7 +300,7 @@ const publishDraft = async ({ expectedRevision, conflictToken, draftKey = DESIGN
   assertRevision(draft, expectedRevision);
   assertDraftPermissions(draft.payload || [], user);
 
-  const designChange = draft.payload?.find(({ group, key }) => isStorefrontDesign(group, key));
+  const designChange = draft.payload?.some(({ group }) => group === storefrontDesign.group);
   if (designChange) await lockStorefrontDesign(sequelize, t);
   const currentSnapshot = await readLiveSnapshot(t, { lock: true });
   const conflicts = findPublishConflicts(draft.baseSnapshot || {}, currentSnapshot, draft.payload || []);
@@ -334,10 +336,17 @@ const publishDraft = async ({ expectedRevision, conflictToken, draftKey = DESIGN
     transaction: t,
   });
   const publishedRevision = Math.max(Number(draft.revision) || 1, (Number(lastPublishedRevision) || 0) + 1);
-  const previousDesign = currentSnapshot[storefrontDesign.group]?.[storefrontDesign.key];
-  const versionPayload = !designChange && previousDesign
-    ? [...(draft.payload || []), { group: storefrontDesign.group, key: storefrontDesign.key, operation: 'upsert', value: previousDesign }]
-    : draft.payload;
+  const versionPayload = [...(draft.payload || [])];
+  const snapshotSetting = (group, key) => {
+    const entry = versionPayload.find(row => row.group === group && row.key === key);
+    if (entry) return entry.value;
+    const value = currentSnapshot[group]?.[key];
+    if (value !== undefined) versionPayload.push({ group, key, operation: 'upsert', value });
+    return value;
+  };
+  snapshotSetting(storefrontDesign.group, storefrontDesign.key);
+  const activeReactTheme = snapshotSetting(reactThemes.group, reactThemes.selection);
+  if (activeReactTheme) snapshotSetting(reactThemes.group, reactThemes.configPrefix + activeReactTheme);
   const version = await DesignDraftVersion.create(buildPublishedVersion({
     revision: publishedRevision,
     payload: versionPayload,
@@ -390,6 +399,11 @@ const restorePublishedVersion = async ({ versionId, expectedRevision }, user) =>
   if (!hasDesignEntry && (currentSnapshot[storefrontDesign.group]?.[storefrontDesign.key]
       || draft?.payload?.some(({ group, key }) => isStorefrontDesign(group, key)))) {
     payload.push({ group: storefrontDesign.group, key: storefrontDesign.key, operation: 'delete' });
+  }
+  const isThemeSelection = ({ group, key }) => group === reactThemes.group && key === reactThemes.selection;
+  if (!payload.some(isThemeSelection) && (currentSnapshot[reactThemes.group]?.[reactThemes.selection]
+      || draft?.payload?.some(isThemeSelection))) {
+    payload.push({ group: reactThemes.group, key: reactThemes.selection, operation: 'delete' });
   }
   assertDraftPermissions(payload, user);
 

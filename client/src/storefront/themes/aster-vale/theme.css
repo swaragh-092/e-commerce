@@ -1,0 +1,81 @@
+[data-react-store-theme="aster-vale"] {
+  color: var(--react-theme-ink, #141b29);
+  background: var(--react-theme-paper, #f5f2eb);
+  font-family: Arial, sans-serif;
+}
+
+[data-react-store-theme="aster-vale"] :is(.av-campaign, .av-collections, .av-story, .av-catalogue-banner) h1,
+[data-react-store-theme="aster-vale"] :is(.av-campaign, .av-collections, .av-story) h2 {
+  font-family: var(--react-theme-heading-font, Georgia, serif);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -.045em;
+  margin: 0 0 1.25rem;
+}
+
+[data-react-store-theme="aster-vale"] :is(.av-header) {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1.5rem;
+  padding: .9rem clamp(1rem, 5vw, 5rem);
+  background: #fff;
+  border-bottom: 1px solid #141b2924;
+}
+
+[data-react-store-theme="aster-vale"] :is(.av-header a, .av-mobile-menu summary) { color: inherit; text-decoration: none; }
+[data-react-store-theme="aster-vale"] :is(.av-brand) { font: 400 clamp(1.18rem, 2.5vw, 1.8rem)/1.1 Georgia, serif; white-space: nowrap; }
+[data-react-store-theme="aster-vale"] :is(.av-brand img) { display: block; max-width: 145px; max-height: 44px; }
+[data-react-store-theme="aster-vale"] :is(.av-navigation, .av-header-actions) { display: flex; align-items: center; gap: clamp(.4rem, 1.6vw, 1.6rem); }
+[data-react-store-theme="aster-vale"] :is(.av-navigation a) { padding-block: .5rem; }
+[data-react-store-theme="aster-vale"] :is(.av-header-actions) { justify-self: end; gap: .1rem; }
+[data-react-store-theme="aster-vale"] :is(.av-mobile-menu) { display: none; }
+[data-react-store-theme="aster-vale"] :is(.av-campaign) { min-width: 0; display: grid; grid-template-columns: minmax(0,.86fr) minmax(0,1fr); background: var(--react-theme-ink); color: #fff; }
+[data-react-store-theme="aster-vale"] :is(.av-campaign-copy) { padding: clamp(2rem, 6vw, 6rem); align-self: center; }
+[data-react-store-theme="aster-vale"] :is(.av-campaign h1, .av-campaign h2) { font-size: clamp(3.2rem, 6.7vw, 7.6rem); }
+[data-react-store-theme="aster-vale"] :is(.av-campaign p) { max-width: 34ch; line-height: 1.6; }
+[data-react-store-theme="aster-vale"] :is(.av-eyebrow) { color: var(--react-theme-accent); font-size: .76rem; font-weight: 700; letter-spacing: .17em; }
+[data-react-store-theme="aster-vale"] :is(.av-campaign-image) { width: 100%; height: 100%; max-height: 780px; aspect-ratio: 1.07; object-fit: cover; display: block; }
+[data-react-store-theme="aster-vale"] :is(.av-button) { display: inline-flex; gap: 1rem; align-items: center; margin-top: 1rem; padding: .95rem 1.1rem; text-decoration: none; color: #141b29; background: var(--react-theme-accent); font-weight: 650; }
+[data-react-store-theme="aster-vale"] :is(.av-collections) { width: min(100%, 90rem); margin: 0 auto; padding: clamp(2.5rem, 6vw, 6rem) clamp(1rem, 4vw, 4rem); }
+[data-react-store-theme="aster-vale"] :is(.av-collections h2, .av-story h2) { font-size: clamp(2.2rem, 4vw, 4.5rem); }
+[data-react-store-theme="aster-vale"] :is(.av-collection-grid) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .9rem; }
+[data-react-store-theme="aster-vale"] :is(.av-collection-tile) { background: #fff; color: inherit; text-decoration: none; }
+[data-react-store-theme="aster-vale"] :is(.av-collection-tile img) { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+[data-react-store-theme="aster-vale"] :is(.av-collection-tile > span) { display: flex; justify-content: space-between; padding: 1rem; }
+[data-react-store-theme="aster-vale"] :is(.av-story, .av-catalogue-banner) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; background: #e4e8ef; }
+[data-react-store-theme="aster-vale"] :is(.av-story img, .av-catalogue-banner img) { width: 100%; max-height: 580px; object-fit: cover; }
+[data-react-store-theme="aster-vale"] :is(.av-story > div, .av-catalogue-banner > div) { padding: clamp(2rem, 5vw, 6rem); }
+[data-react-store-theme="aster-vale"] :is(.av-story p) { max-width: 48ch; line-height: 1.6; }
+[data-react-store-theme="aster-vale"] :is(.av-catalogue-banner h1) { font-size: clamp(2.6rem, 5vw, 5rem); }
+[data-react-store-theme="aster-vale"] :is(.av-catalogue-banner img) { max-height: 340px; }
+[data-react-store-theme="aster-vale"] :is(.av-footer) { color: #fff; background: var(--react-theme-ink); padding: clamp(2rem, 5vw, 5rem) clamp(1rem, 5vw, 5rem); }
+[data-react-store-theme="aster-vale"] :is(.av-footer-columns) { display: flex; flex-wrap: wrap; gap: 2.2rem; max-width: 86rem; margin: auto; }
+[data-react-store-theme="aster-vale"] :is(.av-footer-columns > *) { flex: 1 1 12rem; min-width: 0; }
+[data-react-store-theme="aster-vale"] :is(.av-footer-columns > :empty) { display: none; }
+[data-react-store-theme="aster-vale"] :is(.av-footer h2) { font-size: 1rem; }
+[data-react-store-theme="aster-vale"] :is(.av-footer-brand strong) { font: 1.7rem Georgia, serif; }
+[data-react-store-theme="aster-vale"] :is(.av-footer a) { color: inherit; }
+[data-react-store-theme="aster-vale"] :is(.av-product) { padding: clamp(1rem, 3vw, 3rem); max-width: 90rem; margin-inline: auto; }
+[data-react-store-theme="aster-vale"] :is(.av-product-grid) { display: grid; align-items: start; grid-template-columns: minmax(0,1.33fr) minmax(0,1fr); gap: clamp(1rem, 4vw, 4rem); }
+[data-react-store-theme="aster-vale"] :is(.av-product-panel) { position: sticky; top: 1.25rem; padding: clamp(1rem, 2.5vw, 2.5rem); background: #fff; grid-column: 2; grid-row: 1 / span 2; }
+[data-react-store-theme="aster-vale"] :is(.av-product-details) { grid-column: 1; min-width: 0; }
+[data-react-store-theme="aster-vale"] :is(.av-product-stacked) { grid-template-columns: minmax(0, 1fr); max-width: 62rem; margin-inline: auto; }
+[data-react-store-theme="aster-vale"] :is(.av-product-stacked .av-product-panel) { position: static; grid-column: auto; grid-row: auto; }
+[data-react-store-theme="aster-vale"] :is(.av-product-stacked .av-product-details) { grid-column: auto; }
+
+@media (max-width: 760px) {
+  [data-react-store-theme="aster-vale"] :is(.av-header) { grid-template-columns: 1fr auto auto; gap: .35rem; padding-block: .6rem; }
+  [data-react-store-theme="aster-vale"] :is(.av-navigation) { display: none; }
+  [data-react-store-theme="aster-vale"] :is(.av-mobile-menu) { display: block; padding: .25rem; }
+  [data-react-store-theme="aster-vale"] :is(.av-mobile-menu summary) { display: grid; min-width: 2.5rem; min-height: 2.5rem; place-items: center; list-style: none; cursor: pointer; font-size: 1.15rem; }
+  [data-react-store-theme="aster-vale"] :is(.av-mobile-menu nav) { position: absolute; z-index: 20; inset-inline: 0; padding: .75rem 1rem; display: grid; background: #fff; box-shadow: 0 8px 20px #0002; }
+  [data-react-store-theme="aster-vale"] :is(.av-mobile-menu nav a) { padding: .55rem 0; }
+  [data-react-store-theme="aster-vale"] :is(.av-campaign, .av-story, .av-catalogue-banner, .av-product-grid) { grid-template-columns: minmax(0, 1fr); }
+  [data-react-store-theme="aster-vale"] :is(.av-product-panel) { grid-column: auto; grid-row: auto; position: static; }
+  [data-react-store-theme="aster-vale"] :is(.av-collection-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+[data-react-store-theme="aster-vale"] :is(.av-header, .av-campaign, .av-collections, .av-footer) a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+
+[data-react-store-theme="aster-vale"] .av-category-banner { margin-bottom: 1.5rem; }

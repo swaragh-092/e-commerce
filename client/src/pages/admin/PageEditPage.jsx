@@ -435,8 +435,9 @@ const PageEditPage = () => {
               Settings
             </Typography>
             <FormControl fullWidth sx={{ mb: 2 }}>
-              <InputLabel>Status</InputLabel>
+              <InputLabel id="page-status-label">Status</InputLabel>
               <Select
+                labelId="page-status-label"
                 name="status"
                 value={formData.status}
                 label="Status"
@@ -464,8 +465,9 @@ const PageEditPage = () => {
               Storefront Link Placement
             </Typography>
             <FormControl fullWidth sx={{ mb: 2 }}>
-              <InputLabel>Position</InputLabel>
+              <InputLabel id="page-link-position-label">Position</InputLabel>
               <Select
+                labelId="page-link-position-label"
                 name="linkPosition"
                 value={formData.linkPosition}
                 label="Position"

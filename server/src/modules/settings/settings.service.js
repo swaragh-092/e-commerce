@@ -11,6 +11,7 @@ const { buildFeatures, isTier1Feature, TIER1_KEYS } = require('../../config/mode
 const { getPermissionsForUser, PERMISSIONS } = require('../../config/permissions');
 const { invalidateFeature } = require('../../middleware/featureGate.middleware');
 const { DESIGN_SETTINGS_GROUPS, isDesignSettingTarget } = require('./designSettings');
+const { isReactThemeTarget, assertReactThemeSetting } = require('./reactThemes');
 const { registry: storefrontDesign, target: isStorefrontDesign, assertStorefrontDesign } = require('./storefrontDesign');
 const {
   PUBLIC_SETTING_GROUP_NAMES,
@@ -586,10 +587,12 @@ const bulkUpdate = async (settingsInput, actingUserId, actingUser = null, option
     validateEnquiryEmailSettings(settingsArray);
     for (const setting of settingsArray) {
         if (setting.group === storefrontDesign.group) {
-            if (!allowStorefrontDesign || !outerTransaction || !isStorefrontDesign(setting.group, setting.key)) {
+            const reactThemeSetting = isReactThemeTarget(setting.group, setting.key);
+            if (!allowStorefrontDesign || !outerTransaction || (!isStorefrontDesign(setting.group, setting.key) && !reactThemeSetting)) {
                 throw new AppError('VALIDATION_ERROR', 400, 'Publish storefront layouts through Store Designer.');
             }
-            assertStorefrontDesign(setting.value);
+            if (reactThemeSetting) assertReactThemeSetting(setting.key, setting.value);
+            else assertStorefrontDesign(setting.value);
         }
         validateUnitCatalogSetting(setting.key, setting.value, setting.group);
         if (setting.group === 'shipping') validateShippingSetting(setting.key, setting.value);

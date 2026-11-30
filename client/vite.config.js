@@ -1,8 +1,23 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { storefrontWorkshop } from './workshop/archive.mjs';
+
+const defaultPort = 3000;
+
+const isolateDevDependencyCache = {
+  name: 'isolate-dev-dependency-cache',
+  apply: 'serve',
+  config(config) {
+    // Concurrent storefront and QA servers must not replace each other's prebundles.
+    if (config.cacheDir === undefined) {
+      return { cacheDir: `node_modules/.vite-${config.server?.port ?? defaultPort}` };
+    }
+  },
+};
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), isolateDevDependencyCache, storefrontWorkshop()],
+  optimizeDeps: { include: ['fflate'] },
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
@@ -10,7 +25,7 @@ export default defineConfig({
     fileParallelism: false,
   },
   server: {
-    port: 3000,
+    port: defaultPort,
     proxy: {
       '/api': {
         target: 'http://localhost:5000',

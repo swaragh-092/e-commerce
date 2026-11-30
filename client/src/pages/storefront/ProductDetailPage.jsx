@@ -1,3 +1,5 @@
+import ReactThemeView, { getThemeConfig } from '../../storefront/themes/ReactThemeView';
+import { getReactTheme } from '../../storefront/themes/registry';
 import { StorefrontTemplate } from '../../components/storefront/TemplateBlocks';
 import ComposedProductTemplate from '../../components/product/ComposedProductTemplate';
 import { findBlock, getPageTemplate, getStorefrontDesign, getStorefrontHref } from '../../utils/storefrontDesign';
@@ -98,9 +100,11 @@ const ProductDetailPage = () => {
     const productDetailsBlock = findBlock(designedTemplate?.blocks, 'product-details', design);
     const editorialDetails = productDetailsBlock?.props?.detailStyle === 'profile';
     const purchaseBlock = findBlock(designedTemplate?.blocks, 'product-purchase', design);
-    const isComposedProduct = Boolean(purchaseBlock
-        && !findBlock(designedTemplate?.blocks, 'page-content', design));
-    const editorialPurchase = isComposedProduct && purchaseBlock.props?.purchaseStyle === 'editorial';
+    const reactTheme = getReactTheme(settings);
+    const ReactProductPage = reactTheme?.components.ProductPage;
+    const isComposedProduct = Boolean(ReactProductPage || (purchaseBlock
+        && !findBlock(designedTemplate?.blocks, 'page-content', design)));
+    const editorialPurchase = !ReactProductPage && isComposedProduct && purchaseBlock?.props?.purchaseStyle === 'editorial';
     const chosenLayout = (!designerPreview && product?.storefrontLayout) || designedTemplate?.layout;
     const productTemplateLayout = chosenLayout || pp.templateLayout || 'media-left-details-right';
     const isGalleryTopLayout = productTemplateLayout === 'gallery-top-details-below';
@@ -952,7 +956,16 @@ const ProductDetailPage = () => {
                     {breadcrumbs}
                     {editorialPurchase && <Button component={RouterLink} to={backTo} variant="outlined">← {backLabel}</Button>}
                 </Container>}
-                <ComposedProductTemplate template={designedTemplate} document={design} layout={chosenLayout} slots={slots} />
+                {ReactProductPage ? (
+                    <ReactThemeView theme={reactTheme} View={ReactProductPage} configuration={getThemeConfig(reactTheme, settings)}
+                        product={{ id: product.id, slug: product.slug, title: product.name }}
+                        slots={{
+                            gallery: slots['product-media'], summary: slots['product-summary'], purchase: slots['product-purchase'],
+                            details: slots['product-details'], reviews: slots['product-reviews'], recommendations: slots['product-related'],
+                        }}
+                        fallback={<Container>{Object.entries(slots).map(([name, node]) => <Box key={name}>{node}</Box>)}</Container>}
+                    />
+                ) : <ComposedProductTemplate template={designedTemplate} document={design} layout={chosenLayout} slots={slots} />}
                 {enquiryModal}
             </Box>
         );

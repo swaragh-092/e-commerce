@@ -10,16 +10,20 @@ import CompareArrowsIcon from '@mui/icons-material/CompareArrows';
 import themeService from '../../services/themeService';
 import { useNotification } from '../../context/NotificationContext';
 import { SettingsContext } from '../../context/ThemeContext';
+import { reactThemes, themeGroup, themeSelection } from '../../storefront/themes/registry';
+import { loadReactThemeDraft, withReactThemeDraft } from '../../components/admin/themes/reactThemeDraft';
+import { getPresetPreview } from '../../components/admin/themes/presetPreview';
 import ThemeCard from '../../components/admin/themes/ThemeCard';
 import ThemePreviewModal from '../../components/admin/themes/ThemePreviewModal';
 import ThemeApplyDialog from '../../components/admin/themes/ThemeApplyDialog';
 import ThemeImportDialog from '../../components/admin/themes/ThemeImportDialog';
+import ReactSourceUploadDialog from '../../components/admin/themes/ReactSourceUploadDialog';
 import ThemeHistoryPanel from '../../components/admin/themes/ThemeHistoryPanel';
 import ThemeDetailModal from '../../components/admin/themes/ThemeDetailModal';
 import SaveAsTemplateDialog from '../../components/admin/themes/SaveAsTemplateDialog';
 import NamedDraftsPanel from '../../components/admin/themes/NamedDraftsPanel';
 import { updateSettings } from '../../services/adminService';
-import { getDesignDraft } from '../../services/settingsService';
+import { getDesignDraft, saveDesignDraft } from '../../services/settingsService';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import { useAuth } from '../../hooks/useAuth';
 import { PERMISSIONS } from '../../utils/permissions';
@@ -56,7 +60,17 @@ const CATEGORIES = [
 ];
 
 const getMeta = (template) => template.packageData?.meta || template.meta || template;
-const templateKey = (template) => template.packageData ? `library:${template.id}` : getMeta(template).slug;
+const templateKey = (template) => {
+  if (template.reactTheme) return `react:${template.reactTheme.id}`;
+  return template.packageData ? `library:${template.id}` : getMeta(template).slug;
+};
+const registeredTemplates = reactThemes.map(theme => ({
+  reactTheme: theme,
+  meta: {
+    slug: theme.id, name: theme.name, category: theme.category, description: theme.description,
+    version: theme.version, previewImage: theme.asset(theme.thumbnail),
+  },
+}));
 
 async function loadTemplateLibrary() {
   const first = await themeService.getLibraryThemes({ pageSize: 50 });
@@ -152,8 +166,10 @@ const ThemeGalleryPage = () => {
   const [previewPkg, setPreviewPkg] = useState(null);
   const [applyPkg, setApplyPkg] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [sourceUploadOpen, setSourceUploadOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [downloadingKey, setDownloadingKey] = useState(null);
   const [exportSource, setExportSource] = useState('published');
   const [draftStatus, setDraftStatus] = useState(null);
   const [exportOpts, setExportOpts] = useState({ includeHomepageSections: true, includeDemoContent: true, includeComponentStyles: true, includeSectionPresets: true });
@@ -197,11 +213,12 @@ const ThemeGalleryPage = () => {
   useEffect(() => {
     if (canManageTemplates) return;
     if (importOpen) setImportOpen(false);
+    if (sourceUploadOpen) setSourceUploadOpen(false);
     if (applyPkg) setApplyPkg(null);
     if (saveTemplateOpen) setSaveTemplateOpen(false);
     setPendingReset(null);
     setPendingDeletion(null);
-  }, [canManageTemplates, importOpen, applyPkg, saveTemplateOpen]);
+  }, [canManageTemplates, importOpen, sourceUploadOpen, applyPkg, saveTemplateOpen]);
   const [differences, setDifferences] = useState([]);
   const [favorites, setFavorites] = useState(() => readPreferences(FAVORITES_KEY));
   const [recentSlugs, setRecentSlugs] = useState(() => readPreferences(RECENT_KEY));
@@ -461,8 +478,45 @@ const ThemeGalleryPage = () => {
     });
   };
 
+  const handleReactApply = async (theme) => {
+    setActionLoading(true);
+    try {
+      const { draft, config } = await loadReactThemeDraft(theme, settings, true);
+      let staged = draft;
+      if (theme.components.preset) {
+        const { draftSettings } = await getPresetPreview(theme.components.preset, true);
+        if (!Array.isArray(draftSettings)) throw new Error('Restart the backend to use this template.');
+        staged = { status: 'draft', payload: [...(draft?.payload || []), ...draftSettings] };
+      }
+      await saveDesignDraft(withReactThemeDraft(staged, theme, config), draft?.revision);
+      setApplyPkg(null);
+      navigate('/admin/store-designer');
+    } catch (error) {
+      notify(getApiErrorMessage(error, 'Unable to use this template.'), 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const downloadSource = async (template) => {
+    setDownloadingKey(templateKey(template));
+    try {
+      const { downloadReactTheme, saveSourceArchive } = await import('../../components/admin/themes/reactThemeSource');
+      if (template.source === 'react-source') {
+        saveSourceArchive(await themeService.downloadReactSource(template.id), `${getMeta(template).slug}-release-source.zip`);
+      } else {
+        await downloadReactTheme(template);
+      }
+    } catch (error) {
+      notify(getApiErrorMessage(error, 'Unable to download React files.'), 'error');
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
   const libraryTab = tab === 1;
-  const source = libraryTab ? libraryThemes : builtinThemes;
+  const builtins = [...registeredTemplates, ...builtinThemes];
+  const source = libraryTab ? libraryThemes : builtins;
   const showCatalogue = tab === 0 || libraryTab;
   const filtered = filterTemplates(source).filter((template) => !showFavoritesOnly || favorites.includes(templateKey(template)));
   const visibleTemplates = [...filtered].sort((a, b) => {
@@ -508,7 +562,7 @@ const ThemeGalleryPage = () => {
 
       <Tabs value={tab} variant="scrollable" allowScrollButtonsMobile aria-label="Store template library"
         onChange={(_, value) => { setTab(value); clearFilters(); }} sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
-        <Tab label={'Built-in Templates (' + builtinThemes.length + ')'} />
+        <Tab label={'Built-in Templates (' + builtins.length + ')'} />
         <Tab label={'My Templates (' + libraryThemes.length + ')'} />
         <Tab label="Install history" />
         <Tab label="Drafts & live changes" />
@@ -522,6 +576,7 @@ const ThemeGalleryPage = () => {
         <>
           <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} sx={{ mb: 2 }}>
             {canManageTemplates && <Button startIcon={<FileUploadIcon />} onClick={() => setImportOpen(true)}>Import Template</Button>}
+            {canManageTemplates && <Button startIcon={<FileUploadIcon />} onClick={() => setSourceUploadOpen(true)}>Upload React project</Button>}
             <Button startIcon={<FileDownloadIcon />} onClick={() => setExportOpen(true)}>Export Current</Button>
             {canManageTemplates && <Button onClick={() => setSaveTemplateOpen(true)}>Save as Template</Button>}
           </Stack>
@@ -564,12 +619,16 @@ const ThemeGalleryPage = () => {
             <Grid container spacing={2.5} alignItems="stretch">
               {visibleTemplates.map((template) => {
                 const key = templateKey(template);
+                const sourceOnly = template.source === 'react-source';
                 return <Grid item xs={12} sm={6} lg={4} key={key}>
-                  <ThemeCard theme={template} onPreview={(pkg) => handlePreview(pkg, key)} onApply={onApplyTemplate}
-                    onDetail={setDetailPkg} isFavorite={favorites.includes(key)} onToggleFavorite={() => toggleFavorite(key)}
+                  <ThemeCard theme={template} onPreview={sourceOnly ? undefined : (pkg) => handlePreview(pkg, key)} onApply={sourceOnly ? undefined : onApplyTemplate}
+                    onDetail={sourceOnly ? undefined : setDetailPkg} isFavorite={favorites.includes(key)} onToggleFavorite={() => toggleFavorite(key)}
                     onDelete={libraryTab && canManageTemplates && template.id && template.source !== 'builtin'
                       ? () => requestDeleteTemplate(template) : undefined}
-                    compareControl={renderCompareSelection(template)} />
+                    onDownload={() => downloadSource(template)} downloadBusy={downloadingKey !== null}
+                    downloading={downloadingKey === key}
+                    published={Boolean(template.reactTheme && settings?.[themeGroup]?.[themeSelection] === template.reactTheme.id)}
+                    compareControl={sourceOnly ? undefined : renderCompareSelection(template)} />
                 </Grid>;
               })}
             </Grid>
@@ -775,8 +834,24 @@ const ThemeGalleryPage = () => {
         />
       )}
       <ThemePreviewModal open={!!previewPkg} onClose={() => setPreviewPkg(null)} packageData={previewPkg} onApply={importOpen ? undefined : onApplyTemplate} />
-      <ThemeApplyDialog open={!!applyPkg} onClose={() => setApplyPkg(null)} packageData={applyPkg} onConfirm={handleApply} loading={actionLoading} />
+      {applyPkg?.reactTheme ? (
+        <Dialog open onClose={actionLoading ? undefined : () => setApplyPkg(null)}>
+          <DialogTitle>Use {applyPkg.meta.name}?</DialogTitle>
+          <DialogContent><Typography>Open this template as a draft in Store Designer. Your storefront updates when you publish.</Typography></DialogContent>
+          <DialogActions>
+            <Button disabled={actionLoading} onClick={() => setApplyPkg(null)}>Cancel</Button>
+            <Button variant="contained" disabled={actionLoading} onClick={() => handleReactApply(applyPkg.reactTheme)}>Use template and customize</Button>
+          </DialogActions>
+        </Dialog>
+      ) : <ThemeApplyDialog open={!!applyPkg} onClose={() => setApplyPkg(null)} packageData={applyPkg} onConfirm={handleApply} loading={actionLoading} />}
       {importOpen && <ThemeImportDialog open={!previewPkg} onClose={() => setImportOpen(false)} onImport={handleImport} onPreview={handlePreview} loading={actionLoading} />}
+      {canManageTemplates && sourceUploadOpen && <ReactSourceUploadDialog onClose={() => setSourceUploadOpen(false)} onUploaded={() => {
+        setSourceUploadOpen(false);
+        setTab(1);
+        clearFilters();
+        notify('React source saved to My Templates.', 'success');
+        fetchData();
+      }} />}
       <ThemeDetailModal open={!!detailPkg} onClose={() => setDetailPkg(null)} packageData={detailPkg} onPreview={handlePreview} onApply={onApplyTemplate} />
       {canManageTemplates && saveTemplateOpen && draftStatus && <SaveAsTemplateDialog open draftRevision={draftRevision} allowSourceChoice publishedOnly={!draftRevision}
         onClose={() => setSaveTemplateOpen(false)} onSaved={() => { notify('Template saved to library', 'success'); setTab(1); clearFilters(); fetchData(); }} />}

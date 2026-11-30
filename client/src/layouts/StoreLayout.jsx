@@ -1,3 +1,6 @@
+import { FooterPageLinks } from '../components/storefront/TemplateContentBlocks';
+import ReactThemeView, { getThemeConfig } from '../storefront/themes/ReactThemeView';
+import { getReactTheme, themeAppearance } from '../storefront/themes/registry';
 import { StorefrontTemplate, TemplateBlocks } from '../components/storefront/TemplateBlocks';
 import { findBlock, getDesignPage, getDesignedMenu, getPageTemplate, getShellPart, getStorefrontDesign, getStorefrontHref, getStorefrontRoute } from '../utils/storefrontDesign';
 import SectionRenderer from '../components/storefront/sections/SectionRenderer';
@@ -50,6 +53,8 @@ const StoreLayout = () => {
   const { formatPrice } = useCurrency();
   const location = useLocation();
   const isDesignerPreview = new URLSearchParams(location.search).get('previewMode') === '1';
+  const reactTheme = getReactTheme(settings);
+  const themeConfig = reactTheme ? getThemeConfig(reactTheme, settings) : null;
   const design = getStorefrontDesign(settings);
   const headerPart = getShellPart(design, 'header');
   const footerPart = getShellPart(design, 'footer');
@@ -58,6 +63,8 @@ const StoreLayout = () => {
   const headerProps = headerBlock?.props;
   const isEditorialHeader = headerProps?.headerLayout === 'editorial';
   const usesMobileDrawer = headerProps?.mobileMenu === 'drawer';
+  const useEditorialShell = isEditorialHeader && (!reactTheme || Boolean(reactTheme.components.preset));
+  const compactActions = isEditorialHeader || Boolean(reactTheme?.components.Header && !reactTheme.components.preset);
   const mobileDrawerId = useId();
   const pageTemplate = getPageTemplate(design, route);
   const pageCover = getDesignPage(design, location.pathname);
@@ -157,7 +164,7 @@ const StoreLayout = () => {
   const showSearch   = nav.showSearch !== false;
   const showAccount  = nav.showAccount !== false;
   const showCart     = nav.showCart !== false && cartEnabled;
-  const showWishlist = (isEditorialHeader ? nav.showWishlist !== false : nav.showWishlist === true) && wishlistEnabled;
+  const showWishlist = (compactActions ? nav.showWishlist !== false : nav.showWishlist === true) && wishlistEnabled;
   const actionsOrder = Array.isArray(nav.actionsOrder) && nav.actionsOrder.length
     ? [...new Set([...nav.actionsOrder, ...DEFAULT_ACTIONS_ORDER])].filter((key) => DEFAULT_ACTIONS_ORDER.includes(key))
     : DEFAULT_ACTIONS_ORDER;
@@ -391,6 +398,167 @@ const StoreLayout = () => {
           )}
         </Box>
       )}</>);
+  const headerActions = (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.125, sm: 0.5 }, flexShrink: 0 }}>
+      {actionsOrder.map((actionKey) => {
+        if (actionKey === 'search') {
+          if (compactActions) return showSearch
+            ? <StorefrontSearchDialog key="search" showCategoryDropdown={nav.showCategoryDropdown === true} /> : null;
+          return showSearch ? (
+            <Box key="search" sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center' }}>
+              <SearchWidget
+                variant="header"
+                headerStyle={headerStyle}
+                showCategoryDropdown={nav.showCategoryDropdown === true}
+                placeholder="Search..."
+                collapseToIcon
+                fullWidth={false}
+                onExpandedChange={setIsMobileSearchExpanded}
+                sx={{ width: { xs: 'min(168px, calc(100vw - 172px))', sm: 180 } }}
+              />
+            </Box>
+          ) : null;
+        }
+        if (actionKey === 'cart') {
+          return showCart && !isMobileSearchExpanded ? (
+            <IconButton
+              key="cart"
+              color="inherit"
+              component={RouterLink}
+              to="/cart"
+              aria-label="Cart"
+              sx={{ p: { xs: 0.75, sm: 1 }, '&:hover': { bgcolor: 'rgba(255,255,255,0.12)' } }}
+            >
+              <Badge badgeContent={cartCount || 0} color="error">
+                {compactActions ? <ShoppingCartOutlinedIcon /> : <ShoppingCartIcon />}
+              </Badge>
+            </IconButton>
+          ) : null;
+        }
+        if (actionKey === 'wishlist') {
+          return (isAuthenticated || compactActions) && showWishlist && !isMobileSearchExpanded ? (
+            <IconButton
+              key="wishlist"
+              color="inherit"
+              component={RouterLink}
+              to="/wishlist"
+              aria-label="Wishlist"
+              sx={{ p: { xs: 0.75, sm: 1 }, '&:hover': { bgcolor: 'rgba(255,255,255,0.12)' } }}
+            >
+              <Badge badgeContent={wishlistCount || 0} color="error">
+                <FavoriteBorderIcon />
+              </Badge>
+            </IconButton>
+          ) : null;
+        }
+        if (actionKey === 'account') {
+          if (compactActions) return (
+            <Box key="account" sx={{ display: 'flex', alignItems: 'center' }}>
+              {enquiryEnabled && !isMobileSearchExpanded && <IconButton color="inherit" component={RouterLink}
+                to="/enquiry-list" aria-label="Enquiry list" sx={{ p: { xs: 0.65, sm: 1 } }}>
+                <Badge badgeContent={enquiryCount} color="info"><ListAltOutlinedIcon /></Badge>
+              </IconButton>}
+              {showAccount && !isMobileSearchExpanded && (isAuthenticated
+                ? <IconButton color="inherit" onClick={handleAccountMenuOpen} aria-label="Account"><PersonOutlineIcon /></IconButton>
+                : <IconButton color="inherit" component={RouterLink} to="/login" aria-label="Sign in"><PersonOutlineIcon /></IconButton>)}
+            </Box>
+          );
+          if (isAuthenticated) {
+            return showAccount && !isMobileSearchExpanded ? (
+              <IconButton key="account" color="inherit" onClick={handleAccountMenuOpen} sx={{ p: { xs: 0.75, sm: 1 } }}>
+                <AccountCircleIcon />
+              </IconButton>
+            ) : null;
+          }
+          return showAccount && !isMobileSearchExpanded ? (
+            <Box key="account" sx={{ display: 'flex', alignItems: 'center' }}>
+              <Button color="inherit" component={RouterLink} to="/login" sx={{ fontWeight: 700 }}>Login</Button>
+              <Button
+                color="inherit"
+                component={RouterLink}
+                to="/register"
+                variant="outlined"
+                sx={{
+                  fontWeight: 700,
+                  borderColor: 'rgba(255,255,255,0.55)',
+                  '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.12)' },
+                }}
+              >
+                Register
+              </Button>
+            </Box>
+          ) : null;
+        }
+        return null;
+      })}
+      <Menu
+        anchorEl={accountMenuAnchor}
+        open={Boolean(accountMenuAnchor)}
+        onClose={handleAccountMenuClose}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        PaperProps={{
+          sx: {
+            mt: 1.5,
+            boxShadow: 'var(--store-shadow-dropdown)',
+            borderRadius: 'var(--store-radius)',
+            minWidth: '220px',
+            overflow: 'hidden',
+          },
+        }}
+      >
+        <Box sx={{ px: 2, py: 1.5, bgcolor: 'background.paper' }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 600, fontSize: '0.95rem' }}>
+            {user?.firstName || 'My Account'}
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            {user?.email || ''}
+          </Typography>
+        </Box>
+        <Divider />
+        <MenuItem
+          component={RouterLink}
+          to="/profile"
+          onClick={handleAccountMenuClose}
+          sx={{
+            py: 1.2,
+            px: 2,
+            '&:hover': { bgcolor: 'action.hover' },
+          }}
+        >
+          <PersonIcon sx={{ mr: 1.5, fontSize: '1.2rem', color: 'primary.main' }} />
+          <Typography sx={{ fontSize: '0.95rem' }}>Profile</Typography>
+        </MenuItem>
+        {ordersEnabled && (
+          <MenuItem
+            component={RouterLink}
+            to="/orders"
+            onClick={handleAccountMenuClose}
+            sx={{
+              py: 1.2,
+              px: 2,
+              '&:hover': { bgcolor: 'action.hover' },
+            }}
+          >
+            <ShoppingBagIcon sx={{ mr: 1.5, fontSize: '1.2rem', color: 'primary.main' }} />
+            <Typography sx={{ fontSize: '0.95rem' }}>Orders</Typography>
+          </MenuItem>
+        )}
+        <Divider sx={{ my: 0.5 }} />
+        <MenuItem
+          onClick={handleLogout}
+          sx={{
+            py: 1.2,
+            px: 2,
+            '&:hover': { bgcolor: 'error.light', color: 'white', opacity: 0.8 },
+          }}
+        >
+          <LogoutIcon sx={{ mr: 1.5, fontSize: '1.2rem' }} />
+          <Typography sx={{ fontSize: '0.95rem', }}>Logout</Typography>
+        </MenuItem>
+      </Menu>
+    </Box>
+  );
   const nativeHeader = (<>
       <AppBar
         data-store-component="headerLayout"
@@ -528,165 +696,7 @@ const StoreLayout = () => {
             </>
           )}
 
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.125, sm: 0.5 }, flexShrink: 0 }}>
-            {actionsOrder.map((actionKey) => {
-              if (actionKey === 'search') {
-                if (isEditorialHeader) return showSearch
-                  ? <StorefrontSearchDialog key="search" showCategoryDropdown={nav.showCategoryDropdown === true} /> : null;
-                return showSearch ? (
-                  <Box key="search" sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center' }}>
-                    <SearchWidget
-                      variant="header"
-                      headerStyle={headerStyle}
-                      showCategoryDropdown={nav.showCategoryDropdown === true}
-                      placeholder="Search..."
-                      collapseToIcon
-                      fullWidth={false}
-                      onExpandedChange={setIsMobileSearchExpanded}
-                      sx={{ width: { xs: 'min(168px, calc(100vw - 172px))', sm: 180 } }}
-                    />
-                  </Box>
-                ) : null;
-              }
-              if (actionKey === 'cart') {
-                return showCart && !isMobileSearchExpanded ? (
-                  <IconButton
-                    key="cart"
-                    color="inherit"
-                    component={RouterLink}
-                    to="/cart"
-                    aria-label="Cart"
-                    sx={{ p: { xs: 0.75, sm: 1 }, '&:hover': { bgcolor: 'rgba(255,255,255,0.12)' } }}
-                  >
-                    <Badge badgeContent={cartCount || 0} color="error">
-                      {isEditorialHeader ? <ShoppingCartOutlinedIcon /> : <ShoppingCartIcon />}
-                    </Badge>
-                  </IconButton>
-                ) : null;
-              }
-              if (actionKey === 'wishlist') {
-                return (isAuthenticated || isEditorialHeader) && showWishlist && !isMobileSearchExpanded ? (
-                  <IconButton
-                    key="wishlist"
-                    color="inherit"
-                    component={RouterLink}
-                    to="/wishlist"
-                    aria-label="Wishlist"
-                    sx={{ p: { xs: 0.75, sm: 1 }, '&:hover': { bgcolor: 'rgba(255,255,255,0.12)' } }}
-                  >
-                    <Badge badgeContent={wishlistCount || 0} color="error">
-                      <FavoriteBorderIcon />
-                    </Badge>
-                  </IconButton>
-                ) : null;
-              }
-              if (actionKey === 'account') {
-                if (isEditorialHeader) return (
-                  <Box key="account" sx={{ display: 'flex', alignItems: 'center' }}>
-                    {enquiryEnabled && !isMobileSearchExpanded && <IconButton color="inherit" component={RouterLink}
-                      to="/enquiry-list" aria-label="Enquiry list" sx={{ p: { xs: 0.65, sm: 1 } }}>
-                      <Badge badgeContent={enquiryCount} color="info"><ListAltOutlinedIcon /></Badge>
-                    </IconButton>}
-                    {showAccount && !isMobileSearchExpanded && (isAuthenticated
-                      ? <IconButton color="inherit" onClick={handleAccountMenuOpen} aria-label="Account"><PersonOutlineIcon /></IconButton>
-                      : <IconButton color="inherit" component={RouterLink} to="/login" aria-label="Sign in"><PersonOutlineIcon /></IconButton>)}
-                  </Box>
-                );
-                if (isAuthenticated) {
-                  return showAccount && !isMobileSearchExpanded ? (
-                    <IconButton key="account" color="inherit" onClick={handleAccountMenuOpen} sx={{ p: { xs: 0.75, sm: 1 } }}>
-                      <AccountCircleIcon />
-                    </IconButton>
-                  ) : null;
-                }
-                return showAccount && !isMobileSearchExpanded ? (
-                  <Box key="account" sx={{ display: 'flex', alignItems: 'center' }}>
-                    <Button color="inherit" component={RouterLink} to="/login" sx={{ fontWeight: 700 }}>Login</Button>
-                    <Button
-                      color="inherit"
-                      component={RouterLink}
-                      to="/register"
-                      variant="outlined"
-                      sx={{
-                        fontWeight: 700,
-                        borderColor: 'rgba(255,255,255,0.55)',
-                        '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,0.12)' },
-                      }}
-                    >
-                      Register
-                    </Button>
-                  </Box>
-                ) : null;
-              }
-              return null;
-            })}
-            <Menu
-              anchorEl={accountMenuAnchor}
-              open={Boolean(accountMenuAnchor)}
-              onClose={handleAccountMenuClose}
-              anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-              transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-              PaperProps={{
-                sx: {
-                  mt: 1.5,
-                  boxShadow: 'var(--store-shadow-dropdown)',
-                  borderRadius: 'var(--store-radius)',
-                  minWidth: '220px',
-                  overflow: 'hidden',
-                },
-              }}
-            >
-              <Box sx={{ px: 2, py: 1.5, bgcolor: 'background.paper' }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 600, fontSize: '0.95rem' }}>
-                  {user?.firstName || 'My Account'}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {user?.email || ''}
-                </Typography>
-              </Box>
-              <Divider />
-              <MenuItem
-                component={RouterLink}
-                to="/profile"
-                onClick={handleAccountMenuClose}
-                sx={{
-                  py: 1.2,
-                  px: 2,
-                  '&:hover': { bgcolor: 'action.hover' },
-                }}
-              >
-                <PersonIcon sx={{ mr: 1.5, fontSize: '1.2rem', color: 'primary.main' }} />
-                <Typography sx={{ fontSize: '0.95rem' }}>Profile</Typography>
-              </MenuItem>
-              {ordersEnabled && (
-                <MenuItem
-                  component={RouterLink}
-                  to="/orders"
-                  onClick={handleAccountMenuClose}
-                  sx={{
-                    py: 1.2,
-                    px: 2,
-                    '&:hover': { bgcolor: 'action.hover' },
-                  }}
-                >
-                  <ShoppingBagIcon sx={{ mr: 1.5, fontSize: '1.2rem', color: 'primary.main' }} />
-                  <Typography sx={{ fontSize: '0.95rem' }}>Orders</Typography>
-                </MenuItem>
-              )}
-              <Divider sx={{ my: 0.5 }} />
-              <MenuItem
-                onClick={handleLogout}
-                sx={{
-                  py: 1.2,
-                  px: 2,
-                  '&:hover': { bgcolor: 'error.light', color: 'white', opacity: 0.8 },
-                }}
-              >
-                <LogoutIcon sx={{ mr: 1.5, fontSize: '1.2rem' }} />
-                <Typography sx={{ fontSize: '0.95rem', }}>Logout</Typography>
-              </MenuItem>
-            </Menu>
-          </Box>
+          {headerActions}
         </Toolbar>
       </AppBar>
       {nav.showCategoryBar && <CategoryNav />}
@@ -726,16 +736,33 @@ const StoreLayout = () => {
       {!isAuthPage && <Box data-store-component="footer"><StorefrontFooter /></Box>}
   </>);
 
+  const legacyHeader = headerPart
+    ? <>
+        <TemplateBlocks blocks={headerPart.blocks} document={design} region="header"
+          slots={{ 'native-announcement': nativeAnnouncement, 'native-header': nativeHeader }} />
+        {!isAuthPage && designerSection('header', 'Add section to header')}
+      </>
+    : <>{nativeAnnouncement}{nativeHeader}</>;
+  const legacyFooter = footerPart
+    ? <Box component={findBlock(footerPart.blocks, 'native-footer', design) ? 'div' : 'footer'}>
+        <TemplateBlocks blocks={footerPart.blocks} document={design} region="footer" slots={{ 'native-footer': nativeFooter }} />
+        {designerSection('footer', 'Add section to footer')}
+      </Box>
+    : nativeFooter;
+
   return (
-    <Box className={isEditorialHeader ? 'editorial-storefront' : undefined}
-      style={isEditorialHeader ? { '--editorial-primary': design.styles?.primaryColor, '--editorial-ink': design.styles?.textColor,
-        '--store-color-paper': design.styles?.surfaceColor, '--store-color-secondary': design.styles?.secondaryColor,
-        '--editorial-overlap': overlaysPage ? 'var(--editorial-header-height)' : undefined } : undefined}
+    <Box data-react-store-theme={reactTheme?.id} className={useEditorialShell ? 'editorial-storefront' : undefined}
+      style={{
+        ...(useEditorialShell && { '--editorial-primary': design.styles?.primaryColor, '--editorial-ink': design.styles?.textColor,
+          '--store-color-paper': design.styles?.surfaceColor, '--store-color-secondary': design.styles?.secondaryColor,
+          '--editorial-overlap': overlaysPage ? 'var(--editorial-header-height)' : undefined }),
+        ...(reactTheme && themeAppearance(reactTheme, themeConfig.settings, 'styles')),
+      }}
       sx={{
         display: 'flex',
         flexDirection: 'column',
         minHeight: '100vh',
-        ...(isEditorialHeader && {
+        ...(useEditorialShell && {
           '&:has(> main .editorial-page--cms > .editorial-cover--page)': {
             '--editorial-overlap': 'var(--editorial-header-height)',
             '& [data-store-component="headerLayout"]': {
@@ -764,13 +791,8 @@ const StoreLayout = () => {
       >
         Skip to content
       </Box>
-      {headerPart
-        ? <>
-            <TemplateBlocks blocks={headerPart.blocks} document={design} region="header"
-              slots={{ 'native-announcement': nativeAnnouncement, 'native-header': nativeHeader }} />
-            {!isAuthPage && designerSection('header', 'Add section to header')}
-          </>
-        : <>{nativeAnnouncement}{nativeHeader}</>}
+      {reactTheme ? <ReactThemeView theme={reactTheme} View={reactTheme.components.Header}
+        configuration={themeConfig} fallback={legacyHeader} slots={{ actions: headerActions, template: legacyHeader }} /> : legacyHeader}
       <Box component="main" id="main" tabIndex={-1} sx={{ flexGrow: 1 }}>
         {route === 'product' || route === 'category'
           ? <Outlet />
@@ -778,12 +800,11 @@ const StoreLayout = () => {
         {(pageCover || (route === 'home' && pageTemplate && !findBlock(pageTemplate.blocks, 'page-content', design)))
           && designerSection('template', 'Add section to page')}
       </Box>
-      {!isAuthPage && (footerPart
-        ? <Box component={findBlock(footerPart.blocks, 'native-footer', design) ? 'div' : 'footer'}>
-            <TemplateBlocks blocks={footerPart.blocks} document={design} region="footer" slots={{ 'native-footer': nativeFooter }} />
-            {designerSection('footer', 'Add section to footer')}
-          </Box>
-        : nativeFooter)}
+      {!isAuthPage && (reactTheme ? <ReactThemeView theme={reactTheme} View={reactTheme.components.Footer}
+        configuration={themeConfig} fallback={legacyFooter} slots={{
+          template: legacyFooter,
+          policies: title => <FooterPageLinks title={title} footerPageGroup={themeConfig.settings.policyGroup} />,
+        }} /> : legacyFooter)}
       {/* Resolved entity metadata and URL overrides take precedence over page fallbacks. */}
       <SEO />
     </Box>

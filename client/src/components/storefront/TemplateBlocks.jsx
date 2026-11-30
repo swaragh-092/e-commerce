@@ -1,3 +1,5 @@
+import ReactThemeView, { getThemeConfig } from '../../storefront/themes/ReactThemeView';
+import { getReactTheme } from '../../storefront/themes/registry';
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Box, Button, Link, Stack, Typography } from '@mui/material';
 import useMediaQuery from '@mui/material/useMediaQuery';
@@ -498,7 +500,15 @@ export function StorefrontTemplate({ page, recordId, children }) {
   const { settings } = useSettings();
   const document = getStorefrontDesign(settings);
   const template = getPageTemplate(document, page, recordId);
-  return template
+  const content = template
     ? <TemplateBlocks blocks={template.blocks} document={document} region="body" slots={{ 'page-content': children }} />
     : children;
+  const theme = getReactTheme(settings);
+  const View = theme?.components.pages?.[page];
+  if (View) return (
+    <ReactThemeView theme={theme} View={View} configuration={getThemeConfig(theme, settings)} fallback={content}>
+      {theme.components.preset ? content : children}
+    </ReactThemeView>
+  );
+  return content;
 }

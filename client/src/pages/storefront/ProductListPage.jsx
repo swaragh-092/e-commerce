@@ -1,3 +1,4 @@
+import { getReactTheme } from '../../storefront/themes/registry';
 import { findBlock, getPageTemplate, getStorefrontDesign, getStorefrontHref } from '../../utils/storefrontDesign';
 import React, { useState, useEffect } from 'react';
 import { Chip, Box, Breadcrumbs, Container, Grid, Link as MuiLink, Typography, Pagination, Drawer, IconButton, useTheme, useMediaQuery, FormControl, Select, MenuItem, alpha } from '@mui/material';
@@ -36,7 +37,9 @@ const ProductListPage = ({ tag = null }) => {
     const template = getPageTemplate(design, 'collection');
     const layoutOverride = template?.layout;
     const collectionLayout = layoutOverride || catalog.templateLayout || 'sidebar-filters-grid';
-    const coveredCatalogue = !tag && collectionLayout === 'editorial-cover-catalogue';
+    const reactTheme = getReactTheme(settings);
+    const reactCover = !tag && Boolean(reactTheme?.components.pages?.collection && !reactTheme.components.preset);
+    const coveredCatalogue = !tag && !reactCover && collectionLayout === 'editorial-cover-catalogue';
     const cover = coveredCatalogue && findBlock(template?.blocks, 'page-content', design)?.props;
     const coverImage = getStorefrontHref(cover?.image);
     const filterLayout = layoutOverride
@@ -236,7 +239,7 @@ const ProductListPage = ({ tag = null }) => {
                 <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', minWidth: 0, maxWidth: '65ch' }}>
                   {tag?.image?.url && <Box component="img" src={getMediaUrl(tag.image.url)} alt={tag.image.alt || tag.name} onError={onImageError()} sx={{ width: { xs: 72, sm: 112 }, height: { xs: 72, sm: 112 }, objectFit: 'cover', borderRadius: 2, flexShrink: 0 }} />}
                   <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="h4" component="h1" fontWeight="bold">{title}</Typography>
+                    <Typography variant="h4" component={reactCover ? 'h2' : 'h1'} fontWeight="bold">{title}</Typography>
                     {tag?.description && <Typography color="text.secondary" sx={{ mt: 1, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{tag.description}</Typography>}
                   </Box>
                 </Box>

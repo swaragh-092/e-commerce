@@ -7,6 +7,16 @@ import themeService from '../../../services/themeService';
 
 const STEPS = { UPLOAD: 0, SUMMARY: 1 };
 
+const readTemplateText = (file) => {
+  if (typeof file.text === 'function') return file.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reader.onabort = () => reject(reader.error);
+    reader.readAsText(file);
+  });
+};
+
 const ThemeImportDialog = ({ open, onClose, onImport, onPreview, loading }) => {
   const [step, setStep] = useState(STEPS.UPLOAD);
   const [file, setFile] = useState(null);
@@ -36,7 +46,7 @@ const ThemeImportDialog = ({ open, onClose, onImport, onPreview, loading }) => {
     try {
       let data;
       try {
-        data = JSON.parse(await f.text());
+        data = JSON.parse(await readTemplateText(f));
       } catch (error) {
         setError(error instanceof SyntaxError ? 'Choose a valid JSON template file.' : 'The file could not be read. Try choosing it again.');
         return;

@@ -1,3 +1,4 @@
+import { createThemeConfig, getReactTheme, themeAppearance, themeConfigKey, themeGroup } from '../storefront/themes/registry';
 import platformFeatures from '../../../shared/platform-features.json';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -9,6 +10,13 @@ import { resolveDesignTokens } from '../utils/designTokens';
 import { buildAdminTheme } from '../theme/adminTheme';
 import { getPreviewStorageKey } from '../utils/previewStorage';
 import { getStorefrontDesign } from '../utils/storefrontDesign';
+
+function storefrontVisualSettings(settings) {
+  const reactTheme = getReactTheme(settings);
+  if (!reactTheme?.components.visualSettings) return getStorefrontDesign(settings)?.styles;
+  const config = createThemeConfig(reactTheme, settings?.[themeGroup]?.[themeConfigKey(reactTheme.id)]);
+  return themeAppearance(reactTheme, config.settings, 'visualSettings');
+}
 
 export const SettingsContext = createContext(null);
 // Separate context for components that ONLY need the resolved design tokens
@@ -63,7 +71,7 @@ export const SettingsProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   const effectiveSettings = useMemo(() => {
-    const styles = !isAdminRoute && getStorefrontDesign(settings)?.styles;
+    const styles = !isAdminRoute && storefrontVisualSettings(settings);
     if (!styles || !Object.keys(styles).length) return settings;
     return {
       ...settings,
@@ -184,7 +192,7 @@ export const SettingsProvider = ({ children }) => {
 
     // Google Fonts — load only the weights actually used by the theme so we
     // don't request 7 weight files per family. See issue M4.
-    const fontSettings = { ...data?.theme, ...getStorefrontDesign(data)?.styles };
+    const fontSettings = { ...data?.theme, ...storefrontVisualSettings(data) };
     if (fontSettings.fontFamily || fontSettings.headingFont) {
       const fonts = new Set();
       if (fontSettings.fontFamily) fonts.add(fontSettings.fontFamily);

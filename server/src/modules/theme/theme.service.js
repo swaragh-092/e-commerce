@@ -70,9 +70,12 @@ const loadBuiltinFiles = () => {
   return _builtinCache;
 };
 
+const { manifest: reactThemes } = require('../settings/reactThemes');
+
 const buildSettingsRows = (pkg, scopes, replaceDemoContent, dataSourceRefs = []) => {
   const rows = [];
   if (scopes.includes('storefrontDesign')) {
+    rows.push({ group: reactThemes.group, key: reactThemes.selection, operation: 'delete' });
     rows.push(pkg.storefrontDesign
       ? { group: design.group, key: design.key, value: pkg.storefrontDesign }
       : { group: design.group, key: design.key, operation: 'delete' });
@@ -553,6 +556,10 @@ const listLibrary = async (query = {}) => {
   const pageSize = Math.min(50, Math.max(1, parseInt(query.pageSize, 10) || 20));
   const { count, rows } = await ThemePackage.findAndCountAll({
     where,
+    attributes: {
+      exclude: ['packageData'],
+      include: [[sequelize.literal(`CASE WHEN "source" = 'react-source' THEN "package_data" - 'archive' ELSE "package_data" END`), 'packageData']],
+    },
     order: [['created_at', 'DESC']],
     limit: pageSize,
     offset: (page - 1) * pageSize,
@@ -738,7 +745,7 @@ const preview = async (packageData, scopes = ['design', 'layoutStyle']) => {
     group[row.key] = row.value;
   }
 
-  return { mergedSettings, changes, ...(warnings.length && { warnings }) };
+  return { mergedSettings, changes, draftSettings: rows, ...(warnings.length && { warnings }) };
 };
 
 const importToLibrary = async (packageData, userId) => {

@@ -1,13 +1,16 @@
 import { Box, Card, CardContent, Typography, Button, Chip, Stack, IconButton } from '@mui/material';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 import { getStorefrontHref } from '../../../utils/storefrontDesign';
 
-export default function ThemeCard({ theme, onPreview, onApply, onDetail, onDelete, isFavorite, onToggleFavorite, compareControl }) {
+export default function ThemeCard({ theme, onPreview, onApply, onDetail, onDelete, isFavorite, onToggleFavorite, compareControl, onDownload, downloadBusy, downloading, published }) {
   const pkg = theme.packageData || theme;
   const meta = pkg.meta || theme;
   const design = pkg.design?.theme || {};
   const name = meta.name || 'Untitled template';
+  const sourceOnly = theme.source === 'react-source';
+  const downloadLabel = sourceOnly ? 'Download release files' : 'Download React files';
   const preview = meta.previewImage?.startsWith('data:image/') ? meta.previewImage : getStorefrontHref(meta.previewImage);
   const colors = [design.primaryColor, design.secondaryColor, design.backgroundColor].filter(Boolean);
 
@@ -35,13 +38,19 @@ export default function ThemeCard({ theme, onPreview, onApply, onDetail, onDelet
           <Chip size="small" variant="outlined" label={meta.category === 'b2b' ? 'B2B' : (meta.category || 'General')} sx={{ textTransform: 'capitalize' }} />
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ flex: 1, overflowWrap: 'anywhere' }}>{meta.bestFor || meta.description}</Typography>
+        {published && <Chip size="small" color="success" label="Published" sx={{ alignSelf: 'flex-start' }} />}
+        {sourceOnly && <Chip size="small" variant="outlined" label="Ready for app release" sx={{ alignSelf: 'flex-start' }} />}
         {compareControl}
         <Stack direction="row" gap={0.5} flexWrap="wrap" alignItems="center">
-          <Button size="small" variant="outlined" onClick={() => onPreview(pkg)}>Preview</Button>
+          {onPreview && <Button size="small" variant="outlined" onClick={() => onPreview(pkg)}>Preview</Button>}
           {onApply && <Button size="small" variant="contained" onClick={() => onApply(pkg)}>Use template</Button>}
           {onDetail && <Button size="small" onClick={() => onDetail(pkg)}>Details</Button>}
           {onDelete && <Button size="small" color="error" aria-label={`Delete ${name}`} onClick={onDelete}>Delete</Button>}
         </Stack>
+        {onDownload && <Button size="small" startIcon={<FileDownloadIcon />} sx={{ alignSelf: 'flex-start' }}
+          aria-label={`${downloadLabel} for ${name}`} disabled={downloadBusy} onClick={onDownload}>
+          {downloading ? 'Preparing download…' : downloadLabel}
+        </Button>}
       </CardContent>
     </Card>
   );

@@ -80,9 +80,26 @@ describe('ThemeGalleryPage permission gating', () => {
     expect(screen.queryByLabelText('Search templates')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Sort by')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Favorites' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Built-in Templates (1)' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Built-in Templates (2)' }));
     expect(screen.getByLabelText('Search templates')).toBeInTheDocument();
     expect(screen.getByLabelText('Sort by')).toBeInTheDocument();
+  });
+
+  it('lists the React template with other built-ins and offers developer source downloads', async () => {
+    render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
+    await screen.findByRole('tab', { name: 'Built-in Templates (2)' });
+    expect(screen.queryByRole('tab', { name: 'React Themes' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Aster Vale Watches' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Download React files for Aster Vale Watches' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Download React files for Aurora' })).toBeEnabled();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search templates' }), { target: { value: 'aster vale' } });
+    expect(screen.getByRole('heading', { name: 'Aster Vale Watches' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Aurora' })).not.toBeInTheDocument();
+
+    const card = screen.getByRole('heading', { name: 'Aster Vale Watches' }).closest('.MuiCard-root');
+    fireEvent.click(within(card).getByRole('button', { name: 'Use template' }));
+    expect(screen.getByRole('dialog', { name: 'Use Aster Vale Watches?' })).toBeVisible();
   });
 
   it('defaults Export Current to the saved draft revision for a settings manager', async () => {
@@ -131,7 +148,8 @@ describe('ThemeGalleryPage permission gating', () => {
 
   it('closes the apply dialog when settings.manage is revoked', async () => {
     const { rerender } = render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Use template' }));
+    const card = (await screen.findByRole('heading', { name: 'Aurora' })).closest('.MuiCard-root');
+    fireEvent.click(within(card).getByRole('button', { name: 'Use template' }));
     expect(await screen.findByText('apply-dialog-open')).toBeInTheDocument();
 
     perms.current = grant(false);

@@ -1,6 +1,8 @@
 'use strict';
 
 const express = require('express');
+const multer = require('multer');
+const { MAX_WORKSHOP } = require('./react-source.service');
 const router = require('express').Router();
 const { authenticate } = require('../../middleware/auth.middleware');
 const { authorizePermissions } = require('../../middleware/role.middleware');
@@ -23,6 +25,7 @@ const enforceThemeImportSize = (req, res, next) => {
 
 const read = [authenticate, authorizePermissions(PERMISSIONS.SETTINGS_READ), featureGate('themes')];
 const manage = [authenticate, authorizePermissions(PERMISSIONS.SETTINGS_MANAGE), featureGate('themes')];
+const uploadReactProject = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_WORKSHOP, files: 1, fields: 0 } }).single('file');
 
 router.get('/builtin', ...read, controller.getBuiltin);
 router.get('/library', ...read, controller.getLibrary);
@@ -31,6 +34,14 @@ router.get('/store-status', ...read, controller.getStoreStatus);
 router.post('/validate', ...read, controller.validate);
 router.post('/preview', ...read, controller.preview);
 router.post('/import', ...manage, enforceThemeImportSize, controller.importTheme);
+router.post('/react-source', ...manage, (req, res, next) => uploadReactProject(req, res, error => {
+  if (!error) return next();
+  const tooLarge = error.code === 'LIMIT_FILE_SIZE';
+  return res.status(tooLarge ? 413 : 400).json({
+    success: false, message: tooLarge ? 'The React project ZIP must be under 48 MB.' : 'Choose one React project ZIP.',
+  });
+}), controller.importReactSource);
+router.get('/react-source/:id/download', ...read, controller.downloadReactSource);
 router.post('/export', ...read, controller.exportTheme);
 router.post('/export-draft', ...manage, controller.exportDraftTheme);
 router.post('/stage', ...manage, enforceThemeImportSize, controller.stageTheme);

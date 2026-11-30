@@ -11,25 +11,29 @@ import { DESIGN_PAGE_REGISTRY } from '../../../utils/designRegistry';
 import { SettingsContext } from '../../../context/ThemeContext';
 import { registry } from '../../../utils/storefrontDesign';
 import { useDesignerPreviewPath } from '../../../hooks/useDesignerPreviewPath';
-import themeService from '../../../services/themeService';
+import { getPresetPreview, mergePresetPreview } from './presetPreview';
+import { loadReactThemeDraft } from './reactThemeDraft';
+import { themePreviewSettings } from '../../../storefront/themes/registry';
 import LiveStorefrontPreview from '../settings/LiveStorefrontPreview';
 
-const previewScopes = ['design', 'layoutStyle', 'homepageSections', 'pageTemplates', 'componentStyles', 'sectionPresets', 'storefrontDesign'];
-
-function ShopPreview({ template, device, path, settings, includeSample }) {
+function ShopPreview({ template, device, path, settings, includeSample, canEdit }) {
   const [result, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!template) return undefined;
     let active = true;
-    const scopes = includeSample ? [...previewScopes, 'demoContent'] : previewScopes;
-    themeService.previewTheme(template, scopes).then((preview) => {
-      if (active) setResult({ template, includeSample, preview });
+    const reactTheme = template.reactTheme;
+    const preset = reactTheme ? reactTheme.components.preset : template;
+    Promise.all([
+      preset ? getPresetPreview(preset, includeSample || Boolean(reactTheme)) : null,
+      reactTheme ? loadReactThemeDraft(reactTheme, settings, canEdit) : null,
+    ]).then(([preview, draft]) => {
+      if (active) setResult({ template, includeSample, preview, config: draft?.config });
     }).catch((error) => {
       if (active) setResult({ template, includeSample, error: error?.response?.data?.error?.message || 'Unable to load this template.' });
     });
     return () => { active = false; };
-  }, [template, includeSample, retry]);
+  }, [template, includeSample, retry, settings, canEdit]);
   if (template && (result?.template !== template || result.includeSample !== includeSample)) {
     return <Box role="status" aria-label="Loading template preview" sx={{ p: 3 }}><CircularProgress size={24} /></Box>;
   }
@@ -37,10 +41,10 @@ function ShopPreview({ template, device, path, settings, includeSample }) {
     return <Alert severity="error" action={<Button color="inherit" onClick={() => { setResult(null); setRetry((value) => value + 1); }}>Retry</Button>}>{result.error}</Alert>;
   }
   const preview = template ? result?.preview : null;
-  const merged = { ...settings };
-  for (const [group, values] of Object.entries(preview?.mergedSettings || {})) {
-    merged[group] = group === registry.group ? values : { ...merged[group], ...values };
-  }
+  const presetSettings = mergePresetPreview(settings, preview);
+  const merged = template?.reactTheme && result?.config
+    ? themePreviewSettings(presetSettings, template.reactTheme, result.config)
+    : presetSettings;
   return (
     <Stack spacing={1}>
       {preview?.warnings?.map((warning) => <Alert severity="warning" key={warning}>{warning}</Alert>)}
@@ -64,6 +68,9 @@ function PreviewWorkspace({ packageData, comparisonPackage, onClose, onApply }) 
   const pages = Object.entries(registry.routes).filter(([key]) => key === 'home'
     || designs.some((template) => template.storefrontDesign?.routes?.[key]
       || template.pageTemplates?.[key]
+      || template.reactTheme?.components.pages?.[key]
+      || (key === 'product' && template.reactTheme?.components.ProductPage)
+      || (key === 'category' && template.reactTheme?.components.CategoryHeader)
       || (key === 'brands' && template.pageTemplates?.brand)));
   if (!comparing) Object.entries(packageData.storefrontDesign?.pages || {}).forEach(([slug, custom]) => {
     pages.push([`custom:${slug}`, { path: `/${slug}`, label: custom.title }]);
@@ -103,7 +110,7 @@ function PreviewWorkspace({ packageData, comparisonPackage, onClose, onApply }) 
             {columns.map((template, index) => (
               <Stack key={index} minWidth={0} spacing={1}>
                 {comparing && <Typography variant="subtitle2">{template?.meta?.name || 'Published design'}</Typography>}
-                <ShopPreview template={template} settings={settings} device={mode} path={path.path || '/'} includeSample={Boolean(template && includeSample)} />
+                <ShopPreview template={template} settings={settings} device={mode} path={path.path || '/'} includeSample={Boolean(template && includeSample)} canEdit={Boolean(onApply)} />
               </Stack>
             ))}
           </Box>}
