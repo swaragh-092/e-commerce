@@ -27,9 +27,10 @@ import DeleteAccount from '../../components/storefront/DeleteAccount';
 import ActiveSessions from '../../components/storefront/ActiveSessions';
 import { INDIAN_STATES } from '../../utils/indianStates';
 import newsletterService from '../../services/newsletterService';
+import { PERMISSIONS } from '../../utils/permissions';
 
 const AccountPage = () => {
-    const { user, updateProfile, refreshUser } = useContext(AuthContext);
+    const { user, updateProfile, refreshUser, hasPermission } = useContext(AuthContext);
     const { confirm } = useNotification();
     const { settings, features } = useSettings();
     const [tab, setTab] = useState(0);
@@ -47,7 +48,12 @@ const AccountPage = () => {
     return (
         <Container maxWidth="md" sx={{ py: 4 }}>
             <PageSEO title="My Account" type="noindex" />
-            <Typography variant="h4" component="h1" gutterBottom>My Account</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 2 }}>
+                <Typography variant="h4" component="h1">My Account</Typography>
+                {hasPermission(PERMISSIONS.ACCOUNT_SELF) && (
+                    <Button component={Link} to="/account/enquiries" variant="outlined">My Enquiries</Button>
+                )}
+            </Box>
             <Paper sx={{ width: '100%', display: useSidebarLayout ? { xs: 'block', md: 'grid' } : 'block', gridTemplateColumns: useSidebarLayout ? '220px minmax(0, 1fr)' : undefined }}>
                 <Box sx={{ borderBottom: useSidebarLayout ? { xs: 1, md: 0 } : 1, borderRight: useSidebarLayout ? { md: 1 } : 0, borderColor: 'divider' }}>
                     <Tabs

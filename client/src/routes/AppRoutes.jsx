@@ -72,6 +72,7 @@ const VerifyEmailPage = lazy(() => import('../pages/storefront/VerifyEmailPage')
 const VerifyEmailChangePage = lazy(() => import('../pages/storefront/VerifyEmailChangePage'));
 const OAuthCallbackPage = lazy(() => import('../pages/storefront/OAuthCallbackPage'));
 const AccountPage = lazy(() => import('../pages/storefront/AccountPage'));
+const MyEnquiriesPage = lazy(() => import('../pages/storefront/MyEnquiriesPage'));
 const AllOrdersPage = lazy(() => import('../pages/storefront/AllOrdersPage/index'));
 const StoreOrderDetailPage = lazy(() => import('../pages/storefront/OrderDetailPage'));
 const StorefrontOrderInvoicePage = lazy(() => import('../pages/storefront/OrderInvoicePage'));
@@ -254,6 +255,9 @@ const AppRoutes = () => (
         {/* Protected Storefront */}
         <Route element={<ProtectedRoute />}>
           <Route path="account" element={<RoutedProductRows page="account"><AccountPage /></RoutedProductRows>} />
+          <Route element={<ProtectedRoute permission={PERMISSIONS.ACCOUNT_SELF} />}>
+            <Route path="account/enquiries" element={<MyEnquiriesPage />} />
+          </Route>
           <Route element={<FeatureRoute feature="orders" />}>
             <Route path="account/orders/link-guest" element={<LinkGuestOrdersPage />} />
             <Route path="account/orders/:id" element={<StoreOrderDetailPage />} />

@@ -226,6 +226,29 @@ class EnquiryService {
     return enquiry;
   }
 
+  async getMyEnquiries(userId, { page, limit }) {
+    if (!userId) throw new AppError('UNAUTHORIZED', 401, 'Please log in to view your enquiries.');
+    const { rows, count } = await Enquiry.findAndCountAll({
+      where: { submittedByUserId: userId },
+      attributes: ['id', 'message', 'status', 'createdAt', 'cartItems', 'replies'],
+      include: [{ model: Product, as: 'product', attributes: ['name'], required: false }],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
+      limit,
+      offset: (page - 1) * limit,
+    });
+    return {
+      count,
+      rows: rows.map((enquiry) => ({
+        id: enquiry.id,
+        subject: enquiry.product?.name || (enquiry.cartItems?.length ? 'Cart enquiry' : 'Enquiry'),
+        message: enquiry.message,
+        status: enquiry.status.startsWith('closed') ? 'closed' : enquiry.status,
+        createdAt: enquiry.createdAt,
+        replies: (enquiry.replies || []).map(({ id, message, createdAt }) => ({ id, message, createdAt })),
+      })),
+    };
+  }
+
   /**
    * Get paginated enquiries
    */

@@ -85,9 +85,15 @@ const queryEnquiriesSchema = Joi.object({
   limit: Joi.number().integer().min(1).max(100).default(20),
 });
 
+const myEnquiriesQuerySchema = Joi.object({
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(25).default(10),
+});
+
 module.exports = {
   createEnquirySchema,
   updateEnquiryStatusSchema,
   replyEnquirySchema,
   queryEnquiriesSchema,
+  myEnquiriesQuerySchema,
 };

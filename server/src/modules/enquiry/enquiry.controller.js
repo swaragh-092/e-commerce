@@ -15,6 +15,17 @@ exports.createEnquiry = async (req, res, next) => {
   }
 };
 
+exports.getMyEnquiries = async (req, res, next) => {
+  try {
+    const { page, limit } = req.query;
+    const { rows, count } = await enquiryService.getMyEnquiries(req.user.id, { page, limit });
+    res.set('Cache-Control', 'private, no-store');
+    return paginated(res, rows, count, page, limit, 'Enquiries retrieved successfully');
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.getEnquiries = async (req, res, next) => {
   try {
     const filters = {
