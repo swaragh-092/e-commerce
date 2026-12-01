@@ -65,7 +65,7 @@ function PreviewWorkspace({ packageData, comparisonPackage, onClose, onApply }) 
   const { settings } = useContext(SettingsContext) || {};
   const designs = [packageData, comparisonPackage].filter(Boolean);
   const comparing = Boolean(comparisonPackage || compareWithLive);
-  const pages = Object.entries(registry.routes).filter(([key]) => key === 'home'
+  const pages = Object.entries(registry.routes).filter(([key]) => ['home', 'account', 'my-enquiries'].includes(key)
     || designs.some((template) => template.storefrontDesign?.routes?.[key]
       || template.pageTemplates?.[key]
       || template.reactTheme?.components.pages?.[key]

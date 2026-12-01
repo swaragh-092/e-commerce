@@ -33,6 +33,8 @@ A registered React template includes its source components, CSS, settings defini
 
 Open **Store Templates → Built-in Templates**, preview the theme, then select **Use template**. In Store Designer, use the **Edit area** selector to change fields and arrange sections. Save the draft, check the preview on each device, then publish. You can restore a previous publication through **Version history**. Each theme keeps its saved configuration when you switch designs.
 
+Open **My Enquiries template** in the React theme designer, or select **My Enquiries** in the page picker. Use the standard page blocks to arrange content around the enquiry history, then save and publish the draft. **Store Templates → Preview** and the **My Enquiries** link in the Account preview show sample records. Downloaded workshops also include sample enquiry history and let the demo shopper submit another enquiry.
+
 Aster Vale Watches is the first example. Its campaign, collection tiles, materials story, and purchase layout live in `client/src/storefront/themes/aster-vale/`. It uses its own identity and artwork, with inspiration from the collection and materials presentation on the Rado India storefront. [Rado India](https://www.rado.com/en_in/)
 
 For an isolated loopback development store, run `node server/src/scripts/seedAsterValeDemoCatalog.js` with that store's database, uploads, client, and server environment. The seed retains existing fixture products and creates only missing records. It includes a two-variant watch, a sale item, an out-of-stock item, and gallery images.

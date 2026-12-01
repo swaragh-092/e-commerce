@@ -97,6 +97,20 @@ describe('Enquiry workspace', () => {
     },
   );
 
+  it('counts the open enquiry when the account has no other enquiries', async () => {
+    const current = { ...enquiry, submittedByUserId: 'account-1' };
+    const defaultGet = api.get.getMockImplementation();
+    api.get.mockImplementation((url, config) => {
+      if (config?.params?.submittedByUserId) return Promise.resolve({ data: { data: [], meta: { total: 0 } } });
+      if (url === '/admin/enquiries') return Promise.resolve({ data: { data: [current], meta: { total: 1 } } });
+      return defaultGet(url, config);
+    });
+
+    const dialog = await open();
+    expect(await dialog.findByText('1 total enquiry for this account')).toBeInTheDocument();
+    expect(dialog.getByText('No other enquiries for this account.')).toBeInTheDocument();
+  });
+
   it('separates account and reply emails and opens paginated account history', async () => {
     const submitter = { email: 'account@example.test' };
     const current = { ...enquiry, submittedByUserId: 'account-1', submittedWhileSignedIn: true, submitter };
@@ -119,8 +133,10 @@ describe('Enquiry workspace', () => {
     expect(dialog.getByRole('link', { name: current.email })).toHaveAttribute('href', `mailto:${current.email}`);
     const history = within(dialog.getByRole('region', { name: 'Past enquiries' }));
     expect(await history.findByText('MANGO')).toBeInTheDocument();
+    expect(history.getByText('7 total enquiries for this account')).toBeInTheDocument();
     fireEvent.click(history.getByRole('button', { name: /next page/i }));
     expect(await history.findByText('LEMON')).toBeInTheDocument();
+    expect(history.getByText('7 total enquiries for this account')).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith('/admin/enquiries', expect.objectContaining({
       params: { submittedByUserId: 'account-1', excludeId: 'eq1', page: 2, limit: 5 },
     }));

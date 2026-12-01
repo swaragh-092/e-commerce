@@ -15,6 +15,7 @@ import LogoutIcon from '@mui/icons-material/Logout';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import MenuIcon from '@mui/icons-material/Menu';
 import ListAltOutlinedIcon from '@mui/icons-material/ListAltOutlined';
+import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import ShoppingCartOutlinedIcon from '@mui/icons-material/ShoppingCartOutlined';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import { enquiryListChange, getEnquiryList } from '../services/enquiryList';
@@ -36,7 +37,8 @@ import MenuChildrenMore from '../components/layout/MenuChildrenMore';
 import { DesktopCatalogueMenu } from '../components/layout/CatalogueNavigation';
 import EditorialNavigationDrawer from '../components/layout/EditorialNavigationDrawer';
 import { appendMenuChildren } from '../utils/menuPagination';
-import { ADMIN_ACCESS_PERMISSIONS } from '../utils/permissions';
+import { ADMIN_ACCESS_PERMISSIONS, PERMISSIONS } from '../utils/permissions';
+import { storefrontPreviewLink } from '../utils/previewStorage';
 import { filterFeatureLinks } from '../utils/featureNavigation';
 import SEO from '../components/common/SEO';
 import StorefrontAnalytics from '../components/common/StorefrontAnalytics';
@@ -465,7 +467,7 @@ const StoreLayout = () => {
           );
           if (isAuthenticated) {
             return showAccount && !isMobileSearchExpanded ? (
-              <IconButton key="account" color="inherit" onClick={handleAccountMenuOpen} sx={{ p: { xs: 0.75, sm: 1 } }}>
+              <IconButton key="account" color="inherit" onClick={handleAccountMenuOpen} aria-label="Account" sx={{ p: { xs: 0.75, sm: 1 } }}>
                 <AccountCircleIcon />
               </IconButton>
             ) : null;
@@ -542,6 +544,12 @@ const StoreLayout = () => {
           >
             <ShoppingBagIcon sx={{ mr: 1.5, fontSize: '1.2rem', color: 'primary.main' }} />
             <Typography sx={{ fontSize: '0.95rem' }}>Orders</Typography>
+          </MenuItem>
+        )}
+        {isAuthenticated && hasAnyPermission([PERMISSIONS.ACCOUNT_SELF]) && (
+          <MenuItem component={RouterLink} to={storefrontPreviewLink('/account/enquiries')} onClick={handleAccountMenuClose} sx={{ py: 1.2, px: 2 }}>
+            <ForumOutlinedIcon sx={{ mr: 1.5, fontSize: '1.2rem', color: 'primary.main' }} />
+            <Typography sx={{ fontSize: '0.95rem' }}>My Enquiries</Typography>
           </MenuItem>
         )}
         <Divider sx={{ my: 0.5 }} />

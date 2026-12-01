@@ -701,7 +701,10 @@ export const renderMockAccountMain = (settingsObj) => {
 
   return (
     <Box sx={{ p: 4, maxWidth: 1000, mx: 'auto', bgcolor: 'background.default' }}>
-      <Typography variant="h4" fontWeight={800} sx={{ mb: 3, fontFamily: 'var(--store-font-heading)' }}>My Account</Typography>
+      <Stack direction="row" gap={1} alignItems="center" justifyContent="space-between" flexWrap="wrap" sx={{ mb: 3 }}>
+        <Typography variant="h4" fontWeight={800} sx={{ fontFamily: 'var(--store-font-heading)' }}>My Account</Typography>
+        <Button href="/admin/store-designer?page=my-enquiries" variant="outlined">My Enquiries</Button>
+      </Stack>
       <Box sx={{
         border: '1px solid',
         borderColor: 'divider',

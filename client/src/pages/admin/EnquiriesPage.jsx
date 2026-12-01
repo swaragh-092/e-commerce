@@ -77,6 +77,11 @@ const CustomerEnquiryHistory = ({ accountId, currentId, onOpen, disableOpen }) =
       <Typography id="customer-enquiry-history-title" component="h3" variant="subtitle2" gutterBottom>
         Past enquiries
       </Typography>
+      {result?.rows ? (
+        <Typography variant="body2" fontWeight={600} sx={{ mb: 1 }}>
+          {result.total + 1} total {result.total === 0 ? 'enquiry' : 'enquiries'} for this account
+        </Typography>
+      ) : null}
       {!result ? <Typography variant="body2" role="status">Loading past enquiries…</Typography> : null}
       {result?.error ? <Alert severity="error" action={
         <Button color="inherit" size="small" onClick={() => { setResult(null); setAttempt((value) => value + 1); }}>Retry</Button>

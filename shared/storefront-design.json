@@ -23,6 +23,7 @@
     "payment": { "label": "Payment", "path": "/payment/failure" },
     "auth": { "label": "Authentication", "path": "/login" },
     "account": { "label": "Account", "path": "/account" },
+    "my-enquiries": { "label": "My Enquiries", "path": "/account/enquiries" },
     "orders": { "label": "Orders", "path": "/orders" },
     "not-found": { "label": "404", "path": "/not-found-preview" }
   },

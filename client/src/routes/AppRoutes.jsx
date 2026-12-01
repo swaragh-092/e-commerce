@@ -13,6 +13,7 @@ import { ADMIN_ACCESS_PERMISSIONS, PERMISSIONS, getFirstAccessibleAdminPath } fr
 import { StorefrontTemplate } from '../components/storefront/TemplateBlocks';
 import { getCmsPageSlug, getDesignPage, getStorefrontDesign } from '../utils/storefrontDesign';
 import { useAuth } from '../hooks/useAuth';
+import { isReadOnlyStorefrontPreview } from '../utils/previewStorage';
 
 const LoadingFallback = () => (
   <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '50vh' }}>
@@ -72,6 +73,7 @@ const VerifyEmailPage = lazy(() => import('../pages/storefront/VerifyEmailPage')
 const VerifyEmailChangePage = lazy(() => import('../pages/storefront/VerifyEmailChangePage'));
 const OAuthCallbackPage = lazy(() => import('../pages/storefront/OAuthCallbackPage'));
 const AccountPage = lazy(() => import('../pages/storefront/AccountPage'));
+const MyEnquiriesPage = lazy(() => import('../pages/storefront/MyEnquiriesPage'));
 const AllOrdersPage = lazy(() => import('../pages/storefront/AllOrdersPage/index'));
 const StoreOrderDetailPage = lazy(() => import('../pages/storefront/OrderDetailPage'));
 const StorefrontOrderInvoicePage = lazy(() => import('../pages/storefront/OrderInvoicePage'));
@@ -252,6 +254,9 @@ const AppRoutes = () => (
         </Route>
 
         {/* Protected Storefront */}
+        <Route element={isReadOnlyStorefrontPreview ? <Outlet /> : <ProtectedRoute permission={PERMISSIONS.ACCOUNT_SELF} />}>
+          <Route path="account/enquiries" element={<MyEnquiriesPage preview={isReadOnlyStorefrontPreview} />} />
+        </Route>
         <Route element={<ProtectedRoute />}>
           <Route path="account" element={<RoutedProductRows page="account"><AccountPage /></RoutedProductRows>} />
           <Route element={<FeatureRoute feature="orders" />}>
