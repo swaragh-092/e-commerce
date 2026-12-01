@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
+  Alert,
   Box,
   Typography,
   Chip,
@@ -27,12 +28,27 @@ import PersonIcon from '@mui/icons-material/PersonOutline';
 import HistoryIcon from '@mui/icons-material/History';
 import SearchIcon from '@mui/icons-material/Search';
 import FilterListIcon from '@mui/icons-material/FilterList';
-import { getAuditLogs } from '../../services/adminService';
+import { getAuditLogs, getAuditResources } from '../../services/adminService';
 
-const ENTITIES = ['', 'Product', 'Order', 'User', 'Address', 'Payment', 'Category', 'Coupon', 'Review', 'Setting', 'Page', 'Brand', 'Media', 'Menu', 'MenuItem', 'Fulfillment', 'Shipment', 'OrderReturn', 'Return', 'Replacement', 'OrderRefund', 'BlogPost', 'BlogCategory', 'SEO_OVERRIDE', 'Role', 'Theme', 'InventoryAlertConfig', 'InventoryAlert', 'Enquiry', 'DesignDraft'];
-const ACTIONS = ['', 'CREATE', 'UPDATE', 'DELETE', 'STATUS_CHANGE', 'LOGIN', 'LOGOUT', 'REFRESH', 'PASSWORD_RESET', 'EMAIL_VERIFIED', 'VERIFICATION_RESENT'];
+const LEGACY_ENTITIES = ['', 'Product', 'Order', 'User', 'Address', 'Payment', 'Category', 'Coupon', 'Review', 'Setting', 'Page', 'Brand', 'Media', 'Menu', 'MenuItem', 'Fulfillment', 'Shipment', 'OrderReturn', 'Return', 'Replacement', 'OrderRefund', 'BlogPost', 'BlogCategory', 'SEO_OVERRIDE', 'Role', 'Theme', 'InventoryAlertConfig', 'InventoryAlert', 'Enquiry', 'DesignDraft', 'ShippingRule', 'ShippingZone', 'ShippingProvider', 'ShippingOperation', 'Session', 'Tag', 'CropPreset', 'NotificationRule', 'ApiDefinition', 'OrderNote'];
+const ACTIONS = ['', 'CREATE', 'UPDATE', 'DELETE', 'STATUS_CHANGE', 'LOGIN', 'LOGIN_FAILED', 'LOGOUT', 'SESSION_REVOKED', 'REFRESH', 'PASSWORD_RESET', 'EMAIL_VERIFIED', 'VERIFICATION_RESENT'];
+
+const EMPTY_FILTERS = { entity: '', action: '', from: '', to: '', search: '' };
+
+const localDateStart = (value, nextDay = false) => {
+  if (!value) return undefined;
+  const date = new Date(`${value}T00:00:00`);
+  if (nextDay) date.setDate(date.getDate() + 1);
+  return date.toISOString();
+};
 
 const humanize = (value = '') => String(value).toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+const actorName = (event) => {
+  if (event?.User) return [event.User.firstName, event.User.lastName].filter(Boolean).join(' ') || event.User.email;
+  if (event?.userId) return 'Account unavailable';
+  return event?.action === 'LOGIN_FAILED' ? 'Unknown actor' : 'System';
+};
 
 const actionColor = {
   CREATE: '#2e7d32',
@@ -40,6 +56,7 @@ const actionColor = {
   DELETE: '#d32f2f',
   STATUS_CHANGE: '#ed6c02',
   LOGIN: '#9c27b0',
+  LOGIN_FAILED: '#d32f2f',
   LOGOUT: '#757575',
 };
 
@@ -49,38 +66,63 @@ const AuditLogPage = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 });
-  const [filters, setFilters] = useState({ entity: '', action: '', from: '', to: '', search: '' });
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [appliedFilters, setAppliedFilters] = useState(filters);
   const [diff, setDiff] = useState(null);
 
-  const fetchLogs = useCallback(() => {
+  const latestRequest = useRef(0);
+  const [loadError, setLoadError] = useState(false);
+  const [entities, setEntities] = useState(LEGACY_ENTITIES);
+  const invalidRange = Boolean(filters.from && filters.to && filters.from > filters.to);
+
+  const fetchLogs = useCallback(async () => {
+    const request = ++latestRequest.current;
+    const { from, to, ...query } = appliedFilters;
     setLoading(true);
-    getAuditLogs({
-      ...appliedFilters,
-      page: paginationModel.page + 1,
-      limit: paginationModel.pageSize,
-    })
-      .then((res) => {
-        setRows(res.data.data?.rows || res.data.data || []);
-        setTotal(res.data.meta?.total || 0);
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
+    setLoadError(false);
+    try {
+      const res = await getAuditLogs({
+        ...query,
+        from: localDateStart(from),
+        before: localDateStart(to, true),
+        includeRefresh: false,
+        page: paginationModel.page + 1,
+        limit: paginationModel.pageSize,
+      });
+      if (request !== latestRequest.current) return;
+      setRows(res.data.data?.rows || res.data.data || []);
+      setTotal(res.data.meta?.total || 0);
+    } catch {
+      if (request === latestRequest.current) setLoadError(true);
+    } finally {
+      if (request === latestRequest.current) setLoading(false);
+    }
   }, [paginationModel, appliedFilters]);
 
   useEffect(() => {
     fetchLogs();
+    return () => { latestRequest.current += 1; };
   }, [fetchLogs]);
+
+  useEffect(() => {
+    let active = true;
+    getAuditResources().then(({ data }) => {
+      if (active && Array.isArray(data.data)) {
+        setEntities(['', ...new Set([...LEGACY_ENTITIES.slice(1), ...data.data].sort())]);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const setFilter = (key, val) => setFilters((f) => ({ ...f, [key]: val }));
   const applyFilters = () => {
+    if (invalidRange) return;
     setPaginationModel((model) => ({ ...model, page: 0 }));
     setAppliedFilters({ ...filters });
   };
   const clearFilters = () => {
-    const empty = { entity: '', action: '', from: '', to: '', search: '' };
-    setFilters(empty);
-    setAppliedFilters(empty);
+    setFilters(EMPTY_FILTERS);
+    setAppliedFilters(EMPTY_FILTERS);
     setPaginationModel((model) => ({ ...model, page: 0 }));
   };
   const setDatePreset = (days) => {
@@ -88,7 +130,10 @@ const AuditLogPage = () => {
     const from = new Date();
     from.setDate(from.getDate() - days + 1);
     const format = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    setFilters((current) => ({ ...current, from: format(from), to: format(to) }));
+    const updated = { ...filters, from: format(from), to: format(to) };
+    setFilters(updated);
+    setAppliedFilters(updated);
+    setPaginationModel((model) => ({ ...model, page: 0 }));
   };
 
   const columns = [
@@ -130,10 +175,10 @@ const AuditLogPage = () => {
           </Avatar>
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="body2" fontWeight={600} sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-              {row.User ? `${row.User.firstName} ${row.User.lastName}` : 'System'}
+              {actorName(row)}
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-              {row.User?.email || 'automated-task'}
+              {row.User?.email || row.userId || 'No account recorded'}
             </Typography>
           </Box>
         </Stack>
@@ -245,7 +290,7 @@ const AuditLogPage = () => {
                 onChange={(e) => setFilter('entity', e.target.value)}
                 sx={{ borderRadius: 2 }}
               >
-                {ENTITIES.map((e) => (
+                {entities.map((e) => (
                   <MenuItem key={e} value={e}>
                     {e || 'All Resources'}
                   </MenuItem>
@@ -264,7 +309,7 @@ const AuditLogPage = () => {
               >
                 {ACTIONS.map((a) => (
                   <MenuItem key={a} value={a}>
-                    {a || 'All Actions'}
+                    {a ? humanize(a) : 'All actions except token refresh'}
                   </MenuItem>
                 ))}
               </Select>
@@ -287,6 +332,8 @@ const AuditLogPage = () => {
                 size="small"
                 type="date"
                 label="To"
+                error={invalidRange}
+                helperText={invalidRange ? 'Choose a date on or after the start date.' : undefined}
                 InputLabelProps={{ shrink: true }}
                 value={filters.to}
                 onChange={(e) => setFilter('to', e.target.value)}
@@ -296,7 +343,7 @@ const AuditLogPage = () => {
           </Grid>
           <Grid item xs={12} md={2}>
             <Stack direction="row" spacing={1}>
-              <Button fullWidth variant="contained" startIcon={<FilterListIcon />} onClick={applyFilters} sx={{ borderRadius: 2, height: 40, textTransform: 'none', fontWeight: 700, boxShadow: 'none' }}>Apply</Button>
+              <Button fullWidth variant="contained" startIcon={<FilterListIcon />} onClick={applyFilters} disabled={invalidRange} sx={{ borderRadius: 2, height: 40, textTransform: 'none', fontWeight: 700, boxShadow: 'none' }}>Apply</Button>
               <Button onClick={clearFilters} sx={{ minWidth: 'auto', height: 40, textTransform: 'none' }}>Clear</Button>
             </Stack>
           </Grid>
@@ -310,6 +357,10 @@ const AuditLogPage = () => {
           </Grid>
         </Grid>
       </Paper>
+
+      {loadError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" onClick={fetchLogs}>Retry</Button>}>
+        Could not load audit events.
+      </Alert>}
 
       {/* Activity table */}
       <Box
@@ -353,6 +404,8 @@ const AuditLogPage = () => {
           paginationModel={paginationModel}
           onPaginationModelChange={setPaginationModel}
           autoHeight
+          disableColumnSorting
+          disableColumnFilter
           disableRowSelectionOnClick
           pageSizeOptions={[10, 20, 50]}
             localeText={{ noRowsLabel: 'No activity found. Try adjusting or clearing your filters.' }}
@@ -382,9 +435,11 @@ const AuditLogPage = () => {
         <Divider />
         <Box sx={{ px: 3, pb: 2 }}>
           <Stack spacing={1.25}>
-            <Typography variant="body2"><b>Actor:</b> {diff?.User ? `${diff.User.firstName || ''} ${diff.User.lastName || ''}`.trim() : 'System'}{diff?.User?.email ? ` · ${diff.User.email}` : ''}</Typography>
+            <Typography variant="body2"><b>Actor:</b> {actorName(diff)}{diff?.User?.email ? ` · ${diff.User.email}` : ''}</Typography>
             <Typography variant="body2"><b>When:</b> {diff?.createdAt ? new Date(diff.createdAt).toLocaleString() : '—'}</Typography>
             <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}><b>Resource ID:</b> {diff?.entityId || '—'}</Typography>
+            <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}><b>Event ID:</b> {diff?.id || '—'}</Typography>
+            <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}><b>User agent:</b> {diff?.userAgent || 'Not recorded'}</Typography>
             <Typography variant="body2"><b>IP address:</b> {diff?.ipAddress || 'Not recorded'}</Typography>
           </Stack>
         </Box>
@@ -405,11 +460,7 @@ const AuditLogPage = () => {
             }}
           >
             <Box component="pre" sx={{ m: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-              {JSON.stringify(diff?.changes, (key, value) => {
-                const sensitiveKeys = ['password', 'token', 'secret', 'apikey', 'key', 'credential', 'privatekey', 'authorization'];
-                if (key && sensitiveKeys.some(s => key.toLowerCase().includes(s))) return '********';
-                return value;
-              }, 2)}
+              {JSON.stringify(diff.changes, null, 2)}
             </Box>
           </Box> : <Typography variant="body2" color="text.secondary">No change details were recorded for this event.</Typography>}
         </Box>

@@ -1,4 +1,5 @@
 'use strict';
+const { auditLog } = require('../audit/audit.middleware');
 
 const express = require('express');
 const router = express.Router();
@@ -25,23 +26,23 @@ const variantManage = [authenticate, authorizeAnyPermission(PERMISSIONS.ATTRIBUT
 
 // --- Reviewed variant creation ---
 router.get('/:id/variants/preview', ...variantManage, validate(idParamSchema, 'params'), controller.previewVariantGeneration);
-router.post('/:id/variants/generate', ...variantManage, bulkOperationLimiter, validate(idParamSchema, 'params'), validate(generateVariantsSchema), controller.bulkGenerateVariants);
-router.post('/:id/variants/bulk-generate', ...variantManage, bulkOperationLimiter, validate(idParamSchema, 'params'), validate(generateVariantsSchema), controller.bulkGenerateVariants);
+router.post('/:id/variants/generate', ...variantManage, bulkOperationLimiter, validate(idParamSchema, 'params'), validate(generateVariantsSchema), auditLog('Product', { action: 'UPDATE', changes: () => ({ operation: 'generate_variants' }) }), controller.bulkGenerateVariants);
+router.post('/:id/variants/bulk-generate', ...variantManage, bulkOperationLimiter, validate(idParamSchema, 'params'), validate(generateVariantsSchema), auditLog('Product', { action: 'UPDATE', changes: () => ({ operation: 'generate_variants' }) }), controller.bulkGenerateVariants);
 
 
 // --- Clone Variants ---
-router.post('/:id/variants/clone', ...variantManage, validate(idParamSchema, 'params'), validate(cloneVariantsSchema), controller.cloneVariants);
+router.post('/:id/variants/clone', ...variantManage, validate(idParamSchema, 'params'), validate(cloneVariantsSchema), auditLog('Product', { action: 'UPDATE', changes: () => ({ operation: 'clone_variants' }) }), controller.cloneVariants);
 
 // --- Per-product variant CRUD ---
 router.get('/:id/variants', ...variantRead, validate(idParamSchema, 'params'), controller.getProductVariants);
-router.post('/:id/variants', ...variantManage, validate(idParamSchema, 'params'), async (req, res, next) => {
+router.post('/:id/variants', ...variantManage, validate(idParamSchema, 'params'), auditLog('ProductVariant', { entityId: (_, result) => result?.id, changes: (req) => ({ productId: req.params.id }) }), async (req, res, next) => {
     try {
         const { features } = await SettingsService.getFeatures();
         return validate(features.pricing ? addVariantSchema : catalogAddVariantSchema)(req, res, next);
     } catch (error) { next(error); }
 }, controller.addProductVariant);
-router.put('/:id/variants/:variantId', ...variantManage, validate(idAndVariantIdParamSchema, 'params'), validate(updateVariantSchema), controller.updateProductVariant);
-router.delete('/:id/variants/:variantId', ...variantManage, validate(idAndVariantIdParamSchema, 'params'), controller.deleteProductVariant);
+router.put('/:id/variants/:variantId', ...variantManage, validate(idAndVariantIdParamSchema, 'params'), validate(updateVariantSchema), auditLog('ProductVariant', { entityId: (req) => req.params.variantId, changes: (req) => ({ productId: req.params.id, fields: Object.keys(req.validated) }) }), controller.updateProductVariant);
+router.delete('/:id/variants/:variantId', ...variantManage, validate(idAndVariantIdParamSchema, 'params'), auditLog('ProductVariant', { entityId: (req) => req.params.variantId, changes: (req) => ({ productId: req.params.id }) }), controller.deleteProductVariant);
 
 
 module.exports = router;

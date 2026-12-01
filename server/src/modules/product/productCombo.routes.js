@@ -1,5 +1,6 @@
 'use strict';
 
+const { auditLog } = require('../audit/audit.middleware');
 const express = require('express');
 const router = express.Router({ mergeParams: true }); // inherit :id from /api/products/:id/...
 const productComboController = require('./productCombo.controller');
@@ -43,6 +44,7 @@ router.put(
     authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE),
     validate(idParamSchema, 'params'),
     validate(syncComboItemsSchema),
+    auditLog('Product', { changes: () => ({ operation: 'sync_combo_items' }) }),
     productComboController.syncComboItems
 );
 

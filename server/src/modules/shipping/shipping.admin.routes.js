@@ -5,6 +5,7 @@ const { authenticate } = require('../../middleware/auth.middleware');
 const { authorizePermissions } = require('../../middleware/role.middleware');
 const { validate } = require('../../middleware/validate.middleware');
 const { PERMISSIONS } = require('../../config/permissions');
+const { auditLog } = require('../audit/audit.middleware');
 const shippingController = require('./shipping.controller');
 const {
     providerUpdateSchema,
@@ -23,18 +24,18 @@ const manageShipping = [
 ];
 
 router.get('/shipping/providers', ...manageShipping, shippingController.listProviders);
-router.patch('/shipping/providers/:id', ...manageShipping, validate(idParamSchema, 'params'), validate(providerUpdateSchema), shippingController.updateProvider);
+router.patch('/shipping/providers/:id', ...manageShipping, validate(idParamSchema, 'params'), validate(providerUpdateSchema), auditLog('ShippingProvider', { changes: (req) => ({ fields: Object.keys(req.validated) }) }), shippingController.updateProvider);
 router.post('/shipping/providers/:id/test-connection', ...manageShipping, validate(idParamSchema, 'params'), shippingController.testConnection);
 router.post('/shipping/test', ...manageShipping, validate(shippingTestSchema), shippingController.testCalculation);
 
 router.get('/shipping/operations', ...manageShipping, shippingController.listFailedOperations);
 router.get('/shipping/operations/failed', ...manageShipping, shippingController.listFailedOperations); // Backward-compatible alias
-router.post('/shipping/operations/:id/retry', ...manageShipping, validate(idParamSchema, 'params'), shippingController.retryOperation);
+router.post('/shipping/operations/:id/retry', ...manageShipping, validate(idParamSchema, 'params'), auditLog('ShippingOperation', { action: 'UPDATE', changes: () => ({ operation: 'retry' }) }), shippingController.retryOperation);
 
 router.get('/shipping/zones', ...manageShipping, shippingController.listZones);
-router.post('/shipping/zones', ...manageShipping, validate(zoneSchema), shippingController.createZone);
-router.patch('/shipping/zones/:id', ...manageShipping, validate(idParamSchema, 'params'), validate(zoneUpdateSchema), shippingController.updateZone);
-router.delete('/shipping/zones/:id', ...manageShipping, validate(idParamSchema, 'params'), shippingController.deleteZone);
+router.post('/shipping/zones', ...manageShipping, validate(zoneSchema), auditLog('ShippingZone'), shippingController.createZone);
+router.patch('/shipping/zones/:id', ...manageShipping, validate(idParamSchema, 'params'), validate(zoneUpdateSchema), auditLog('ShippingZone', { changes: (req) => req.validated }), shippingController.updateZone);
+router.delete('/shipping/zones/:id', ...manageShipping, validate(idParamSchema, 'params'), auditLog('ShippingZone'), shippingController.deleteZone);
 
 router.get('/shipping/rules', ...manageShipping, shippingController.listRules);
 router.post('/shipping/rules', ...manageShipping, validate(ruleSchema), shippingController.createRule);

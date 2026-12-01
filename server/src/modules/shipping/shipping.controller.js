@@ -81,9 +81,11 @@ const listRules = async (req, res, next) => {
     }
 };
 
+const ruleAuditContext = (req) => ({ ipAddress: req.ip, userAgent: req.get('user-agent') });
+
 const createRule = async (req, res, next) => {
     try {
-        return success(res, await ShippingService.createRule(req.validated, req.user.id), 'Shipping rule created successfully', 201);
+        return success(res, await ShippingService.createRule(req.validated, req.user.id, ruleAuditContext(req)), 'Shipping rule created successfully', 201);
     } catch (err) {
         next(err);
     }
@@ -91,7 +93,7 @@ const createRule = async (req, res, next) => {
 
 const updateRule = async (req, res, next) => {
     try {
-        return success(res, await ShippingService.updateRule(req.params.id, req.validated, req.user.id), 'Shipping rule updated successfully');
+        return success(res, await ShippingService.updateRule(req.params.id, req.validated, req.user.id, ruleAuditContext(req)), 'Shipping rule updated successfully');
     } catch (err) {
         next(err);
     }
@@ -99,7 +101,7 @@ const updateRule = async (req, res, next) => {
 
 const deleteRule = async (req, res, next) => {
     try {
-        return success(res, await ShippingService.deleteRule(req.params.id, req.user.id), 'Shipping rule deleted successfully');
+        return success(res, await ShippingService.deleteRule(req.params.id, req.user.id, ruleAuditContext(req)), 'Shipping rule deleted successfully');
     } catch (err) {
         next(err);
     }

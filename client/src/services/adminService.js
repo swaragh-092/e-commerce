@@ -32,6 +32,7 @@ const createAccessUser = (data) => api.post(`/${A}/access-control/users`, data);
 const deleteAccessUser = (id) => api.delete(`/${A}/access-control/users/${id}`);
 
 // Audit Logs
+export const getAuditResources = () => api.get(`/${A}/audit-logs/resources`);
 const getAuditLogs = (params = {}) =>
   api.get(withQueryString(`/${A}/audit-logs`, params, { omitEmpty: true }));
 

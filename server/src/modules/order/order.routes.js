@@ -62,12 +62,12 @@ router.post('/:id/replacements', featureGate('orders'), authenticate, authorizeP
 // Admin
 router.patch('/:id/contact-email', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(idParamSchema, 'params'), validate(updateOrderContactEmailSchema), auditLog('Order'), orderController.updateContactEmail);
 router.patch('/:id', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(idParamSchema, 'params'), validate(updateOrderDetailsSchema), auditLog('Order'), orderController.updateDetails);
-router.put('/:id/status', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(idParamSchema, 'params'), validate(updateOrderStatusSchema), auditLog('Order'), orderController.updateStatus);
+router.put('/:id/status', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(idParamSchema, 'params'), validate(updateOrderStatusSchema), orderController.updateStatus);
 router.post('/:id/refund', authenticate, authorizePermissions(PERMISSIONS.ORDERS_REFUND), validate(processRefundSchema), auditLog('Order'), orderController.processRefund);
-router.post('/:id/fulfillments', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(idParamSchema, 'params'), validate(createFulfillmentSchema), auditLog('Order'), orderController.createFulfillment);
-router.patch('/:id/fulfillments/:fulfillmentId/status', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(idAndFulfillmentIdParamSchema, 'params'), validate(updateFulfillmentStatusSchema), auditLog('Fulfillment'), orderController.updateFulfillmentStatus);
-router.patch('/:id/shipments/:shipmentId', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(updateShipmentStatusSchema), auditLog('Shipment'), orderController.updateShipmentStatus);
-router.patch('/:id/returns/:returnId/status', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(updatePutBackStatusSchema), auditLog('OrderReturn'), orderController.updatePutBackStatus);
+router.post('/:id/fulfillments', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(idParamSchema, 'params'), validate(createFulfillmentSchema), orderController.createFulfillment);
+router.patch('/:id/fulfillments/:fulfillmentId/status', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(idAndFulfillmentIdParamSchema, 'params'), validate(updateFulfillmentStatusSchema), orderController.updateFulfillmentStatus);
+router.patch('/:id/shipments/:shipmentId', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(updateShipmentStatusSchema), orderController.updateShipmentStatus);
+router.patch('/:id/returns/:returnId/status', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(updatePutBackStatusSchema), orderController.updatePutBackStatus);
 router.post('/:id/history/notes', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(addOrderNoteSchema), orderController.addNote);
 
 

@@ -1438,13 +1438,14 @@ const saveCampaignSpend = async ({ spendDate, source, medium = '', campaign, amo
     campaign: campaign.trim(),
     amount,
   };
-  await db.sequelize.query(`
+  const [[persisted]] = await db.sequelize.query(`
     INSERT INTO campaign_spends (id, spend_date, source, medium, campaign, amount, created_at, updated_at)
     VALUES (:id, :spendDate, :source, :medium, :campaign, :amount, NOW(), NOW())
     ON CONFLICT (spend_date, source, medium, campaign)
     DO UPDATE SET amount = EXCLUDED.amount, updated_at = NOW()
+    RETURNING id
   `, { replacements: normalized });
-  return normalized;
+  return { ...normalized, id: persisted.id };
 };
 
 /**

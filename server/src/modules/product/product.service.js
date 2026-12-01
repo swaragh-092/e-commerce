@@ -1053,9 +1053,11 @@ exports.updateProduct = async (id, data, auditContext = null) => {
 
     // Log inventory ADJUSTMENT if quantity is being manually changed
     const stockChanged = data.quantity !== undefined && Number(data.quantity) !== Number(product.quantity || 0);
+    const auditChanges = { ...data };
     const adjustmentReason = data.stockAdjustmentReason;
     delete data.stockAdjustmentReason;
 
+    delete auditChanges.stockAdjustmentReason;
     if (stockChanged && nextType === 'simple') {
       await inventoryService.adjust({
         productId: id,
@@ -1091,31 +1093,31 @@ exports.updateProduct = async (id, data, auditContext = null) => {
 
     await syncProductTags(product, data.tags, transaction);
 
+    await AuditService.log({
+      userId: auditContext?.userId || null,
+      action: ACTIONS.UPDATE,
+      entity: ENTITIES.PRODUCT,
+      entityId: id,
+      changes: auditChanges,
+      ipAddress: auditContext?.ip,
+      userAgent: auditContext?.userAgent,
+    }, transaction, { required: true });
+
     await transaction.commit();
 
     try {
-      await AuditService.log({
-        userId: auditContext?.userId || null,
-        action: ACTIONS.UPDATE,
-        entity: ENTITIES.PRODUCT,
-        entityId: id,
-        changes: data,
-        ipAddress: auditContext?.ip,
-        userAgent: auditContext?.userAgent,
-      });
-      
       events.emit(PRODUCT_EVENTS.UPDATED, {
         productId: id,
         changes: data,
         actingUserId: auditContext?.userId
       });
     } catch (e) {
-      logger.error('Failed to log audit or emit event for product update:', e);
+      logger.error('Failed to emit product update event:', e);
     }
 
     return exports.getProductBySlug(data.slug || product.slug, { adminView: true });
   } catch (error) {
-    await transaction.rollback();
+    if (!transaction.finished) await transaction.rollback();
     throw error;
   }
 };
