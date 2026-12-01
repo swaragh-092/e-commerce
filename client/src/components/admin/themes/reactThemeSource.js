@@ -206,6 +206,7 @@ npm run dev
 
 Open the URL Vite prints. The project runs the storefront with local sample
 products, categories, customer pages, a shopper, and demo cart and checkout.
+Open **My Account → My Enquiries** to preview sample enquiry history and replies.
 For a production-style preview, run \`npm run build\` and \`npm run preview\`.
 
 1. For a new theme, run \`npm run rename -- your-unique-theme-id\`.

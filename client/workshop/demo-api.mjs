@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { address, customer, demoCatalogue } from './demo-data.mjs';
+import { address, customer, demoCatalogue, demoEnquiries } from './demo-data.mjs';
 
 export function createDemoApi(directory) {
   const read = filename => JSON.parse(readFileSync(path.join(directory, filename), 'utf8'));
@@ -50,7 +50,9 @@ export function createDemoApi(directory) {
       const query = url.searchParams;
       const method = request.method;
       const sessionKey = String(request.headers['x-session-id'] || 'demo');
-      if (!sessions.has(sessionKey)) sessions.set(sessionKey, { cart: [], wishlist: [], orders: [], signedIn: true });
+      if (!sessions.has(sessionKey)) {
+        sessions.set(sessionKey, { cart: [], wishlist: [], orders: [], enquiries: demoEnquiries(products[0]), signedIn: true });
+      }
       const session = sessions.get(sessionKey);
       let data = {};
       if (['POST', 'PUT', 'PATCH'].includes(method)) {
@@ -107,6 +109,28 @@ export function createDemoApi(directory) {
       if (endpoint === '/auth/logout') { session.signedIn = false; return send({}); }
       if (endpoint === '/auth/refresh') return session.signedIn ? send({ user: customer }) : sendError(401, 'Sign in to the demo.');
       if (endpoint === '/auth/login' || endpoint === '/auth/register') { session.signedIn = true; return send({ user: customer }); }
+      if (endpoint === '/enquiries/mine' && method === 'GET') {
+        if (!session.signedIn) return sendError(401, 'Sign in to the demo.');
+        const page = Number(query.get('page') || 1);
+        const limit = Number(query.get('limit') || 10);
+        if (!Number.isSafeInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 25) {
+          return sendError(400, 'Choose a valid page and page size.');
+        }
+        const total = session.enquiries.length;
+        const offset = (page - 1) * limit;
+        return send(session.enquiries.slice(offset, offset + limit), { total, page, limit, totalPages: Math.ceil(total / limit) });
+      }
+      if (endpoint === '/enquiries' && method === 'POST') {
+        const message = typeof data.message === 'string' ? data.message.trim() : '';
+        if (!message) return sendError(400, 'Enter a message for the enquiry.');
+        const product = products.find(({ id }) => id === data.productId);
+        const enquiry = {
+          id: randomUUID(), subject: product?.name || (data.cartItems?.length ? 'Cart enquiry' : 'Enquiry'),
+          status: 'pending', message, createdAt: new Date().toISOString(), replies: [],
+        };
+        if (session.signedIn) session.enquiries.unshift(enquiry);
+        return send({ enquiry }, null, 201);
+      }
       if (endpoint === '/users/me/addresses' || endpoint === '/users/me/addresses/default') return send(method === 'POST' || endpoint.endsWith('/default') ? { ...address, ...data } : [address]);
       if (endpoint === '/categories') return send(categories);
       if (endpoint.startsWith('/categories/')) {
