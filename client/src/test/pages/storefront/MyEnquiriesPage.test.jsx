@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../../context/AuthContext';
+import { renderMockAccountMain } from '../../../components/admin/themes/previewMockPages';
 import MyEnquiriesPage from '../../../pages/storefront/MyEnquiriesPage';
 import { ProtectedRoute } from '../../../routes/ProtectedRoute';
 import api from '../../../services/api';
@@ -50,6 +51,38 @@ describe('My Enquiries', () => {
     const details = within(await screen.findByRole('region', { name: /Marigold/ }));
     expect(details.getByText(enquiry.message)).toBeInTheDocument();
     expect(details.getByText(enquiry.replies[0].message)).toBeInTheDocument();
+  });
+
+  it('renders sample replies in Designer without reading the active account history', async () => {
+    render(
+      <MemoryRouter>
+        <AuthContext.Provider value={account}>
+          <MyEnquiriesPage preview />
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Sample enquiry history')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Marigold seeds/ }));
+    expect(await screen.findByText('Yes, we have the 50 g pack in stock.')).toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('links the Account mock preview to the My Enquiries design preview', () => {
+    render(renderMockAccountMain({}));
+    expect(screen.getByRole('link', { name: 'My Enquiries' })).toHaveAttribute('href', '/admin/store-designer?page=my-enquiries');
+  });
+
+  it('keeps the preview session in Account navigation after a reload', async () => {
+    const originalUrl = window.location.href;
+    try {
+      window.history.replaceState(null, '', '/account?previewMode=1&previewSession=sample&designerPreview=2&other=ignore');
+      vi.resetModules();
+      const { storefrontPreviewLink } = await import('../../../utils/previewStorage');
+      expect(storefrontPreviewLink('/account/enquiries')).toBe('/account/enquiries?previewMode=1&designerPreview=2&previewSession=sample');
+    } finally {
+      window.history.replaceState(null, '', originalUrl);
+      vi.resetModules();
+    }
   });
 
   it('paginates enquiry history and shows when staff have not replied', async () => {

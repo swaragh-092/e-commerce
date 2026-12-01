@@ -202,6 +202,16 @@ export default function ReactThemeDesigner({
         </Box>
         <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
           {!dirty && <Button component={RouterLink} to="/admin/themes">Store Templates</Button>}
+          {!dirty && (
+            <Button component={RouterLink} to={{
+              pathname: '/admin/store-designer',
+              search: new URLSearchParams({
+                page: 'my-enquiries',
+                ...(draftKey && { draftKey }),
+                ...(readOnly && { previewDraft: '1' }),
+              }).toString(),
+            }}>My Enquiries template</Button>
+          )}
           {!draftKey && !readOnly && <Button onClick={openHistory}>Version history</Button>}
           {editable && <>
             {draft && <Button onClick={() => setConfirmation('discard')} disabled={saving}>Discard draft</Button>}

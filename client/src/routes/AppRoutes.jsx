@@ -13,6 +13,7 @@ import { ADMIN_ACCESS_PERMISSIONS, PERMISSIONS, getFirstAccessibleAdminPath } fr
 import { StorefrontTemplate } from '../components/storefront/TemplateBlocks';
 import { getCmsPageSlug, getDesignPage, getStorefrontDesign } from '../utils/storefrontDesign';
 import { useAuth } from '../hooks/useAuth';
+import { isReadOnlyStorefrontPreview } from '../utils/previewStorage';
 
 const LoadingFallback = () => (
   <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '50vh' }}>
@@ -253,11 +254,11 @@ const AppRoutes = () => (
         </Route>
 
         {/* Protected Storefront */}
+        <Route element={isReadOnlyStorefrontPreview ? <Outlet /> : <ProtectedRoute permission={PERMISSIONS.ACCOUNT_SELF} />}>
+          <Route path="account/enquiries" element={<MyEnquiriesPage preview={isReadOnlyStorefrontPreview} />} />
+        </Route>
         <Route element={<ProtectedRoute />}>
           <Route path="account" element={<RoutedProductRows page="account"><AccountPage /></RoutedProductRows>} />
-          <Route element={<ProtectedRoute permission={PERMISSIONS.ACCOUNT_SELF} />}>
-            <Route path="account/enquiries" element={<MyEnquiriesPage />} />
-          </Route>
           <Route element={<FeatureRoute feature="orders" />}>
             <Route path="account/orders/link-guest" element={<LinkGuestOrdersPage />} />
             <Route path="account/orders/:id" element={<StoreOrderDetailPage />} />

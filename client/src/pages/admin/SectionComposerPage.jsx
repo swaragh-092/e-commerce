@@ -267,15 +267,17 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     || { label: layoutRegistry.routes[layoutArea]?.label || 'Custom pages', previewPath: layoutRegistry.routes[layoutArea]?.path };
   const [retryPreview, setRetryPreview] = useState(0);
   const customPage = activePage === 'custom-pages';
+  const enquiriesLayout = activePage === 'my-enquiries';
   const customTarget = customPage ? getLayoutEditorTarget(storefrontDesign, 'custom-pages', customSlug) : null;
   const activeLayout = getPageTemplate(storefrontDesign, layoutArea);
   const layoutSelection = !useBuiltInEditor && (layoutEditor
     || (customPage && { area: 'custom-pages', id: customTarget.activeId })
-    || (activeLayout && { area: layoutArea, id: previewLayoutId }));
+    || ((activeLayout || enquiriesLayout) && { area: layoutArea, id: previewLayoutId }));
   const usingNativePreview = !layoutSelection;
   const selectedPageLayout = getLayoutEditorTarget(storefrontDesign, layoutArea, previewLayoutId);
   const renderedLayout = usingNativePreview ? activeLayout : selectedPageLayout.item;
-  const canUseNativeContent = !customPage && (!renderedLayout || Boolean(findBlock(renderedLayout.blocks, 'page-content', storefrontDesign)));
+  const canUseNativeContent = !customPage && !enquiriesLayout
+    && (!renderedLayout || Boolean(findBlock(renderedLayout.blocks, 'page-content', storefrontDesign)));
   const previewTarget = useDesignerPreviewPath(activePage, customTarget?.activeId ? `/${customTarget.activeId}` : activePageConfig.previewPath || '/', retryPreview);
 
   const selectLayout = (selection) => {
@@ -1190,6 +1192,10 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     const template = shellArea
       ? editingShell ? layoutTarget.item : getShellPart(storefrontDesign, area)
       : customPage ? customTarget.item : renderedLayout;
+    if (enquiriesLayout && !shellArea && !template) {
+      openLayouts();
+      return;
+    }
     if (template) {
       const id = shellArea
         ? editingShell ? layoutTarget.activeId : storefrontDesign.shell[area]
@@ -1293,7 +1299,10 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     if (!settings) return null;
     return {
       ...settings,
-      [layoutRegistry.group]: storefrontDesign ? { [layoutRegistry.key]: storefrontDesign } : {},
+      [layoutRegistry.group]: {
+        ...applyReactThemeDraft(liveLayouts, draft),
+        [layoutRegistry.key]: storefrontDesign || undefined,
+      },
       theme: themeSettings || settings.theme || {},
       homepage: { ...(settings.homepage || {}), ...stagedHomepage, sections },
       componentStyles: componentStyles || settings.componentStyles || {},
@@ -1314,7 +1323,8 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
       ordersPage: pageSettings.orders || {},
       advanced: canManageAdvancedSettings ? { ...(settings.advanced || {}), ...(advancedSettings || {}) } : settings.advanced || {},
     };
-  }, [settings, sections, themeSettings, componentStyles, navSettings, footerSettings, announcementSettings, pageSettings, advancedSettings, canManageAdvancedSettings, stagedHomepage, storefrontDesign]);
+  }, [settings, sections, themeSettings, componentStyles, navSettings, footerSettings, announcementSettings,
+    pageSettings, advancedSettings, canManageAdvancedSettings, stagedHomepage, storefrontDesign, liveLayouts, draft]);
 
   const shellPreviewId = layoutTarget?.shellRegion ? layoutTarget.activeId : undefined;
   const shellPreviewRegion = shellPreviewId ? layoutSelection.area : undefined;
@@ -1332,7 +1342,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     } : document;
     return {
       ...livePreviewSettings,
-      ...(previewDesign && { [layoutRegistry.group]: { [layoutRegistry.key]: previewDesign } }),
+      ...(previewDesign && { [layoutRegistry.group]: { ...livePreviewSettings[layoutRegistry.group], [layoutRegistry.key]: previewDesign } }),
       ...(assignmentKey && usingNativePreview && { [pageGroup]: editablePageSettings }),
     };
   }, [livePreviewSettings, routePreviewId, shellPreviewId, shellPreviewRegion, layoutArea, assignmentKey, usingNativePreview, pageGroup, editablePageSettings]);
@@ -1346,7 +1356,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   }
   const themeSettingsGroup = applyReactThemeDraft(liveLayouts, draft);
   const reactTheme = findReactTheme(themeSettingsGroup[themeSelection]);
-  if (reactTheme && !loadError) {
+  if (reactTheme && !loadError && searchParams.get('page') !== 'my-enquiries') {
     return <ReactThemeDesigner key={reactTheme.id} theme={reactTheme}
       initialConfig={createThemeConfig(reactTheme, themeSettingsGroup[themeConfigKey(reactTheme.id)])}
       settings={livePreviewSettings} draft={draft} setDraft={setDraft} draftKey={draftKey}
@@ -1361,7 +1371,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     return <Stack spacing={1.5} sx={{ p: 2, height: '100%' }}>
       <Typography variant="h6">{draft?.name || 'Named draft preview'}</Typography>
       {loadError ? <Alert severity="error">{loadError}</Alert>
-        : <LiveStorefrontPreview settings={livePreviewSettings} path="/" frameHeight="75vh" />}
+        : <LiveStorefrontPreview settings={livePreviewSettings} path={enquiriesLayout ? activePageConfig.previewPath : '/'} frameHeight="75vh" />}
     </Stack>;
   }
 
@@ -1807,9 +1817,11 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
       <Stack component="nav" aria-label="Design areas" direction="row" gap={0.75} flexWrap="wrap" alignItems="center"
         sx={{ px: { xs: 1, md: 2 }, py: 0.65, borderBottom: 1, borderColor: 'divider', bgcolor: designerSurface,
           '& .MuiButton-root': { textTransform: 'none', minHeight: { xs: 36, md: 32 } } }}>
-        <Button size="small" variant={layoutSelection?.area === layoutArea ? 'contained' : 'text'} startIcon={<EditIcon />}
-          onClick={() => selectedPageLayout.item || customPage || layoutSelection?.area === layoutArea ? openLayouts() : editBuiltInLayout('page-content')} disabled={Boolean(loadError)}>
-          {selectedPageLayout.item || customPage ? 'Page blocks' : 'Page settings'}
+        {reactTheme && <Button size="small" component={RouterLink} disabled={dirty}
+          to={{ pathname: '/admin/store-designer', search: draftKey ? new URLSearchParams({ draftKey }).toString() : '' }}>Theme settings</Button>}
+          <Button size="small" variant={layoutSelection?.area === layoutArea ? 'contained' : 'text'} startIcon={<EditIcon />}
+            onClick={() => selectedPageLayout.item || customPage || enquiriesLayout || layoutSelection?.area === layoutArea ? openLayouts() : editBuiltInLayout('page-content')} disabled={Boolean(loadError)}>
+            {selectedPageLayout.item || customPage || enquiriesLayout ? 'Page blocks' : 'Page settings'}
         </Button>
         <Button size="small" variant={layoutSelection?.area === 'header' ? 'contained' : 'text'}
           onClick={() => getShellPart(storefrontDesign, 'header') ? openLayouts('header') : openComponentEditor('headerLayout')} disabled={Boolean(loadError)}>Header</Button>
@@ -1850,7 +1862,8 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
               bgcolor: designerSurface, borderStyle: 'solid', borderWidth: { xs: 0, md: 1 }, borderColor: 'divider', borderRadius: { xs: 0, md: 2 } }}>
               <StorefrontLayoutEditor selection={layoutSelection} value={storefrontDesign} onSelect={selectLayout}
                 startingDesign={draft?.templateSource ? undefined : getStorefrontDesign(settings)}
-                onChange={changeStorefrontLayout} onEditNative={editBuiltInLayout} inheritedStyles={themeSettings} notify={notify} />
+                onChange={changeStorefrontLayout} onEditNative={layoutSelection.area === 'my-enquiries' ? undefined : editBuiltInLayout}
+                inheritedStyles={themeSettings} notify={notify} />
             </Box>
           ) : <>
           <Box sx={{

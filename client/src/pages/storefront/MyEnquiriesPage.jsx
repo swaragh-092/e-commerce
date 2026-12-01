@@ -11,12 +11,25 @@ import PageSEO from '../../components/common/PageSEO';
 import { useAuth } from '../../hooks/useAuth';
 import { getMyEnquiries } from '../../services/enquiryService';
 import { getApiErrorMessage } from '../../utils/apiErrors';
+import { storefrontPreviewLink } from '../../utils/previewStorage';
 
 const STATUSES = {
   pending: { label: 'Awaiting reply', color: 'warning' },
   responded: { label: 'Replied', color: 'info' },
   closed: { label: 'Closed', color: 'default' },
 };
+
+const PREVIEW_ENQUIRIES = [
+  {
+    id: 'preview-replied', subject: 'Marigold seeds', status: 'responded', createdAt: '2026-11-26T10:30:00Z',
+    message: 'Is the 50 g pack available?',
+    replies: [{ id: 'preview-reply', message: 'Yes, we have the 50 g pack in stock.', createdAt: '2026-11-27T09:00:00Z' }],
+  },
+  {
+    id: 'preview-pending', subject: 'Cart enquiry', status: 'pending', createdAt: '2026-11-23T11:15:00Z',
+    message: 'Can these items be shipped together?', replies: [],
+  },
+];
 
 const EnquiryDate = ({ value }) => {
   const date = value ? new Date(value) : null;
@@ -71,6 +84,12 @@ const MyEnquiry = ({ enquiry }) => {
   );
 };
 
+const EnquiryList = ({ enquiries }) => (
+  <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
+    {enquiries.map((enquiry) => <Box component="li" key={enquiry.id}><MyEnquiry enquiry={enquiry} /></Box>)}
+  </Stack>
+);
+
 const EnquiryHistory = () => {
   const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
@@ -110,9 +129,7 @@ const EnquiryHistory = () => {
 
   return (
     <Stack spacing={2}>
-      <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>
-        {result.enquiries.map((enquiry) => <Box component="li" key={enquiry.id}><MyEnquiry enquiry={enquiry} /></Box>)}
-      </Stack>
+      <EnquiryList enquiries={result.enquiries} />
       {result.totalPages > 1 && (
         <Pagination count={result.totalPages} page={page} aria-label="Enquiry history pages"
           onChange={(_, nextPage) => { setResult(null); setPage(nextPage); }} />
@@ -121,16 +138,21 @@ const EnquiryHistory = () => {
   );
 };
 
-export default function MyEnquiriesPage() {
+export default function MyEnquiriesPage({ preview = false }) {
   const { user } = useAuth();
   return (
     <Container maxWidth="md" sx={{ py: { xs: 3, sm: 4 } }}>
       <PageSEO title="My Enquiries" type="noindex" />
-      <Button component={Link} to="/account" startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>
+      <Button component={Link} to={storefrontPreviewLink('/account')} startIcon={<ArrowBackIcon />} sx={{ mb: 1 }}>
         My Account
       </Button>
       <Typography component="h1" variant="h4" gutterBottom>My Enquiries</Typography>
-      {user?.id && <EnquiryHistory key={user.id} />}
+      {preview ? (
+        <Stack spacing={2}>
+          <Alert severity="info">Sample enquiry history</Alert>
+          <EnquiryList enquiries={PREVIEW_ENQUIRIES} />
+        </Stack>
+      ) : user?.id && <EnquiryHistory key={user.id} />}
     </Container>
   );
 }

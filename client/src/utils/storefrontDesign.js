@@ -126,6 +126,7 @@ const routeMatchers = [
   ['payment', ['/payment/:orderId']],
   ['auth', ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/verify-email-change', '/oauth/callback']],
   ['orders', ['/orders', '/account/orders/:id', '/account/orders/:id/invoice', '/account/orders/link-guest']],
+  ['my-enquiries', [registry.routes['my-enquiries'].path]],
   ['account', ['/account', '/profile']],
 ];
 

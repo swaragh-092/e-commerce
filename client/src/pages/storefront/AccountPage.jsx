@@ -28,6 +28,7 @@ import ActiveSessions from '../../components/storefront/ActiveSessions';
 import { INDIAN_STATES } from '../../utils/indianStates';
 import newsletterService from '../../services/newsletterService';
 import { PERMISSIONS } from '../../utils/permissions';
+import { isReadOnlyStorefrontPreview, storefrontPreviewLink } from '../../utils/previewStorage';
 
 const AccountPage = () => {
     const { user, updateProfile, refreshUser, hasPermission } = useContext(AuthContext);
@@ -50,8 +51,8 @@ const AccountPage = () => {
             <PageSEO title="My Account" type="noindex" />
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, mb: 2 }}>
                 <Typography variant="h4" component="h1">My Account</Typography>
-                {hasPermission(PERMISSIONS.ACCOUNT_SELF) && (
-                    <Button component={Link} to="/account/enquiries" variant="outlined">My Enquiries</Button>
+                {(isReadOnlyStorefrontPreview || hasPermission(PERMISSIONS.ACCOUNT_SELF)) && (
+                    <Button component={Link} to={storefrontPreviewLink('/account/enquiries')} variant="outlined">My Enquiries</Button>
                 )}
             </Box>
             <Paper sx={{ width: '100%', display: useSidebarLayout ? { xs: 'block', md: 'grid' } : 'block', gridTemplateColumns: useSidebarLayout ? '220px minmax(0, 1fr)' : undefined }}>

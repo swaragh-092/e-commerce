@@ -27,6 +27,19 @@ describe('composable storefront packages', () => {
       .toThrow(/mobile and desktop/);
   });
 
+  it('accepts a My Enquiries page template with standard sections around the required content', () => {
+    const design = {
+      schemaVersion: 1,
+      routes: { 'my-enquiries': 'history' },
+      templates: {
+        history: { route: 'my-enquiries', label: 'History', blocks: [{ id: 'intro', type: 'text', props: { title: 'Your history' } }, core] },
+      },
+    };
+    expect(() => assertStorefrontDesign(design)).not.toThrow();
+    design.templates.history.blocks.pop();
+    expect(() => assertStorefrontDesign(design)).toThrow(/requires a Main page content block/);
+  });
+
   it('requires all purchase dependencies in a split product and rejects cross-route blocks', () => {
     const blocks = ['product-summary', 'product-media', 'product-purchase'].map((type) => ({ id: type, type }));
     expect(() => assertStorefrontDesign(product(blocks))).not.toThrow();
