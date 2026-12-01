@@ -65,7 +65,7 @@ exports.updateStatus = async (req, res, next) => {
       throw new AppError('VALIDATION_ERROR', 400, 'Status is required');
     }
 
-    const enquiry = await enquiryService.updateStatus(id, status, req.user?.id);
+    const enquiry = await enquiryService.updateStatus(id, status, req.user?.id, { ipAddress: req.ip, userAgent: req.get('user-agent') });
     return success(res, { enquiry }, 'Enquiry status updated');
   } catch (err) {
     next(err);
@@ -83,7 +83,7 @@ exports.replyEnquiry = async (req, res, next) => {
       throw new AppError('VALIDATION_ERROR', 400, 'Reply message is required');
     }
 
-    const enquiry = await enquiryService.replyToEnquiry(id, trimmedReply, adminUserId);
+    const enquiry = await enquiryService.replyToEnquiry(id, trimmedReply, adminUserId, { ipAddress: req.ip, userAgent: req.get('user-agent') });
     return success(res, { enquiry }, 'Reply sent successfully');
   } catch (err) {
     next(err);

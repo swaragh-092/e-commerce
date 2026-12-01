@@ -19,6 +19,7 @@ const {
     Category,
     Brand,
 } = require('../index');
+const AuditService = require('../audit/audit.service');
 const AppError = require('../../utils/AppError');
 const { getVariantUnitPrice } = require('../product/product.pricing');
 const { resolveProvider } = require('./providers');
@@ -1644,47 +1645,43 @@ const listRules = () => ShippingRule.findAll({
     order: [['priority', 'DESC'], ['createdAt', 'DESC']],
 });
 
-const createRule = async (payload, userId) => {
-    const rule = await ShippingRule.create(payload);
+const recordRuleChange = async (ruleId, userId, action, before, after, auditContext, transaction) => {
     await ShippingRuleHistory.create({
-        ruleId: rule.id,
+        ruleId,
         changedBy: userId,
-        changeType: 'create',
-        oldValue: null,
-        newValue: rule.toJSON(),
-    });
-    return rule;
+        changeType: action.toLowerCase(),
+        oldValue: before,
+        newValue: after,
+    }, { transaction });
+    await AuditService.log({
+        userId, action, entity: 'ShippingRule', entityId: ruleId,
+        changes: { before, after },
+        ipAddress: auditContext.ipAddress, userAgent: auditContext.userAgent,
+    }, transaction, { required: true });
 };
 
-const updateRule = async (id, payload, userId) => {
-    const rule = await ShippingRule.findByPk(id);
-    if (!rule) throw new AppError('NOT_FOUND', 404, 'Shipping rule not found');
-    const oldValue = rule.toJSON();
-    await rule.update(payload);
-    await ShippingRuleHistory.create({
-        ruleId: rule.id,
-        changedBy: userId,
-        changeType: 'update',
-        oldValue,
-        newValue: rule.toJSON(),
-    });
+const createRule = (payload, userId, auditContext = {}) => sequelize.transaction(async (transaction) => {
+    const rule = await ShippingRule.create(payload, { transaction });
+    await recordRuleChange(rule.id, userId, 'CREATE', null, rule.toJSON(), auditContext, transaction);
     return rule;
-};
+});
 
-const deleteRule = async (id, userId) => {
-    const rule = await ShippingRule.findByPk(id);
+const updateRule = (id, payload, userId, auditContext = {}) => sequelize.transaction(async (transaction) => {
+    const rule = await ShippingRule.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!rule) throw new AppError('NOT_FOUND', 404, 'Shipping rule not found');
-    const oldValue = rule.toJSON();
-    await ShippingRuleHistory.create({
-        ruleId: rule.id,
-        changedBy: userId,
-        changeType: 'delete',
-        oldValue,
-        newValue: null,
-    });
-    await rule.destroy();
+    const before = rule.toJSON();
+    await rule.update(payload, { transaction });
+    await recordRuleChange(id, userId, 'UPDATE', before, rule.toJSON(), auditContext, transaction);
+    return rule;
+});
+
+const deleteRule = (id, userId, auditContext = {}) => sequelize.transaction(async (transaction) => {
+    const rule = await ShippingRule.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!rule) throw new AppError('NOT_FOUND', 404, 'Shipping rule not found');
+    await recordRuleChange(id, userId, 'DELETE', rule.toJSON(), null, auditContext, transaction);
+    await rule.destroy({ transaction });
     return { id };
-};
+});
 
 const validateQuoteForOrder = async (userId, payload) => {
     let quote;

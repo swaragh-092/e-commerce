@@ -238,6 +238,11 @@ router.put('/internal-rules/:id/delegations/:userId', wrap(async (req, user) => 
     await a.sql(`INSERT INTO admin_alert_delegations VALUES (:id,:user,CAST(:fields AS jsonb),CAST(:audience AS jsonb))
       ON CONFLICT (rule_id,user_id) DO UPDATE SET fields = EXCLUDED.fields, audience = EXCLUDED.audience RETURNING rule_id`,
     { id: rule.id, user: recipient, fields: a.json(fields), audience: a.json(audience) }, transaction);
+    await db().AuditLog.create({
+      userId: user.id, action: 'UPDATE', entity: 'NotificationRule', entityId: rule.id,
+      changes: { operation: 'grant_delegation', recipientUserId: recipient, fields, audience },
+      ipAddress: req.ip, userAgent: req.get('user-agent'),
+    }, { transaction });
     return {};
   });
 }));
@@ -246,7 +251,13 @@ router.delete('/internal-rules/:id/delegations/:userId', wrap(async (req, user) 
   const recipient = a.valid(a.uuid.required(), req.params.userId);
   return db().sequelize.transaction(async transaction => {
     const rule = await ruleById(req.params.id, transaction);
-    await a.sql('DELETE FROM admin_alert_delegations WHERE rule_id = :id AND user_id = :user RETURNING rule_id', { id: rule.id, user: recipient }, transaction);
+    const removed = await a.one('DELETE FROM admin_alert_delegations WHERE rule_id = :id AND user_id = :user RETURNING rule_id',
+      { id: rule.id, user: recipient }, transaction);
+    if (removed) await db().AuditLog.create({
+      userId: user.id, action: 'UPDATE', entity: 'NotificationRule', entityId: rule.id,
+      changes: { operation: 'remove_delegation', recipientUserId: recipient },
+      ipAddress: req.ip, userAgent: req.get('user-agent'),
+    }, { transaction });
     return {};
   });
 }));

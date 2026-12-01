@@ -83,7 +83,7 @@ async function createCard(purchase, balance, expires, transaction) {
     return id;
 }
 
-async function issueManually({ id, actor, reason, amount, recipientEmail, message }) {
+async function issueManually({ id, actor, reason, amount, recipientEmail, message }, auditContext = {}) {
     const shop = await require('../settings/settings.service').getByGroup('general');
     if (String(shop.currency || 'INR').toUpperCase() !== 'INR') {
         throw new AppError('GIFT_CARD_UNAVAILABLE', 403, 'Manual gift cards require an INR store.');
@@ -109,6 +109,11 @@ async function issueManually({ id, actor, reason, amount, recipientEmail, messag
         const expiry = settings.validity_days ? new Date(+issued.created_at + settings.validity_days * day) : null;
         const card = await createCard(id, paise, expiry, transaction);
         await entry(card, 'manual_issue', id, paise, 0, transaction, actor, reason);
+        await require('../audit/audit.service').log({
+            userId: actor, action: 'CREATE', entity: 'GiftCardPurchase', entityId: id,
+            changes: { operation: 'issue', amount, currency: 'INR' },
+            ipAddress: auditContext.ipAddress, userAgent: auditContext.userAgent,
+        }, transaction, { required: true });
         await query("INSERT INTO gift_card_deliveries (purchase_id, kind, due_at) VALUES ($id, 'recipient', now())", { id }, transaction);
         return { id };
     });

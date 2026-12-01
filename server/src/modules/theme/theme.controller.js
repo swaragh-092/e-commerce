@@ -51,7 +51,7 @@ const importTheme = async (req, res, next) => {
   try {
     const { error, value } = importRequestSchema.validate(req.body);
     if (error) return res.status(400).json({ success: false, message: error.details[0].message });
-    const pkg = await ThemeService.importToLibrary(value.packageData, req.user.id);
+    const pkg = await ThemeService.importToLibrary(value.packageData, req.user.id, { ipAddress: req.ip, userAgent: req.headers?.['user-agent'] });
     return success(res, pkg, 'Theme imported to library');
   } catch (err) { next(err); }
 };

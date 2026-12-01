@@ -523,7 +523,6 @@ const updateKey = async (key, value, group, actingUserId, actingUser = null) => 
     // Look up by (key, group) to avoid cross-group collisions for shared key names.
     let setting = await Setting.findOne({ where: { key, group }, transaction: t, ...(key === 'unitCatalog' ? { lock: true } : {}) });
     await ensureUnitCatalogChangesAllowed(key, value, setting?.value, t);
-    let before = setting ? setting.toJSON() : null;
 
     if (isMaskedSecretPlaceholder(value)) return null;
 
@@ -549,7 +548,7 @@ const updateKey = async (key, value, group, actingUserId, actingUser = null) => 
                 action: ACTIONS.UPDATE,
                 entity: ENTITIES.SETTING,
                 entityId: key,
-                changes: { before, after: setting.toJSON() }
+                changes: { group: resolvedGroup, key, valueChanged: true }
             }, t);
         }
     } catch(err) {

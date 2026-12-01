@@ -54,7 +54,7 @@ const setup = async (userId) => {
   return { qrCodeDataUrl, otpauth, secret };
 };
 
-const enable = async (userId, totpCode, { createSession = false, ipAddress } = {}) => {
+const enable = async (userId, totpCode, { createSession = false, ipAddress, userAgent } = {}) => {
   const user = await User.scope('withPassword').findByPk(userId);
   if (!user) throw new AppError('NOT_FOUND', 404, 'User not found');
   if (user.twoFactorEnabled) throw new AppError('VALIDATION_ERROR', 400, '2FA is already enabled');
@@ -90,6 +90,10 @@ const enable = async (userId, totpCode, { createSession = false, ipAddress } = {
     if (createSession) tokens = await replacementSession(locked, transaction, ipAddress);
   });
 
+  await require('../audit/audit.service').log({
+    userId, action: 'STATUS_CHANGE', entity: 'User', entityId: userId,
+    changes: { operation: 'enable_mfa' }, ipAddress, userAgent,
+  });
   AccountEvents.emit('2fa_enabled', { userId });
 
   // Return plain codes ONCE — user must save them

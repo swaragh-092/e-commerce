@@ -1,4 +1,5 @@
 'use strict';
+const { auditLog } = require('../audit/audit.middleware');
 
 const express = require('express');
 const router = express.Router();
@@ -17,8 +18,8 @@ const categoryAttributeManage = [authenticate, authorizePermissions(PERMISSIONS.
 // --- Category-Attribute linking ---
 router.get('/:id/attributes', ...categoryAttributeRead, validate(uuidCsvParamSchema, 'params'), controller.getCategoryAttributes);
 
-router.post('/:id/attributes', ...categoryAttributeManage, validate(idParamSchema, 'params'), validate(linkAttributeSchema), controller.linkAttributeToCategory);
-router.delete('/:id/attributes/:attrId', ...categoryAttributeManage, validate(idAndAttrIdParamSchema, 'params'), controller.unlinkAttributeFromCategory);
+router.post('/:id/attributes', ...categoryAttributeManage, validate(idParamSchema, 'params'), validate(linkAttributeSchema), auditLog('Category', { action: 'UPDATE', changes: () => ({ operation: 'link_attribute' }) }), controller.linkAttributeToCategory);
+router.delete('/:id/attributes/:attrId', ...categoryAttributeManage, validate(idAndAttrIdParamSchema, 'params'), auditLog('Category', { action: 'UPDATE', changes: (req) => ({ unlinkedAttributeId: req.params.attrId }) }), controller.unlinkAttributeFromCategory);
 
 
 module.exports = router;

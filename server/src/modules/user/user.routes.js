@@ -1,5 +1,6 @@
 'use strict';
 
+const { auditLog } = require('../audit/audit.middleware');
 const router = require('express').Router();
 const { authenticate, optionalAuth } = require('../../middleware/auth.middleware');
 const { authorizePermissions } = require('../../middleware/role.middleware');
@@ -39,8 +40,8 @@ router.post('/me/cancel-deletion', authenticate, authorizePermissions(PERMISSION
 
 // Session Management
 router.get('/me/sessions', authenticate, authorizePermissions(PERMISSIONS.ACCOUNT_SELF), userController.getSessions);
-router.delete('/me/sessions/:id', authenticate, authorizePermissions(PERMISSIONS.ACCOUNT_SELF), validate(idParamSchema, 'params'), userController.revokeSession);
-router.delete('/me/sessions', authenticate, authorizePermissions(PERMISSIONS.ACCOUNT_SELF), userController.revokeAllOtherSessions);
+router.delete('/me/sessions/:id', authenticate, authorizePermissions(PERMISSIONS.ACCOUNT_SELF), validate(idParamSchema, 'params'), auditLog('Session', { action: 'SESSION_REVOKED' }), userController.revokeSession);
+router.delete('/me/sessions', authenticate, authorizePermissions(PERMISSIONS.ACCOUNT_SELF), auditLog('Session', { action: 'SESSION_REVOKED', entityId: (req) => req.user.id, changes: (_, result) => ({ revoked: result.revoked }), shouldLog: (_, result) => result.revoked > 0 }), userController.revokeAllOtherSessions);
 
 // Phone Change (OTP verified)
 router.post('/me/phone/request', authenticate, authorizePermissions(PERMISSIONS.ACCOUNT_SELF), otpSendLimiter, validate(require('./user.validation').phoneChangeRequestSchema), userController.requestPhoneChange);
@@ -67,7 +68,7 @@ router.put('/me/addresses/:id/default', authenticate, authorizePermissions(PERMI
 router.get('/', authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_READ), validate(listUsersQuerySchema, 'query'), userController.list);
 router.get('/:id', authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_READ), validate(idParamSchema, 'params'), userController.getOne);
 router.put('/:id/status', authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_MANAGE), validate(idParamSchema, 'params'), validate(updateStatusSchema), userController.updateStatus);
-router.post('/:id/force-logout', authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_MANAGE), validate(idParamSchema, 'params'), userController.forceLogout);
+router.post('/:id/force-logout', authenticate, authorizePermissions(PERMISSIONS.CUSTOMERS_MANAGE), validate(idParamSchema, 'params'), auditLog('User', { action: 'SESSION_REVOKED', changes: () => ({ operation: 'force_logout' }) }), userController.forceLogout);
 
 
 module.exports = router;
