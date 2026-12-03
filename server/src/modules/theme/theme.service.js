@@ -942,6 +942,14 @@ const exportCurrent = async (options = {}, draftRevision, draftKey) => {
   return pkg;
 };
 
+const getTemplateSource = async ({ slug, name, version }, transaction) => {
+  const builtin = loadBuiltinFiles().some((theme) => theme.meta.slug === slug &&
+    theme.meta.name === name && theme.meta.version === version);
+  if (builtin) return { kind: 'builtin', slug, name };
+  const saved = await ThemePackage.findOne({ where: { slug, name, version }, attributes: ['id'], transaction });
+  return saved ? { kind: 'library', slug, name, packageId: saved.id } : { kind: 'package', slug, name };
+};
+
 const stageDraft = async (packageData, { scopes, replaceDemoContent }, user) => {
   const validated = validatePackage(packageData);
   if (scopes.includes('dataSources')) {
@@ -951,12 +959,12 @@ const stageDraft = async (packageData, { scopes, replaceDemoContent }, user) => 
   const rows = buildSettingsRows(pkg, scopes, replaceDemoContent);
   if (!rows.length) throw new AppError('VALIDATION_ERROR', 400, 'No design settings to stage for the selected scopes.');
 
-  const { slug, name, version } = pkg.meta;
-  const builtin = loadBuiltinFiles().find((theme) => theme.meta.slug === slug &&
-    theme.meta.name === name && theme.meta.version === version);
-  const saved = builtin ? null : await ThemePackage.findOne({ where: { slug, name, version }, attributes: ['id'] });
-  const templateSource = { name, kind: builtin ? 'builtin' : saved ? 'library' : 'package' };
-  return DesignDraftService.saveDraft({ settings: rows }, user, { merge: true, templateSource });
+  const templateSource = await getTemplateSource(pkg.meta);
+  if (scopes.includes('storefrontDesign')) {
+    rows.push({ group: design.group, key: design.templateSourceKey, value: templateSource });
+  }
+  const { kind, name } = templateSource;
+  return DesignDraftService.saveDraft({ settings: rows }, user, { merge: true, templateSource: { kind, name } });
 };
 
 const apply = async (packageData, applyOptions, user) => {
@@ -975,6 +983,10 @@ const apply = async (packageData, applyOptions, user) => {
     const dataSourceRefs = scopes.includes('dataSources') ? await upsertTemplateDataSources(pkg, user, t) : [];
     const { pkg: resolved } = changesDesign ? await resolveDesignReferences(pkg, t) : { pkg };
     const rows = buildSettingsRows(resolved, scopes, replaceDemoContent, dataSourceRefs);
+    if (changesDesign) {
+      const templateSource = await getTemplateSource(pkg.meta, t);
+      rows.push({ group: design.group, key: design.templateSourceKey, value: templateSource });
+    }
 
     if (!rows.length && !dataSourceRefs.length) throw new AppError('VALIDATION_ERROR', 400, 'No settings or data sources to apply for selected scopes.');
 

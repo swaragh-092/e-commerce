@@ -1,6 +1,6 @@
 'use strict';
 
-const { registry, target } = require('./storefrontDesign');
+const { registry, target, isTemplateSource } = require('./storefrontDesign');
 const { isReactThemeTarget } = require('./reactThemes');
 const DESIGN_DRAFT_KEY = 'store';
 
@@ -33,7 +33,7 @@ const DESIGN_DRAFT_GROUPS = Object.freeze([
 const isDesignDraftTarget = (group, key) => (
   DESIGN_DRAFT_GROUPS.includes(group)
   && (group !== 'advanced' || key === 'customCSS')
-  && (group !== registry.group || target(group, key) || isReactThemeTarget(group, key))
+  && (group !== registry.group || target(group, key) || isTemplateSource(group, key) || isReactThemeTarget(group, key))
 );
 
 module.exports = {

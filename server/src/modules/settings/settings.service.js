@@ -12,7 +12,7 @@ const { getPermissionsForUser, PERMISSIONS } = require('../../config/permissions
 const { invalidateFeature } = require('../../middleware/featureGate.middleware');
 const { DESIGN_SETTINGS_GROUPS, isDesignSettingTarget } = require('./designSettings');
 const { isReactThemeTarget, assertReactThemeSetting } = require('./reactThemes');
-const { registry: storefrontDesign, target: isStorefrontDesign, assertStorefrontDesign } = require('./storefrontDesign');
+const { registry: storefrontDesign, target: isStorefrontDesign, isTemplateSource, assertStorefrontDesign, assertTemplateSource } = require('./storefrontDesign');
 const {
   PUBLIC_SETTING_GROUP_NAMES,
   pickPublicSettings,
@@ -587,10 +587,12 @@ const bulkUpdate = async (settingsInput, actingUserId, actingUser = null, option
     for (const setting of settingsArray) {
         if (setting.group === storefrontDesign.group) {
             const reactThemeSetting = isReactThemeTarget(setting.group, setting.key);
-            if (!allowStorefrontDesign || !outerTransaction || (!isStorefrontDesign(setting.group, setting.key) && !reactThemeSetting)) {
+            const templateSourceSetting = isTemplateSource(setting.group, setting.key);
+            if (!allowStorefrontDesign || !outerTransaction || (!isStorefrontDesign(setting.group, setting.key) && !reactThemeSetting && !templateSourceSetting)) {
                 throw new AppError('VALIDATION_ERROR', 400, 'Publish storefront layouts through Store Designer.');
             }
             if (reactThemeSetting) assertReactThemeSetting(setting.key, setting.value);
+            else if (templateSourceSetting) assertTemplateSource(setting.value);
             else assertStorefrontDesign(setting.value);
         }
         validateUnitCatalogSetting(setting.key, setting.value, setting.group);

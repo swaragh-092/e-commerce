@@ -27,6 +27,7 @@ import { getDesignDraft, saveDesignDraft } from '../../services/settingsService'
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import { useAuth } from '../../hooks/useAuth';
 import { PERMISSIONS } from '../../utils/permissions';
+import { getStorefrontDesign, registry } from '../../utils/storefrontDesign';
 
 // ─── localStorage helpers for favorites & recently viewed ────────────────────
 
@@ -71,6 +72,29 @@ const registeredTemplates = reactThemes.map(theme => ({
     version: theme.version, previewImage: theme.asset(theme.thumbnail),
   },
 }));
+
+function getPublishedTemplateKey(settings, builtinPackages) {
+  const reactThemeId = settings?.[themeGroup]?.[themeSelection];
+  if (reactThemeId) return `react:${reactThemeId}`;
+
+  const source = settings?.[registry.group]?.[registry.templateSourceKey];
+  if (source?.kind === 'builtin') return source.slug;
+  if (source?.kind === 'library') return `library:${source.packageId}`;
+  if (source) return null;
+
+  // Older installs only recorded the layout. Compare active layout IDs so edits to blocks don't hide the badge.
+  const live = getStorefrontDesign(settings);
+  if (!live) return null;
+  const matches = builtinPackages.filter(({ storefrontDesign }) => {
+    const shell = Object.entries(storefrontDesign?.shell || {});
+    const routes = Object.entries(storefrontDesign?.routes || {});
+    const home = routes.filter(([route]) => route === 'home');
+    const defaults = home.length ? home : routes;
+    return (shell.length || defaults.length) && shell.every(([region, id]) => live.shell?.[region] === id)
+      && defaults.every(([route, id]) => live.routes?.[route] === id);
+  });
+  return matches.length === 1 ? templateKey(matches[0]) : null;
+}
 
 async function loadTemplateLibrary() {
   const first = await themeService.getLibraryThemes({ pageSize: 50 });
@@ -288,6 +312,13 @@ const ThemeGalleryPage = () => {
   };
 
   useEffect(() => { fetchData(); }, []);
+
+  useEffect(() => {
+    if (!refreshSettings) return undefined;
+    const refreshOnFocus = () => { void refreshSettings(); };
+    window.addEventListener('focus', refreshOnFocus);
+    return () => window.removeEventListener('focus', refreshOnFocus);
+  }, [refreshSettings]);
 
   useEffect(() => {
     if (!settings || !activations.length) {
@@ -518,6 +549,7 @@ const ThemeGalleryPage = () => {
 
   const libraryTab = tab === 1;
   const builtins = [...registeredTemplates, ...builtinThemes];
+  const publishedTemplateKey = getPublishedTemplateKey(settings, builtinThemes);
   const source = libraryTab ? libraryThemes : builtins;
   const showCatalogue = tab === 0 || libraryTab;
   const filtered = filterTemplates(source).filter((template) => !showFavoritesOnly || favorites.includes(templateKey(template)));
@@ -629,7 +661,7 @@ const ThemeGalleryPage = () => {
                       ? () => requestDeleteTemplate(template) : undefined}
                     onDownload={() => downloadSource(template)} downloadBusy={downloadingKey !== null}
                     downloading={downloadingKey === key}
-                    published={Boolean(template.reactTheme && settings?.[themeGroup]?.[themeSelection] === template.reactTheme.id)}
+                    published={key === publishedTemplateKey}
                     compareControl={sourceOnly ? undefined : renderCompareSelection(template)} />
                 </Grid>;
               })}
