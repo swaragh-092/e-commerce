@@ -6,6 +6,9 @@ const notificationService = require('../notification/notification.service');
 const settingsService = require('../settings/settings.service');
 const AppError = require('../../utils/AppError');
 const logger = require('../../utils/logger');
+const { createEnquirySchema } = require('./enquiry.validation');
+
+const emailSchema = createEnquirySchema.extract('email');
 
 const parseRecipientList = (value) => String(value || '')
   .split(',')
@@ -23,7 +26,7 @@ const uniqueEmails = (values) => {
   const seen = new Set();
   return values
     .map(extractEmailAddress)
-    .filter((email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email || ''))
+    .filter((email) => !emailSchema.validate(email).error)
     .filter((email) => {
       const key = email.toLowerCase();
       if (seen.has(key)) return false;
@@ -119,8 +122,7 @@ class EnquiryService {
       throw new AppError('VALIDATION_ERROR', 400, 'Name, email, and message are required.');
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (emailSchema.validate(email).error) {
       throw new AppError('VALIDATION_ERROR', 400, 'Invalid email format.');
     }
 

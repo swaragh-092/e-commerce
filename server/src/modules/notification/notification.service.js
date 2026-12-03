@@ -1,11 +1,11 @@
 'use strict';
 
-const handlebars = require('handlebars');
 const { Op } = require('sequelize');
 const { sequelize, NotificationTemplate, NotificationLog, NotificationQueue, InventoryAlert } = require('../index');
 const { dispatch } = require('./notification.dispatcher');
 const logger = require('../../utils/logger');
 const AppError = require('../../utils/AppError');
+const { renderNotificationTemplate } = require('./notificationTemplateRenderer');
 
 const INVENTORY_ALERT_TEMPLATE = 'inventory_alert_digest';
 const INVENTORY_ALERT_RETRY_DELAY_MS = 15 * 60 * 1000;
@@ -96,9 +96,9 @@ const compileTemplate = async (template, variables = {}) => {
         mergedVariables.admin_order_url = `${admin}/admin/orders/${id}`;
         mergedVariables.payment_recovery_url = `${storefront}/payment/failure?orderId=${id}`;
     }
-    const subject = handlebars.compile(template.subject || '')(mergedVariables);
-    const html = handlebars.compile(template.bodyHtml || '')(mergedVariables);
-    const text = handlebars.compile(template.bodyText || '', { noEscape: true })(mergedVariables);
+    const subject = renderNotificationTemplate(template.subject ?? '', mergedVariables);
+    const html = renderNotificationTemplate(template.bodyHtml ?? '', mergedVariables);
+    const text = renderNotificationTemplate(template.bodyText ?? '', mergedVariables, false);
     return { subject, html, text };
 };
 

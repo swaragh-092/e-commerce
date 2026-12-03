@@ -4,6 +4,7 @@ const { NotificationTemplate } = require('../index');
 const { success, error } = require('../../utils/response');
 const AppError = require('../../utils/AppError');
 const NotificationService = require('./notification.service');
+const { prepareNotificationTemplate } = require('./notificationTemplateRenderer');
 const { DEFAULTS, TEMPLATE_VARIABLES, SAMPLE_VARIABLES } = require('./notification.defaults');
 const { TEMPLATE_VARIABLES: LIFECYCLE_TEMPLATE_VARIABLES } = require('./notification.lifecycleDefaults');
 
@@ -76,6 +77,9 @@ const updateTemplate = async (req, res, next) => {
     });
     if (!template) throw new AppError('NOT_FOUND', 404, `Template '${req.params.name}' (${channel}) not found`);
 
+    for (const source of [subject, bodyHtml, bodyText]) {
+      if (source !== undefined) prepareNotificationTemplate(source ?? '');
+    }
     await template.update({
       ...(subject    !== undefined && { subject }),
       ...(bodyHtml   !== undefined && { bodyHtml }),
