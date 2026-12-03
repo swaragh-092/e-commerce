@@ -89,6 +89,18 @@ describe('ThemeGalleryPage permission gating', () => {
     expect(screen.getByLabelText('Sort by')).toBeInTheDocument();
   });
 
+  it('opens the built-in template authoring guide for read-only viewers', async () => {
+    perms.current = grant(false);
+    render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'How to create a built-in template' }));
+
+    const guide = within(screen.getByRole('dialog', { name: 'Create a built-in template' }));
+    expect(guide.getByRole('heading', { name: 'React theme' })).toBeVisible();
+    expect(guide.getByRole('heading', { name: 'JSON layout package' })).toBeVisible();
+    fireEvent.click(guide.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('lists the React template with other built-ins and offers developer source downloads', async () => {
     render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
     await screen.findByRole('tab', BUILTIN_TAB);

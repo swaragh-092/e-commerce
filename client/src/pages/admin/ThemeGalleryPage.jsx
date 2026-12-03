@@ -22,6 +22,7 @@ import ThemeHistoryPanel from '../../components/admin/themes/ThemeHistoryPanel';
 import ThemeDetailModal from '../../components/admin/themes/ThemeDetailModal';
 import SaveAsTemplateDialog from '../../components/admin/themes/SaveAsTemplateDialog';
 import NamedDraftsPanel from '../../components/admin/themes/NamedDraftsPanel';
+import TemplateAuthoringHelp from '../../components/admin/themes/TemplateAuthoringHelp';
 import { updateSettings } from '../../services/adminService';
 import { getDesignDraft, saveDesignDraft } from '../../services/settingsService';
 import { getApiErrorMessage } from '../../utils/apiErrors';
@@ -586,7 +587,10 @@ const ThemeGalleryPage = () => {
     <Box sx={{ px: { xs: 1, md: 3 }, py: { xs: 2, md: 3 }, maxWidth: 1540, mx: 'auto', minWidth: 0 }}>
       <Stack direction={{ xs: 'column', md: 'row' }} gap={2} alignItems={{ xs: 'flex-start', md: 'center' }} justifyContent="space-between" sx={{ mb: 2.5 }}>
         <Box>
-          <Typography variant="h4" component="h1" fontWeight={800} sx={{ fontSize: { xs: '1.6rem', md: '2rem' } }}>Store Templates</Typography>
+          <Stack direction="row" spacing={0.25} alignItems="center">
+            <Typography variant="h4" component="h1" fontWeight={800} sx={{ fontSize: { xs: '1.6rem', md: '2rem' } }}>Store Templates</Typography>
+            <TemplateAuthoringHelp />
+          </Stack>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
             Choose a starting design for your storefront. Preview it, customize a draft, then publish when it’s ready.
           </Typography>
