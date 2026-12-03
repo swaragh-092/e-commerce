@@ -56,11 +56,14 @@ describe('SEO regression coverage', () => {
     db.SeoOverride.findAll.mockResolvedValue([
       { path: '/products/visible', noIndex: true },
       { path: '/admin', noIndex: false },
+      { path: '/account/enquiries', noIndex: false },
       { path: '/products/draft', noIndex: false },
       { path: '/made-up-route', noIndex: false },
     ]);
     const xml = await seo.generateSitemap();
     for (const path of ['/admin', '/products/visible', '/products/draft', '/made-up-route']) expect(xml).not.toContain(`https://shop.test${path}</loc>`);
+    expect(xml).not.toContain('/account/enquiries</loc>');
+    expect(await seo.getMetadataByPath('/account/enquiries')).toMatchObject({ noIndex: true });
     expect(xml).toContain('<loc>https://shop.test/</loc>');
   });
   it('includes only enabled public content types and applies publication filters', async () => {

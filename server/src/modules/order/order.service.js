@@ -2941,29 +2941,25 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
             });
         }
 
-        try {
-            if (AuditService && AuditService.log) {
-                await AuditService.log({
-                    userId:   actingUserId,
-                    action:   ACTIONS.CREATE,
-                    entity:   'Fulfillment',
-                    entityId: fulfillment.id,
-                    changes:  {
-                        orderId,
-                        trackingNumber: awbCode,
-                        trackingUrl,
-                        expectedDeliveryDate: effectiveExpectedDeliveryDate,
-                        shipmentId: shipment.id,
-                        fulfillmentStatus: finalStatus === SHIPMENT_DEFAULT_STATUS ? 'pending' : finalStatus,
-                        newOrderShippingStatus: newStatus,
-                        method: auditContext?.method,
-                        path: auditContext?.path,
-                    },
-                    ipAddress: auditContext?.ip,
-                    userAgent: auditContext?.userAgent,
-                });
-            }
-        } catch (err) {}
+        await AuditService.log({
+            userId:   actingUserId,
+            action:   ACTIONS.CREATE,
+            entity:   'Fulfillment',
+            entityId: fulfillment.id,
+            changes:  {
+                orderId,
+                trackingNumber: awbCode,
+                trackingUrl,
+                expectedDeliveryDate: effectiveExpectedDeliveryDate,
+                shipmentId: shipment.id,
+                fulfillmentStatus: finalStatus === SHIPMENT_DEFAULT_STATUS ? 'pending' : finalStatus,
+                newOrderShippingStatus: newStatus,
+                method: auditContext?.method,
+                path: auditContext?.path,
+            },
+            ipAddress: auditContext?.ip,
+            userAgent: auditContext?.userAgent,
+        }, t, { required: true });
 
         fulfillment.setDataValue('shipments', [shipment]);
         return {
@@ -3124,24 +3120,20 @@ const updateStatus = async (id, status, actingUserId, auditContext = null) => {
             }
         }
 
-        try {
-            if (AuditService && AuditService.log) {
-                await AuditService.log({
-                    userId: actingUserId,
-                    action: 'STATUS_CHANGE',
-                    entity: 'Order',
-                    entityId: id,
-                    changes: { 
-                        before: beforeStatus, 
-                        after: status,
-                        method: auditContext?.method,
-                        path: auditContext?.path
-                    },
-                    ipAddress: auditContext?.ip,
-                    userAgent: auditContext?.userAgent,
-                });
-            }
-        } catch(err) {}
+        await AuditService.log({
+            userId: actingUserId,
+            action: 'STATUS_CHANGE',
+            entity: 'Order',
+            entityId: id,
+            changes: {
+                before: beforeStatus,
+                after: status,
+                method: auditContext?.method,
+                path: auditContext?.path
+            },
+            ipAddress: auditContext?.ip,
+            userAgent: auditContext?.userAgent,
+        }, t, { required: true });
         
         orderRecord = await Order.findByPk(id, {
             include: HEAVY_ORDER_INCLUDE,
@@ -3399,25 +3391,21 @@ const updateFulfillmentStatus = async (orderId, fulfillmentId, status, actingUse
         await syncCodPaymentIfDelivered(order, t, actingUserId);
         await syncOrderClosureIfComplete(order, t, actingUserId);
 
-        try {
-            if (AuditService && AuditService.log) {
-                await AuditService.log({
-                    userId: actingUserId,
-                    action: 'STATUS_CHANGE',
-                    entity: 'Fulfillment',
-                    entityId: fulfillment.id,
-                    changes: { 
-                        before: oldStatus, 
-                        after: nextShipmentStatus, 
-                        orderShippingStatus: derivedShippingStatus,
-                        method: auditContext?.method,
-                        path: auditContext?.path
-                    },
-                    ipAddress: auditContext?.ip,
-                    userAgent: auditContext?.userAgent,
-                });
-            }
-        } catch (err) {}
+        await AuditService.log({
+            userId: actingUserId,
+            action: 'STATUS_CHANGE',
+            entity: 'Fulfillment',
+            entityId: fulfillment.id,
+            changes: {
+                before: oldStatus,
+                after: nextShipmentStatus,
+                orderShippingStatus: derivedShippingStatus,
+                method: auditContext?.method,
+                path: auditContext?.path
+            },
+            ipAddress: auditContext?.ip,
+            userAgent: auditContext?.userAgent,
+        }, t, { required: true });
     });
 
     return getOrderById(orderId, actingUserId, true);
@@ -3660,24 +3648,20 @@ const updateShipmentStatus = async (orderId, shipmentId, payload, actingUserId, 
         await syncCodPaymentIfDelivered(order, t, actingUserId);
         await syncOrderClosureIfComplete(order, t, actingUserId);
 
-        try {
-            if (AuditService && AuditService.log) {
-                await AuditService.log({
-                    userId: actingUserId,
-                    action: 'STATUS_CHANGE',
-                    entity: 'Shipment',
-                    entityId: shipment.id,
-                    changes: { 
-                        before, 
-                        after: status,
-                        method: auditContext?.method,
-                        path: auditContext?.path
-                    },
-                    ipAddress: auditContext?.ip,
-                    userAgent: auditContext?.userAgent,
-                });
-            }
-        } catch (err) {}
+        await AuditService.log({
+            userId: actingUserId,
+            action: 'STATUS_CHANGE',
+            entity: 'Shipment',
+            entityId: shipment.id,
+            changes: {
+                before,
+                after: status,
+                method: auditContext?.method,
+                path: auditContext?.path
+            },
+            ipAddress: auditContext?.ip,
+            userAgent: auditContext?.userAgent,
+        }, t, { required: true });
     });
 
     await queueShipmentNotification(orderId, queuedStatus, queuedShipment || {});
@@ -3888,24 +3872,20 @@ const updatePutBackStatus = async (orderId, returnId, status, actingUserId, isAd
         await syncPutBackCache(order, t, actingUserId);
         await syncOrderClosureIfComplete(order, t, actingUserId);
 
-        try {
-            if (AuditService && AuditService.log) {
-                await AuditService.log({
-                    userId: actingUserId,
-                    action: 'STATUS_CHANGE',
-                    entity: record.type === 'replacement' ? 'Replacement' : 'Return',
-                    entityId: record.id,
-                    changes: { 
-                        before, 
-                        after: nextStatus,
-                        method: auditContext?.method,
-                        path: auditContext?.path
-                    },
-                    ipAddress: auditContext?.ip,
-                    userAgent: auditContext?.userAgent,
-                });
-            }
-        } catch (err) {}
+        await AuditService.log({
+            userId: actingUserId,
+            action: 'STATUS_CHANGE',
+            entity: record.type === 'replacement' ? 'Replacement' : 'Return',
+            entityId: record.id,
+            changes: {
+                before,
+                after: nextStatus,
+                method: auditContext?.method,
+                path: auditContext?.path
+            },
+            ipAddress: auditContext?.ip,
+            userAgent: auditContext?.userAgent,
+        }, t, { required: true });
 
         return OrderReturn.findByPk(record.id, {
             include: [{ model: OrderReturnItem, as: 'items' }],

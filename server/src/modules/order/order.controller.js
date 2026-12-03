@@ -125,8 +125,6 @@ const updateStatus = async (req, res, next) => {
     }
     const auditContext = { userId: req.user?.id, ip: req.ip, userAgent: req.get('User-Agent'), method: req.method, path: req.originalUrl };
     const order = await OrderService.updateStatus(req.params.id, req.validated.status, req.user.id, auditContext);
-    req._auditAction = 'STATUS_CHANGE';
-    req._auditChanges = { status: req.validated.status };
     return success(res, order, 'Order status updated');
   } catch (err) {
     next(err);

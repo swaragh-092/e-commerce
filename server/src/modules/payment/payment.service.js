@@ -916,7 +916,8 @@ const markOrderPaid = async ({ orderId, provider, transactionId, metadata = {}, 
             lock: t.LOCK.UPDATE,
         });
         const paymentAttemptExpired = Boolean(payment?.expiresAt && new Date(payment.expiresAt).getTime() <= Date.now());
-        const paymentWasAlreadyPaid = payment?.status === 'paid_online';
+        const previousPaymentStatus = payment?.status;
+        const paymentWasAlreadyPaid = previousPaymentStatus === 'paid_online';
         const refundedPayment = ['refunded', 'partially_refunded'].includes(payment?.status);
         const previousCaptureId = payment?.metadata?.cfPaymentId;
         const incomingCaptureId = metadata.cfPaymentId;
@@ -984,7 +985,7 @@ const markOrderPaid = async ({ orderId, provider, transactionId, metadata = {}, 
                     entityType: 'Payment',
                     entityId: payment.id,
                     statusGroup: 'payment',
-                    fromStatus: payment.status,
+                    fromStatus: previousPaymentStatus,
                     toStatus: 'paid_online',
                     changedBy: null,
                     metadata: { lateSettlement: true, previousOrderStatus, provider, transactionId },
@@ -1065,15 +1066,21 @@ const markOrderPaid = async ({ orderId, provider, transactionId, metadata = {}, 
             };
         }
 
+        if (previousOrderStatus === lockedOrder.status && previousPaymentStatus === payment?.status) return;
+
         try {
             if (AuditService && AuditService.log) {
                 await AuditService.log({
-                    userId: lockedOrder.userId,
+                    userId: null,
                     action: ACTIONS.STATUS_CHANGE,
                     entity: ENTITIES.PAYMENT,
                     entityId: payment?.id || transactionId || orderId,
                     changes: {
-                orderStatus: { before: previousOrderStatus, after: lockedOrder.status },
+                        source: metadata.freeOrder ? 'system' : 'payment_provider',
+                        customerId: lockedOrder.userId,
+                        orderId: lockedOrder.id,
+                        orderStatus: { before: previousOrderStatus, after: lockedOrder.status },
+                        paymentStatus: { before: previousPaymentStatus ?? null, after: payment?.status ?? null },
                         provider,
                         transactionId,
                     },

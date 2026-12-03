@@ -84,8 +84,20 @@ export function demoCatalogue(profile, reference = []) {
 
 export const customer = {
   id: uuid(90), firstName: 'Demo', lastName: 'Shopper', email: 'shopper@example.test', phone: '5550100100', role: 'customer',
-  emailVerified: true, permissions: [],
+  emailVerified: true, permissions: ['account.self'],
 };
+
+export const demoEnquiries = (product) => [
+  {
+    id: uuid(95), subject: product.name, status: 'responded', createdAt: '2026-11-26T10:30:00Z',
+    message: 'Is this item available?',
+    replies: [{ id: uuid(96), message: 'Yes, it is in stock.', createdAt: '2026-11-27T09:00:00Z' }],
+  },
+  {
+    id: uuid(94), subject: 'Cart enquiry', status: 'pending', createdAt: '2026-11-23T11:15:00Z',
+    message: 'Can these items be shipped together?', replies: [],
+  },
+];
 
 export const address = {
   id: uuid(91), addressLine1: '100 Sample Avenue', fullName: 'Demo Shopper', phone: '5550100100',

@@ -272,6 +272,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     || { label: layoutRegistry.routes[layoutArea]?.label || 'Custom pages', previewPath: layoutRegistry.routes[layoutArea]?.path };
   const [retryPreview, setRetryPreview] = useState(0);
   const customPage = activePage === 'custom-pages';
+  const enquiriesLayout = activePage === 'my-enquiries';
   const customTarget = customPage ? getLayoutEditorTarget(storefrontDesign, 'custom-pages', customSlug) : null;
   const reactProductPage = activePage === 'product' && Boolean(reactTheme?.components.ProductPage);
   const productDetailFlow = reactProductPage ? THEMED_PRODUCT_DETAILS_FLOW : undefined;
@@ -279,12 +280,13 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   const reactPage = hasReactLayout(reactTheme, layoutArea);
   const layoutSelection = !useBuiltInEditor && (layoutEditor
     || (customPage && { area: 'custom-pages', id: customTarget.activeId })
-    || ((reactPage || activeLayout) && { area: layoutArea, id: previewLayoutId }));
+    || ((reactPage || activeLayout || enquiriesLayout) && { area: layoutArea, id: previewLayoutId }));
   const reactArea = hasReactLayout(reactTheme, layoutSelection?.area) ? layoutSelection.area : null;
   const usingNativePreview = !layoutSelection || Boolean(reactArea);
   const selectedPageLayout = getLayoutEditorTarget(storefrontDesign, layoutArea, previewLayoutId);
   const renderedLayout = reactPage ? null : usingNativePreview ? activeLayout : selectedPageLayout.item;
-  const canUseNativeContent = !customPage && (!renderedLayout || Boolean(findBlock(renderedLayout.blocks, 'page-content', storefrontDesign)));
+  const canUseNativeContent = !customPage && !enquiriesLayout
+    && (!renderedLayout || Boolean(findBlock(renderedLayout.blocks, 'page-content', storefrontDesign)));
   const previewTarget = useDesignerPreviewPath(activePage, customTarget?.activeId ? `/${customTarget.activeId}` : activePageConfig.previewPath || '/', retryPreview);
 
   const selectLayout = (selection) => {
@@ -1220,6 +1222,10 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     const template = shellArea
       ? editingShell ? layoutTarget.item : getShellPart(storefrontDesign, area)
       : customPage ? customTarget.item : renderedLayout;
+    if (enquiriesLayout && !shellArea && !template) {
+      openLayouts();
+      return;
+    }
     if (template) {
       const id = shellArea
         ? editingShell ? layoutTarget.activeId : storefrontDesign.shell[area]
@@ -1332,7 +1338,10 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     if (!settings) return null;
     const preview = {
       ...settings,
-      [layoutRegistry.group]: storefrontDesign ? { [layoutRegistry.key]: storefrontDesign } : {},
+      [layoutRegistry.group]: {
+        ...themeSettingsGroup,
+        [layoutRegistry.key]: storefrontDesign || undefined,
+      },
       theme: themeSettings || settings.theme || {},
       homepage: { ...(settings.homepage || {}), ...stagedHomepage, sections },
       componentStyles: componentStyles || settings.componentStyles || {},
@@ -1353,9 +1362,9 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
       ordersPage: pageSettings.orders || {},
       advanced: canManageAdvancedSettings ? { ...(settings.advanced || {}), ...(advancedSettings || {}) } : settings.advanced || {},
     };
-    if (reactTheme) return themePreviewSettings(preview, reactTheme, reactConfig);
-    return preview;
-  }, [settings, sections, themeSettings, componentStyles, navSettings, footerSettings, announcementSettings, pageSettings, advancedSettings, canManageAdvancedSettings, stagedHomepage, storefrontDesign, reactTheme, reactConfig]);
+    return reactTheme ? themePreviewSettings(preview, reactTheme, reactConfig) : preview;
+  }, [settings, sections, themeSettings, componentStyles, navSettings, footerSettings, announcementSettings,
+    pageSettings, advancedSettings, canManageAdvancedSettings, stagedHomepage, storefrontDesign, reactTheme, reactConfig, themeSettingsGroup]);
 
   const shellPreviewId = layoutTarget?.shellRegion ? layoutTarget.activeId : undefined;
   const shellPreviewRegion = shellPreviewId ? layoutSelection.area : undefined;
@@ -1389,7 +1398,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
     return <Stack spacing={1.5} sx={{ p: 2, height: '100%' }}>
       <Typography variant="h6">{draft?.name || 'Named draft preview'}</Typography>
       {loadError ? <Alert severity="error">{loadError}</Alert>
-        : <LiveStorefrontPreview settings={livePreviewSettings} path="/" frameHeight="75vh" />}
+        : <LiveStorefrontPreview settings={livePreviewSettings} path={enquiriesLayout ? activePageConfig.previewPath : '/'} frameHeight="75vh" />}
     </Stack>;
   }
 
@@ -1846,10 +1855,10 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
         <Button size="small" variant={layoutSelection?.area === layoutArea || (reactProductPage && !layoutSelection) ? 'contained' : 'text'} startIcon={<EditIcon />}
           onClick={() => {
             if (reactProductPage && !reactPage) { setLayoutEditor(null); editBuiltInLayout('page-content'); }
-            else if (reactPage || selectedPageLayout.item || customPage || layoutSelection?.area === layoutArea) openLayouts();
+            else if (reactPage || selectedPageLayout.item || customPage || enquiriesLayout || layoutSelection?.area === layoutArea) openLayouts();
             else editBuiltInLayout('page-content');
           }} disabled={Boolean(loadError)}>
-          {reactPage || reactProductPage || selectedPageLayout.item || customPage ? 'Page blocks' : 'Page settings'}
+          {reactPage || reactProductPage || selectedPageLayout.item || customPage || enquiriesLayout ? 'Page blocks' : 'Page settings'}
         </Button>
         <Button size="small" variant={layoutSelection?.area === 'header' ? 'contained' : 'text'}
           onClick={() => hasReactLayout(reactTheme, 'header') || getShellPart(storefrontDesign, 'header') ? openLayouts('header') : openComponentEditor('headerLayout')} disabled={Boolean(loadError)}>Header</Button>
@@ -1899,7 +1908,8 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
                 onEditNativeStyles={() => openComponentEditor()} />
               : <StorefrontLayoutEditor selection={layoutSelection} value={storefrontDesign} onSelect={selectLayout}
                 startingDesign={draft?.templateSource ? undefined : getStorefrontDesign(settings)}
-                onChange={changeStorefrontLayout} onEditNative={editBuiltInLayout} inheritedStyles={themeSettings} notify={notify} />}
+                onChange={changeStorefrontLayout} onEditNative={layoutSelection.area === 'my-enquiries' ? undefined : editBuiltInLayout}
+                inheritedStyles={themeSettings} notify={notify} />}
             </Box>
           ) : <>
           <Box sx={{
@@ -2084,7 +2094,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
                     } : undefined}
                     onSelectComponent={!livePreview ? selectPreviewComponent : undefined}
                     onSelectTemplateBlock={!livePreview && (reactTheme || storefrontDesign) ? editLayoutBlock : undefined}
-                    onInsertSection={!livePreview && !loadError
+                    onInsertSection={!livePreview
                       ? (position, anchor) => {
                         const area = position === 'template' ? layoutArea : position;
                         if (hasReactLayout(reactTheme, area)) {

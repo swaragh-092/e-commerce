@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
     announcement: { enabled: false },
   },
   categories: [],
+  authenticated: false,
 }));
 
 vi.mock('../../hooks/useSettings', () => ({
@@ -25,7 +26,12 @@ vi.mock('../../hooks/useSettings', () => ({
   useFeatureVisible: () => true,
   useCurrency: () => ({ formatPrice: () => '$0' }),
 }));
-vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ isAuthenticated: false, logout: vi.fn(), hasAnyPermission: () => false, user: null }) }));
+vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({
+  isAuthenticated: state.authenticated,
+  logout: vi.fn(),
+  hasAnyPermission: (permissions) => state.authenticated && permissions.includes('account.self'),
+  user: state.authenticated ? { firstName: 'Shopper' } : null,
+}) }));
 vi.mock('../../hooks/useCart', () => ({ useCart: () => ({ cartCount: 0 }) }));
 vi.mock('../../context/WishlistContext', () => ({ useWishlist: () => ({ wishlistCount: 0 }) }));
 vi.mock('../../context/CategoryContext', () => ({ useCategories: () => ({ error: null, categories: state.categories }) }));
@@ -67,6 +73,16 @@ describe('StoreLayout responsive header settings', () => {
     delete state.settings.storefrontDesign;
     delete state.settings.footer;
     state.categories = [];
+    state.authenticated = false;
+  });
+
+  it.each([null, 'aster-vale'])('offers My Enquiries in the signed-in account menu for theme %s', async (reactTheme) => {
+    state.authenticated = true;
+    if (reactTheme) state.settings.storefrontDesign = { reactTheme };
+    renderStoreLayout();
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+    const menu = within(await screen.findByRole('menu'));
+    expect(menu.getByRole('menuitem', { name: 'My Enquiries' })).toHaveAttribute('href', '/account/enquiries');
   });
 
   it('uses Designer logo settings and renders both desktop and mobile menu controls', async () => {

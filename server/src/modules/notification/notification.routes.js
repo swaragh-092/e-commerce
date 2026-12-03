@@ -1,4 +1,5 @@
 'use strict';
+const { auditLog } = require('../audit/audit.middleware');
 
 const router = require('express').Router();
 const { authenticate } = require('../../middleware/auth.middleware');
@@ -74,6 +75,7 @@ router.get(
 router.put(
   '/templates/:name',
   authorizePermissions(PERMISSIONS.NOTIFICATIONS_MANAGE),
+  auditLog('NotificationTemplate', { action: 'UPDATE', entityId: (req) => req.params.name, changes: () => ({ operation: 'edit' }) }),
   updateTemplate
 );
 router.post(
@@ -84,6 +86,7 @@ router.post(
 router.post(
   '/templates/:name/reset',
   authorizePermissions(PERMISSIONS.NOTIFICATIONS_MANAGE),
+  auditLog('NotificationTemplate', { action: 'UPDATE', entityId: (req) => req.params.name, changes: () => ({ operation: 'reset' }) }),
   resetTemplate
 );
 

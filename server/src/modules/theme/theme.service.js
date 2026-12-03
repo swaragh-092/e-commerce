@@ -748,24 +748,10 @@ const preview = async (packageData, scopes = ['design', 'layoutStyle']) => {
   return { mergedSettings, changes, draftSettings: rows, ...(warnings.length && { warnings }) };
 };
 
-const importToLibrary = async (packageData, userId) => {
+const importToLibrary = async (packageData, userId, { ipAddress, userAgent } = {}) => {
   const pkg = validatePackage(packageData);
   const existing = await ThemePackage.findOne({ where: { slug: pkg.meta.slug } });
-  if (existing) {
-    await existing.update({
-      name: pkg.meta.name,
-      version: pkg.meta.version,
-      author: pkg.meta.author,
-      description: pkg.meta.description,
-      category: pkg.meta.category,
-      tags: pkg.meta.tags,
-      previewImage: pkg.meta.previewImage,
-      packageData: pkg,
-    });
-    return existing;
-  }
-  return ThemePackage.create({
-    slug: pkg.meta.slug,
+  const fields = {
     name: pkg.meta.name,
     version: pkg.meta.version,
     author: pkg.meta.author,
@@ -774,9 +760,15 @@ const importToLibrary = async (packageData, userId) => {
     tags: pkg.meta.tags,
     previewImage: pkg.meta.previewImage,
     packageData: pkg,
-    source: 'imported',
-    createdBy: userId,
+  };
+  if (existing) await existing.update(fields);
+  const theme = existing || await ThemePackage.create({ ...fields, slug: pkg.meta.slug, source: 'imported', createdBy: userId });
+  if (userId) await AuditService.log({
+    userId, action: existing ? 'UPDATE' : 'CREATE', entity: 'Theme', entityId: theme.id,
+    changes: { operation: 'import', slug: pkg.meta.slug, version: pkg.meta.version },
+    ipAddress, userAgent,
   });
+  return theme;
 };
 
 const exportCurrent = async (options = {}, draftRevision, draftKey) => {

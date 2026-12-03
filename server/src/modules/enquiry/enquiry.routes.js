@@ -4,9 +4,11 @@ const express = require('express');
 const router = express.Router();
 const enquiryController = require('./enquiry.controller');
 const { validate } = require('../../middleware/validate.middleware');
-const { createEnquirySchema } = require('./enquiry.validation');
+const { createEnquirySchema, myEnquiriesQuerySchema } = require('./enquiry.validation');
 const { featureGate, getResolvedFeature } = require('../../middleware/featureGate.middleware');
 const { authenticate } = require('../../middleware/auth.middleware');
+const { authorizePermissions } = require('../../middleware/role.middleware');
+const { PERMISSIONS } = require('../../config/permissions');
 const { verifySessionCsrf } = require('../../middleware/csrf.middleware');
 const { getAccessToken } = require('../auth/authCookies');
 
@@ -35,5 +37,6 @@ const identifySubmitter = async (req, res, next) => {
 };
 
 router.post('/', featureGate('enquiry'), identifySubmitter, validate(createEnquirySchema), enquiryController.createEnquiry);
+router.get('/mine', authenticate, authorizePermissions(PERMISSIONS.ACCOUNT_SELF), validate(myEnquiriesQuerySchema, 'query'), enquiryController.getMyEnquiries);
 
 module.exports = router;

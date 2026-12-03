@@ -5,6 +5,8 @@ import { ProtectedRoute } from '../routes/ProtectedRoute';
 import { FeatureRoute, LoadingFallback } from '../routes/RouteGuards';
 import { StorefrontTemplate } from '../components/storefront/TemplateBlocks';
 import { getCmsPageSlug, getDesignPage, getStorefrontDesign } from '../utils/storefrontDesign';
+import { isReadOnlyStorefrontPreview } from '../utils/previewStorage';
+import { PERMISSIONS } from '../utils/permissions';
 
 const RoutedProductRows = lazy(() => import('../components/storefront/sections/PageProductRows').then((module) => ({ default: module.RoutedProductRows })));
 const StoreLayout = lazy(() => import('../layouts/StoreLayout'));
@@ -16,6 +18,7 @@ const VerifyEmailPage = lazy(() => import('../pages/storefront/VerifyEmailPage')
 const VerifyEmailChangePage = lazy(() => import('../pages/storefront/VerifyEmailChangePage'));
 const OAuthCallbackPage = lazy(() => import('../pages/storefront/OAuthCallbackPage'));
 const AccountPage = lazy(() => import('../pages/storefront/AccountPage'));
+const MyEnquiriesPage = lazy(() => import('../pages/storefront/MyEnquiriesPage'));
 const AllOrdersPage = lazy(() => import('../pages/storefront/AllOrdersPage/index'));
 const StoreOrderDetailPage = lazy(() => import('../pages/storefront/OrderDetailPage'));
 const StorefrontOrderInvoicePage = lazy(() => import('../pages/storefront/OrderInvoicePage'));
@@ -131,6 +134,9 @@ export const storefrontRoutes = (
     </Route>
 
     {/* Protected Storefront */}
+    <Route element={isReadOnlyStorefrontPreview ? <Outlet /> : <ProtectedRoute permission={PERMISSIONS.ACCOUNT_SELF} />}>
+      <Route path="account/enquiries" element={<MyEnquiriesPage preview={isReadOnlyStorefrontPreview} />} />
+    </Route>
     <Route element={<ProtectedRoute />}>
       <Route path="account" element={<RoutedProductRows page="account"><AccountPage /></RoutedProductRows>} />
       <Route element={<FeatureRoute feature="orders" />}>

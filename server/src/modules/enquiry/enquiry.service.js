@@ -32,6 +32,8 @@ const uniqueEmails = (values) => {
     });
 };
 
+const AuditService = require('../audit/audit.service');
+
 class EnquiryService {
   async resolveProductSelection(productId, variantId = null) {
     const product = productId ? await Product.findByPk(productId) : null;
@@ -226,6 +228,29 @@ class EnquiryService {
     return enquiry;
   }
 
+  async getMyEnquiries(userId, { page, limit }) {
+    if (!userId) throw new AppError('UNAUTHORIZED', 401, 'Please log in to view your enquiries.');
+    const { rows, count } = await Enquiry.findAndCountAll({
+      where: { submittedByUserId: userId },
+      attributes: ['id', 'message', 'status', 'createdAt', 'cartItems', 'replies'],
+      include: [{ model: Product, as: 'product', attributes: ['name'], required: false }],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
+      limit,
+      offset: (page - 1) * limit,
+    });
+    return {
+      count,
+      rows: rows.map((enquiry) => ({
+        id: enquiry.id,
+        subject: enquiry.product?.name || (enquiry.cartItems?.length ? 'Cart enquiry' : 'Enquiry'),
+        message: enquiry.message,
+        status: enquiry.status.startsWith('closed') ? 'closed' : enquiry.status,
+        createdAt: enquiry.createdAt,
+        replies: (enquiry.replies || []).map(({ id, message, createdAt }) => ({ id, message, createdAt })),
+      })),
+    };
+  }
+
   /**
    * Get paginated enquiries
    */
@@ -301,7 +326,7 @@ class EnquiryService {
   /**
    * Update enquiry status
    */
-  async updateStatus(id, status, adminUserId = null) {
+  async updateStatus(id, status, adminUserId = null, auditContext = {}) {
     const validStatuses = ['pending', 'responded', 'closed', 'closed_converted', 'closed_lost'];
     if (!validStatuses.includes(status)) {
       throw new AppError('VALIDATION_ERROR', 400, 'Invalid status');
@@ -330,6 +355,11 @@ class EnquiryService {
           await notificationService.send(`${event}_customer`, enquiry.email, variables, adminUserId, null, 'email', transaction);
         }
       }
+      await AuditService.log({
+        userId: adminUserId, action: 'STATUS_CHANGE', entity: 'Enquiry', entityId: enquiry.id,
+        changes: { status: { before, after: status } },
+        ipAddress: auditContext.ipAddress, userAgent: auditContext.userAgent,
+      }, transaction, { required: true });
       return enquiry;
     });
   }
@@ -337,7 +367,7 @@ class EnquiryService {
   /**
    * Reply to an enquiry via email and update its status
    */
-  async replyToEnquiry(id, replyMessage, adminUserId = null) {
+  async replyToEnquiry(id, replyMessage, adminUserId = null, auditContext = {}) {
     if (!replyMessage || !replyMessage.trim()) {
       throw new AppError('VALIDATION_ERROR', 400, 'Reply message cannot be empty');
     }
@@ -406,6 +436,12 @@ class EnquiryService {
       if (!queued) {
         throw new Error('Reply email could not be queued');
       }
+
+      await AuditService.log({
+        userId: adminUserId, action: 'UPDATE', entity: 'Enquiry', entityId: current.id,
+        changes: { replyId: templateVars.notification_event_id, status: { before, after: current.status } },
+        ipAddress: auditContext.ipAddress, userAgent: auditContext.userAgent,
+      }, transaction, { required: true });
 
       await transaction.commit();
     } catch (err) {

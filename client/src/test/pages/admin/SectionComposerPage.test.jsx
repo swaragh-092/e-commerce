@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SectionComposerPage from '../../../pages/admin/SectionComposerPage';
 import { SettingsContext } from '../../../context/ThemeContext';
 import * as service from '../../../services/settingsService';
-import { getDesignPage, PAGE_BANNER_SELECTION } from '../../../utils/storefrontDesign';
+import { getDesignPage, getStorefrontRoute, PAGE_BANNER_SELECTION } from '../../../utils/storefrontDesign';
 const { notify, previewResult } = vi.hoisted(() => ({ notify: vi.fn(), previewResult: { current: null } }));
 vi.mock('../../../hooks/useDesignerPreviewPath', () => ({ useDesignerPreviewPath: (page, fallbackPath) => previewResult.current || { path: page === 'product' ? '/products/sample-product' : fallbackPath, loading: false, error: null } }));
 vi.mock('../../../context/ThemeContext', async () => ({ SettingsContext: (await import('react')).createContext(null) }));
@@ -41,6 +41,7 @@ vi.mock('../../../components/admin/settings/LiveStorefrontPreview', () => ({ def
   const productInfo = onSelectBlock && settings?.productPage?.sections?.find((section) => section.type === 'product-info');
   const customPage = getDesignPage(settings?.storefrontDesign?.document, path);
   return <div data-testid="live-preview" data-device={device} data-interactive={Boolean(onSelectSection)}
+    data-react-theme={settings?.storefrontDesign?.reactTheme}
     data-has-custom-layout={Boolean(settings?.storefrontDesign?.document)}>Real storefront {path}
     {onSelectSection && settings?.homepage?.sections?.map((section) => (
       <button key={section.id} onClick={() => onSelectSection(section.id)}>Preview {section.title}</button>
@@ -128,6 +129,34 @@ describe('Store Designer section editing', () => {
     expect(payload.find(({ key }) => key === 'reactTheme:the-spray-theory').value.regions.home[0].settings).toEqual({ firstLine: 'Edited campaign' });
     expect(payload.find(({ group, key }) => group === 'nav' && key === 'logoText').value).toBe('Custom brand');
     expect(payload.find(({ group, key }) => group === 'nav' && key === 'headerLinks').value).toEqual([{ label: 'Contact', url: '/p/contact' }]);
+  });
+
+  it('creates a separate My Enquiries layout with the standard page content block', async () => {
+    mount('/admin/store-designer?page=my-enquiries');
+    expect(getStorefrontRoute('/account/enquiries')).toBe('my-enquiries');
+    expect(getStorefrontRoute('/account')).toBe('account');
+    expect(await screen.findByText('Real storefront /account/enquiries', { exact: false })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add template' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(service.saveDesignDraft).toHaveBeenCalledOnce());
+    const [payload] = service.saveDesignDraft.mock.calls[0];
+    const document = payload.find(({ group }) => group === 'storefrontDesign').value;
+    expect(document.templates[document.routes['my-enquiries']]).toMatchObject({
+      route: 'my-enquiries',
+      blocks: [{ type: 'page-content' }],
+    });
+  });
+
+  it('opens the shared My Enquiries editor without dropping the selected React theme', async () => {
+    service.getSettingsGroup.mockImplementation(async (group) => (
+      group === 'storefrontDesign' ? { reactTheme: 'aster-vale' } : settings.homepage
+    ));
+    mount('/admin/store-designer');
+    fireEvent.click(await screen.findByRole('button', { name: /^Home/ }));
+    fireEvent.click(await screen.findByText('My Enquiries', { selector: '.MuiListItemText-primary', exact: true }));
+    await screen.findByText('Real storefront /account/enquiries', { exact: false });
+    expect(screen.getByTestId('live-preview')).toHaveAttribute('data-react-theme', 'aster-vale');
+    expect(screen.getByRole('button', { name: 'Add template' })).toBeInTheDocument();
   });
 
   it('adds a section from the current template to its footer columns', async () => {

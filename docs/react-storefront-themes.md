@@ -40,6 +40,8 @@ Previously saved source archives appear as **Legacy upload** under **My Template
 
 Open **Store Templates → Built-in Templates**, preview the theme, then select **Use template**. In Store Designer, use **Page blocks**, **Header**, **Footer**, and **Store styles**. Select a block in the sidebar or preview to edit it. Save the draft, check the preview on each device, then publish. You can restore a previous publication through **Version history**. Each theme keeps its saved configuration when you switch designs.
 
+Open **My Enquiries template** in the React theme designer, or select **My Enquiries** in the page picker. Use the standard page blocks to arrange content around the enquiry history, then save and publish the draft. **Store Templates → Preview** and the **My Enquiries** link in the Account preview show sample records. Downloaded workshops also include sample enquiry history and let the demo shopper submit another enquiry.
+
 Aster Vale Watches is the first example. Its campaign, collection tiles, materials story, and purchase layout live in `client/src/storefront/themes/aster-vale/`. It uses its own identity and artwork, with inspiration from the collection and materials presentation on the Rado India storefront. [Rado India](https://www.rado.com/en_in/)
 
 The Spray Theory reads product categories and their images, products and variants, brands, journal posts, and content pages from the storefront APIs. The Category menu and mobile drawer use the published catalogue tree. Customize the other header links in **Store Designer → Header → Header menu**, and edit footer links in **Store Designer → Footer**. An About page assigned to top navigation appears in the default header. Menu Builder publishes menus for external sites.

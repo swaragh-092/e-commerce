@@ -290,6 +290,17 @@ describe('Theme package schema validation', () => {
     const nested = { id: 'nested', type: 'composed-hero', enabled: true, heroBlocks: [
       { id: 'group', type: 'group', children: [{ id: 'copy', type: 'text', text: 'Nested copy' }] },
     ] };
+    const enquiryLayout = {
+      schemaVersion: 1,
+      routes: { 'my-enquiries': 'enquiry-history' },
+      templates: {
+        'enquiry-history': {
+          route: 'my-enquiries',
+          label: 'Enquiry history',
+          blocks: [{ id: 'intro', type: 'text', props: { title: 'Your submissions' } }, { id: 'history', type: 'page-content' }],
+        },
+      },
+    };
     const readDraft = vi.spyOn(drafts, 'getDraft').mockResolvedValue({ draft: { revision: 7, payload: [
       { group: 'theme', key: 'primaryColor', value: '#15803d' },
       { group: 'nav', key: 'bgColor', operation: 'delete' },
@@ -298,6 +309,7 @@ describe('Theme package schema validation', () => {
       { group: 'productPage', key: 'productRows', value: [row, nested] },
       { group: 'wishlistPage', key: 'productRows', value: [blankQueryRow, nested] },
       { group: 'searchPage', key: 'productRows', value: [row] },
+      { group: 'storefrontDesign', key: 'document', value: enquiryLayout },
       { group: 'advanced', key: 'customCSS', value: 'body { display: none }' },
     ] } });
     const findTemplate = vi.spyOn(ThemePackage, 'findOne').mockResolvedValue(null);
@@ -312,11 +324,13 @@ describe('Theme package schema validation', () => {
       expect(exported).not.toHaveProperty('advanced');
       expect(packageSchema.validate(JSON.parse(JSON.stringify(exported))).error).toBeUndefined();
       const imported = await ThemeService.importToLibrary(JSON.parse(JSON.stringify(exported)), 'manager');
-      const result = await ThemeService.preview(imported.packageData, ['homepageSections', 'pageTemplates']);
+      expect(exported.storefrontDesign).toEqual(enquiryLayout);
+      const result = await ThemeService.preview(imported.packageData, ['homepageSections', 'pageTemplates', 'storefrontDesign']);
       expect(result.mergedSettings.homepage.sections.slice(1)).toEqual([row, nested]);
       expect(result.mergedSettings.productPage.productRows).toEqual([row, nested]);
       expect(result.mergedSettings.wishlistPage.productRows).toEqual([blankQueryRow, nested]);
       expect(result.mergedSettings.searchPage.productRows).toEqual([row]);
+      expect(result.mergedSettings.storefrontDesign.document).toMatchObject(enquiryLayout);
       const invalid = JSON.parse(JSON.stringify(exported));
       invalid.pageTemplates.wishlist.productRows[0].query = { unknownFilter: true };
       expect(packageSchema.validate(invalid).error?.details[0].path).toEqual([

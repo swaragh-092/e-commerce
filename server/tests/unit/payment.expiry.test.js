@@ -72,7 +72,10 @@ describe('Payment attempt expiry', () => {
         const expiredPayment = {
             id: 'payment-1', status: 'payment_expired', expiresAt: new Date(Date.now() - 60_000),
             metadata: { expiredAt: new Date(Date.now() - 30_000).toISOString() },
-            update: vi.fn(async (values) => { expiredPayment.lastUpdate = values; }),
+            update: vi.fn(async (values) => {
+                Object.assign(expiredPayment, values);
+                expiredPayment.lastUpdate = values;
+            }),
         };
         vi.spyOn(Order, 'findByPk').mockResolvedValue(cancelledOrder);
         vi.spyOn(Payment, 'findOne').mockResolvedValue(expiredPayment);
@@ -80,12 +83,13 @@ describe('Payment attempt expiry', () => {
         vi.spyOn(AuditService, 'log').mockResolvedValue(undefined);
         vi.spyOn(sequelize, 'transaction').mockImplementation(async (callback) => callback({ LOCK: { UPDATE: 'UPDATE' } }));
 
-        const result = await PaymentService.markOrderPaid({
+        const settlement = {
             orderId: cancelledOrder.id,
             provider: 'stripe',
             transactionId: 'pi-late',
             metadata: { verifiedBy: 'test' },
-        });
+        };
+        const result = await PaymentService.markOrderPaid(settlement);
 
         expect(result).toEqual({ lateSettlement: true });
         expect(cancelledOrder.update).not.toHaveBeenCalled();
@@ -97,6 +101,20 @@ describe('Payment attempt expiry', () => {
         expect(OrderStatusHistory.create).toHaveBeenCalledWith(expect.objectContaining({
             fromStatus: 'payment_expired', toStatus: 'paid_online',
             metadata: expect.objectContaining({ lateSettlement: true, previousOrderStatus: 'cancelled' }),
+        }), expect.any(Object));
+
+        await PaymentService.markOrderPaid(settlement);
+        expect(AuditService.log).toHaveBeenCalledTimes(1);
+        expect(AuditService.log).toHaveBeenCalledWith(expect.objectContaining({
+            userId: null,
+            entityId: 'payment-1',
+            changes: expect.objectContaining({
+                source: 'payment_provider',
+                provider: 'stripe',
+                customerId: 'user-1',
+                orderId: 'order-cancelled',
+                paymentStatus: { before: 'payment_expired', after: 'paid_online' },
+            }),
         }), expect.any(Object));
     });
 });

@@ -6,7 +6,6 @@ const { getProductWriteSchema, productListQuerySchema, createProductSchema, cata
 const { authenticate, optionalAuth } = require('../../middleware/auth.middleware');
 const { authorizePermissions } = require('../../middleware/role.middleware');
 const { validate } = require('../../middleware/validate.middleware');
-const { auditLog } = require('../audit/audit.middleware');
 const { PERMISSIONS, getPermissionsForUser } = require('../../config/permissions');
 const { error } = require('../../utils/response');
 const { idParamSchema } = require('../../utils/common.validation');
@@ -51,12 +50,12 @@ router.get('/', optionalAuth, validate(productListQuerySchema, 'query'), product
 
 router.get('/id/:id', authenticate, authorizePermissions(PERMISSIONS.PRODUCTS_READ), validate(idParamSchema, 'params'), productController.getById);
 
-router.post('/bulk-sale', authenticate, authorizePermissions(PERMISSIONS.PRODUCTS_BULK_SALE), validate(bulkSaleSchema), auditLog('Product'), productController.bulkSale);
-router.delete('/bulk', authenticate, authorizePermissions(PERMISSIONS.PRODUCTS_DELETE), validate(bulkDeleteSchema), auditLog('Product'), productController.bulkDelete);
-router.patch('/bulk', authenticate, authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE), validate(bulkUpdateSchema), auditLog('Product'), productController.bulkUpdate);
+router.post('/bulk-sale', authenticate, authorizePermissions(PERMISSIONS.PRODUCTS_BULK_SALE), validate(bulkSaleSchema), productController.bulkSale);
+router.delete('/bulk', authenticate, authorizePermissions(PERMISSIONS.PRODUCTS_DELETE), validate(bulkDeleteSchema), productController.bulkDelete);
+router.patch('/bulk', authenticate, authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE), validate(bulkUpdateSchema), productController.bulkUpdate);
 router.get('/id/:id/related', optionalAuth, validate(idParamSchema, 'params'), productController.getRelated);
 router.get('/id/:id/related-products', authenticate, authorizePermissions(PERMISSIONS.PRODUCTS_READ), validate(idParamSchema, 'params'), productController.getRelatedSelection);
-router.put('/id/:id/related-products', authenticate, authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE), validate(idParamSchema, 'params'), validate(relatedProductsSchema), auditLog('Product'), productController.setRelatedProducts);
+router.put('/id/:id/related-products', authenticate, authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE), validate(idParamSchema, 'params'), validate(relatedProductsSchema), productController.setRelatedProducts);
 router.get('/id/:id/stock-history', authenticate, authorizePermissions(PERMISSIONS.PRODUCTS_READ), validate(idParamSchema, 'params'), productController.getStockHistory);
 
 router.post('/id/:id/view', publicApiLimiter, optionalAuth, validate(idParamSchema, 'params'), validate(productViewSchema), async (req, res, next) => {
@@ -78,7 +77,6 @@ router.post(
   authorizePermissions(PERMISSIONS.PRODUCTS_CREATE),
   requireTagPermission,
   validateProductWrite(createProductSchema),
-  auditLog('Product'),
   productController.create
 );
 
@@ -89,7 +87,6 @@ router.put(
   validate(idParamSchema, 'params'),
   requireTagPermission,
   validateProductWrite(updateProductSchema),
-  auditLog('Product'),
   productController.update
 );
 
@@ -99,7 +96,6 @@ router.delete(
   authenticate,
   authorizePermissions(PERMISSIONS.PRODUCTS_DELETE),
   validate(idParamSchema, 'params'),
-  auditLog('Product'),
   productController.delete
 );
 
