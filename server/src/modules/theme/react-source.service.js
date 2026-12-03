@@ -1,16 +1,12 @@
 'use strict';
 
 const { promisify } = require('node:util');
-const { createHash } = require('node:crypto');
 const yauzl = require('yauzl');
 const { parse } = require('@babel/parser');
-const { zipSync } = require('fflate');
-const { ThemePackage } = require('../index');
-const { manifest } = require('../settings/reactThemes');
+const { buildReactTheme, summarizeBuildError } = require('./react-source-build');
 const { themeIdPattern, assetPattern, validateThemeDefinition } = require('../../../../shared/react-theme-definition.cjs');
 const AppError = require('../../utils/AppError');
 
-const SOURCE_KIND = 'react-source';
 const MAX_WORKSHOP = 48 * 1024 * 1024;
 const MAX_SOURCE = 12 * 1024 * 1024;
 const maxMetadata = 128 * 1024;
@@ -85,7 +81,7 @@ function readDefinition(buffer) {
 }
 
 async function extractThemeSource(buffer) {
-  if (!Buffer.isBuffer(buffer) || buffer.length > MAX_WORKSHOP) fail('Choose a React project ZIP under 48 MB.');
+  if (!Buffer.isBuffer(buffer) || buffer.length >= MAX_WORKSHOP) fail('Choose a React project ZIP under 48 MB.');
   let archive;
   try {
     archive = await openArchive(buffer, { lazyEntries: true, autoClose: false, strictFileNames: true, validateEntrySizes: true });
@@ -105,23 +101,26 @@ async function extractThemeSource(buffer) {
     const files = {};
     for (const [name, entry] of selected) {
       files[name] = await readEntry(archive, entry, name === 'theme.js' ? maxMetadata : MAX_SOURCE);
-      if (/\.(?:jsx?|tsx?)$/i.test(name) && name !== 'theme.js') {
+      if (name.endsWith('.json')) {
         try {
-          const { program } = parse(files[name].toString('utf8'), { sourceType: 'module', plugins: ['jsx', 'typescript'] });
-          if (name === 'index.jsx' && !program.body.some(node => node.type === 'ExportDefaultDeclaration'
-            || node.specifiers?.some(specifier => specifier.exported?.name === 'default'))) {
-            throw new Error('index.jsx must export the storefront views as its default export.');
-          }
+          JSON.parse(files[name].toString('utf8'));
+        } catch (error) {
+          throw new Error(`${name}: ${error.message}`);
         }
-        catch (error) { throw new Error(`${name} contains invalid React source: ${error.message}`); }
       }
-      if (name.endsWith('.json')) JSON.parse(files[name].toString('utf8'));
     }
     if (!files['theme.js'] || !files['index.jsx']) throw new Error('The selected theme must contain theme.js and index.jsx.');
     const definition = readDefinition(files['theme.js']);
     validateThemeDefinition(definition, config.themeId, new Set(Object.keys(files).filter(name => assetPattern.test(name))));
-    const ordered = Object.fromEntries(Object.keys(files).sort().map(name => [`${definition.id}/${name}`, files[name]]));
-    return { definition, archive: Buffer.from(zipSync(ordered, { level: 3 })), fileCount: selected.length };
+    if (files['preset.js']) {
+      if (files['preset.js'].length > 500 * 1024) throw new Error('preset.js exceeds the 500 KB storefront preset limit.');
+      try {
+        readDefinition(files['preset.js']);
+      } catch {
+        throw new Error('preset.js must default export a literal storefront preset.');
+      }
+    }
+    return { definition, files, fileCount: selected.length };
   } catch (error) {
     fail(error.message || 'The theme ZIP is invalid.');
   } finally {
@@ -129,32 +128,14 @@ async function extractThemeSource(buffer) {
   }
 }
 
-async function importThemeSource(buffer, userId) {
-  const { definition, archive, fileCount } = await extractThemeSource(buffer);
-  if (manifest.themes.some(theme => theme.id === definition.id)) {
-    throw new AppError('CONFLICT', 409, 'This ID is already built in. Rename the downloaded theme before uploading.');
+async function validateReactSource(buffer) {
+  const { definition, files, fileCount } = await extractThemeSource(buffer);
+  try {
+    await buildReactTheme(files, definition.id);
+  } catch (error) {
+    fail(summarizeBuildError(error));
   }
-  const { id, name, description, version, category } = definition;
-  const meta = { slug: id, name, description, version, category };
-  const sourceInfo = { fileCount, size: archive.length, sha256: createHash('sha256').update(archive).digest('hex') };
-  const [entry, created] = await ThemePackage.findOrCreate({
-    where: { slug: `react-source:${id}` },
-    defaults: {
-      name, description, version, category, source: SOURCE_KIND, createdBy: userId,
-      packageData: { meta, sourceInfo, archive: archive.toString('base64') },
-    },
-  });
-  if (!created) throw new AppError('CONFLICT', 409, 'A source upload with this theme ID already exists. Give the new theme a different ID.');
-  return { id: entry.id, meta, sourceInfo };
+  return { valid: true, themeId: definition.id, name: definition.name, fileCount };
 }
 
-async function downloadThemeSource(id) {
-  const entry = await ThemePackage.findOne({ where: { id, source: SOURCE_KIND } });
-  if (!entry) throw new AppError('NOT_FOUND', 404, 'React theme source was not found.');
-  return {
-    filename: `${entry.packageData.meta.slug}-release-source.zip`,
-    content: Buffer.from(entry.packageData.archive, 'base64'),
-  };
-}
-
-module.exports = { SOURCE_KIND, MAX_WORKSHOP, extractThemeSource, importThemeSource, downloadThemeSource };
+module.exports = { MAX_WORKSHOP, extractThemeSource, validateReactSource };

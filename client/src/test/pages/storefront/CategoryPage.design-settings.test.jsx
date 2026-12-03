@@ -11,7 +11,6 @@ vi.mock('../../../services/categoryService', () => ({ getCategoryWithProducts: v
 vi.mock('../../../components/common/PageSEO', () => ({ default: () => null }));
 vi.mock('../../../components/product/ProductGrid', () => ({ default: (props) => { gridSpy(props); return <div data-testid="product-grid" />; } }));
 vi.mock('../../../components/product/ProductFilters', () => ({ default: ({ categoryDepth, categoryExpandMode }) => <div data-testid="category-filter-settings" data-depth={categoryDepth} data-expand-mode={categoryExpandMode} /> }));
-vi.mock('../../../components/layout/StorefrontSidebarMenu', () => ({ default: () => null }));
 vi.mock('../../../components/storefront/sections/CategorySection', () => ({ default: () => null }));
 vi.mock('../../../hooks/useSettings', () => ({ useSettings: () => ({ settings: state.settings }), useFeature: () => true, useFeatureVisible: () => true }));
 

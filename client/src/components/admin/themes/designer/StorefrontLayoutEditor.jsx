@@ -18,7 +18,7 @@ import { PRODUCT_LAYOUT_OPTIONS } from '../../../../utils/designRegistry';
 import { createDesignBlock, createEmptyDesign, findBlock, getLayoutBlockLabel, getStorefrontHref, isDesignPageSlug, PAGE_BANNER_SELECTION, registry } from '../../../../utils/storefrontDesign';
 
 const humanize = (value) => value.replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
-const contentFields = new Set(['title', 'text', 'label', 'linkPrefix', 'url', 'image', 'alt', 'caption', 'part', 'menuSlug', 'address', 'email', 'phone', 'contactLinks', 'socialIcon', 'statValue', 'menuSource', 'footerPageGroup']);
+const contentFields = new Set(['title', 'text', 'label', 'linkPrefix', 'url', 'image', 'alt', 'caption', 'part', 'address', 'email', 'phone', 'contactLinks', 'socialIcon', 'statValue', 'menuSource', 'footerPageGroup']);
 const builtInLayoutBlocks = new Set(['native-header', 'native-announcement', 'native-footer', 'page-content']);
 
 function copyLayoutBlock(block, keepAnchors = false) {
@@ -27,7 +27,7 @@ function copyLayoutBlock(block, keepAnchors = false) {
   return { ...block, ...createDesignBlock(block.type, props, block.children?.map((child) => copyLayoutBlock(child, keepAnchors))) };
 }
 
-function Field({ definition, value, onChange, choices }) {
+export function LayoutField({ definition, value, onChange, choices, imagePreview, onReset }) {
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [showAddress, setShowAddress] = useState(false);
   const session = useRef(null);
@@ -56,7 +56,7 @@ function Field({ definition, value, onChange, choices }) {
         <Box component="input" type="color" aria-label={`Pick ${label.toLowerCase()}`} value={swatch}
           onFocus={startEdit} onBlur={endEdit} onChange={(event) => changeText(event.target.value)}
           sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, width: 42, height: 40, p: 0.4, flexShrink: 0, cursor: 'pointer' }} />
-        <HexColorField label={label} value={value || ''} placeholder={inherited || 'Default color'} allowEmpty allowAlpha={false}
+        <HexColorField label={label} value={value || ''} placeholder={inherited || 'Default color'} allowEmpty={definition.allowEmpty !== false} allowAlpha={false}
           onFocus={startEdit} onBlur={endEdit} onChange={changeText} />
       </Stack>
     );
@@ -69,7 +69,7 @@ function Field({ definition, value, onChange, choices }) {
       inputProps={{ maxLength: max || (['url', 'media'].includes(type) ? 2048 : 100) }} />
   );
   if (type !== 'media') return input;
-  const src = getStorefrontHref(value);
+  const src = imagePreview || getStorefrontHref(value);
   return (
     <Stack gap={0.75}>
       <Typography variant="body2" fontWeight={600}>{label}</Typography>
@@ -80,6 +80,7 @@ function Field({ definition, value, onChange, choices }) {
           {value ? 'Replace image' : 'Choose image'}
         </Button>
         {value && <Button size="small" color="inherit" onClick={() => onChange('')}>Clear</Button>}
+        {onReset && <Button size="small" color="inherit" onClick={onReset}>Reset image</Button>}
       </Stack>
       <Button size="small" color="inherit" aria-expanded={showAddress} onClick={() => setShowAddress(!showAddress)} sx={{ alignSelf: 'flex-start' }}>
         {showAddress ? 'Hide image address' : 'Edit image address'}
@@ -96,10 +97,6 @@ function Field({ definition, value, onChange, choices }) {
 
 function BlockLevel({ blocks, onChange, document, area, activePart, onMakePattern, onEditPart, onEditNative, scope,
   templateBlocks, startingBlocks = [], insertRequest, allowCore = true, childTypes, limit = 24, depth = 0, path, onNavigate, parentBlock }) {
-  const [query, setQuery] = useState('');
-  const [reordering, setReordering] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(Boolean(insertRequest));
-  useEffect(() => { if (insertRequest) setPickerOpen(true); }, [insertRequest]);
   const [id, ...nextPath] = path;
   const index = blocks.findIndex((block) => block.id === id);
   const block = blocks[index];
@@ -136,7 +133,7 @@ function BlockLevel({ blocks, onChange, document, area, activePart, onMakePatter
       || (block.type === 'part' && hasCoreBlock(document.parts?.[props.part]?.blocks, document, true));
     const hasCore = hasCoreBlock([block], document);
     const immersiveSlide = block.type === 'hero' && parentBlock?.type === 'slideshow' && parentBlock.props?.slideshowLayout === 'immersive';
-    const fields = spec.fields
+    const fields = spec.fields.filter(key => key !== 'menuSlug')
       .filter((key) => !immersiveSlide || ['image', 'caption'].includes(key)
         || (key === 'title' && !parentBlock.props.title) || (key === 'label' && !parentBlock.props.label)
         || (key === 'url' && !parentBlock.props.url))
@@ -217,19 +214,34 @@ function BlockLevel({ blocks, onChange, document, area, activePart, onMakePatter
     onNavigate([next[0].id]);
   };
 
+  return <LayoutBlockList blocks={blocks} getLabel={(child) => getLayoutBlockLabel(child, document)}
+    onNavigate={(id) => onNavigate([id])} onMove={move} insertRequest={insertRequest}
+    addOptions={blocks.length < limit && templates.size + eligible.length > 0 ? [
+      templates.size > 0 && <ListSubheader key="templates">From this template</ListSubheader>,
+      ...[...templates].map(([key, option]) => <MenuItem key={key} value={key}>{option.label}</MenuItem>),
+      eligible.length > 0 && <ListSubheader key="new">New blocks</ListSubheader>,
+      ...eligible.map(([type, definition]) => <MenuItem key={type} value={type}>{definition.label}</MenuItem>),
+    ] : undefined} addLabel={depth ? 'Add child block' : 'Add section'} onAdd={insert} />;
+}
+
+export function LayoutBlockList({ blocks, getLabel, onNavigate, onMove, addOptions, addLabel = 'Add section', onAdd, insertRequest }) {
+  const [query, setQuery] = useState('');
+  const [reordering, setReordering] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(Boolean(insertRequest));
+  useEffect(() => { if (insertRequest) setPickerOpen(true); }, [insertRequest]);
   const search = !reordering && blocks.length > 7 ? query.trim().toLowerCase() : '';
-  const visibleBlocks = blocks.filter((child) => !search || getLayoutBlockLabel(child, document).toLowerCase().includes(search));
+  const visibleBlocks = blocks.filter((child) => !search || getLabel(child).toLowerCase().includes(search));
   return (
     <Stack spacing={1}>
       <Stack direction="row" gap={0.75} alignItems="center">
         {blocks.length > 7 && !reordering && <TextField size="small" label="Find a block" value={query}
           onChange={(event) => setQuery(event.target.value)} sx={{ flex: 1, minWidth: 0 }} />}
-        {blocks.length > 1 && <Button size="small" color="inherit" startIcon={<SwapVertIcon />} aria-pressed={reordering}
+        {onMove && blocks.length > 1 && <Button size="small" color="inherit" startIcon={<SwapVertIcon />} aria-pressed={reordering}
           onClick={() => setReordering(!reordering)} sx={{ ml: 'auto', flexShrink: 0 }}>{reordering ? 'Done reordering' : 'Reorder'}</Button>}
       </Stack>
       {visibleBlocks.length ? <List disablePadding sx={{ border: 1, borderColor: 'divider', borderRadius: 1.5, overflow: 'hidden' }}>
         {visibleBlocks.map((child, childIndex) => {
-          const label = getLayoutBlockLabel(child, document);
+          const label = getLabel(child);
           const description = <ListItemText primary={label} primaryTypographyProps={{ variant: 'body2', fontWeight: 600 }}
             secondary={child.children?.length ? `${child.children.length} blocks` : undefined} />;
           return (
@@ -238,12 +250,12 @@ function BlockLevel({ blocks, onChange, document, area, activePart, onMakePatter
                 <Stack direction="row" alignItems="center" gap={0.5} sx={{ minHeight: 46, px: 1.5, width: '100%' }}>
                   {description}
                   <IconButton size="small" disabled={childIndex === 0} aria-label={`Move ${label} up`}
-                    onClick={() => move(childIndex, -1)}><ArrowUpwardIcon fontSize="small" /></IconButton>
+                    onClick={() => onMove(childIndex, -1)}><ArrowUpwardIcon fontSize="small" /></IconButton>
                   <IconButton size="small" disabled={childIndex === visibleBlocks.length - 1} aria-label={`Move ${label} down`}
-                    onClick={() => move(childIndex, 1)}><ArrowDownwardIcon fontSize="small" /></IconButton>
+                    onClick={() => onMove(childIndex, 1)}><ArrowDownwardIcon fontSize="small" /></IconButton>
                 </Stack>
               ) : (
-                <ListItemButton onClick={() => onNavigate([child.id])} sx={{ minHeight: 46, gap: 0.75, py: 0.75 }}>
+                <ListItemButton onClick={() => onNavigate(child.id)} sx={{ minHeight: 46, gap: 0.75, py: 0.75 }}>
                   {description}
                   {child.enabled === false && <Chip label="Hidden" size="small" />}
                   <ChevronRightIcon fontSize="small" color="action" />
@@ -255,35 +267,50 @@ function BlockLevel({ blocks, onChange, document, area, activePart, onMakePatter
       </List> : <Typography variant="body2" color="text.secondary">
         {blocks.length ? 'No matching blocks.' : 'Add a block to get started.'}
       </Typography>}
-      {!reordering && blocks.length < limit && (eligible.length > 0 || templates.size > 0) && (
-        <TextField select size="small" label={depth ? 'Add child block' : 'Add section'} value=""
+      {!reordering && addOptions && (
+        <TextField select size="small" label={addLabel} value=""
           SelectProps={{ open: pickerOpen, onOpen: () => setPickerOpen(true), onClose: () => setPickerOpen(false) }}
-          onChange={(event) => { if (event.target.value) insert(event.target.value); }}>
-          {templates.size > 0 && <ListSubheader>From this template</ListSubheader>}
-          {[...templates].map(([key, option]) => <MenuItem key={key} value={key}>{option.label}</MenuItem>)}
-          {eligible.length > 0 && <ListSubheader>New blocks</ListSubheader>}
-          {eligible.map(([type, definition]) => <MenuItem key={type} value={type}>{definition.label}</MenuItem>)}
+          onChange={(event) => { if (event.target.value) onAdd(event.target.value); }}>
+          {addOptions}
         </TextField>
       )}
     </Stack>
   );
 }
 
-function BlockInspector({ block, region, document, fields, choices, onFieldChange, childrenEditor, insertRequest, onEditPart, onEditNative,
-  onVisibility, nested, onMoveUp, onMoveDown, onDuplicate, onMakePattern, onRemove }) {
-  const hasContent = fields.some((key) => contentFields.has(key)) || onEditNative || onEditPart;
+export function LayoutPanelHeading({ area, title, isDefault, view, onSelectView, settingsLabel = 'Layout settings', children }) {
+  return <Stack spacing={1} sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+    {children}
+    {area && area !== title && <Typography variant="caption" color="text.secondary">{area}</Typography>}
+    <Stack direction="row" alignItems="center" justifyContent="space-between" gap={0.75}>
+      <Typography component="h2" variant="subtitle2" noWrap title={title}>{title}</Typography>
+      {isDefault && <Chip label="Default" size="small" variant="outlined" />}
+    </Stack>
+    {onSelectView && <Tabs value={view} onChange={(_, next) => onSelectView(next)} variant="fullWidth" aria-label="Layout settings"
+      sx={{ minHeight: 36, '& .MuiTab-root': { minHeight: 36, py: 0.75, px: 0.75, textTransform: 'none' } }}>
+      <Tab label="Blocks" value="blocks" />
+      <Tab label={settingsLabel} value="settings" />
+    </Tabs>}
+  </Stack>;
+}
+
+export function BlockInspector({ block, region, document, fields = [], choices, onFieldChange, childrenEditor, insertRequest, onEditPart, onEditNative,
+  onVisibility, nested, onMoveUp, onMoveDown, onDuplicate, onMakePattern, onRemove, content, blockLabel }) {
+  const hasContent = content || fields.some((key) => contentFields.has(key)) || onEditNative || onEditPart;
+  const hasOptions = !blockLabel || onVisibility || onMoveUp || onMoveDown || onDuplicate || onRemove;
   const startWithBlocks = insertRequest || (block.children?.length > 0 && !['feature-story', 'menu-link', 'hero', 'category-links'].includes(block.type));
   const initialTab = childrenEditor && startWithBlocks ? 'blocks' : hasContent ? 'content'
     : fields.length ? 'appearance' : childrenEditor ? 'blocks' : 'options';
   const [tab, setTab] = useState(initialTab);
   const hasChildrenEditor = Boolean(childrenEditor);
   useEffect(() => { if (insertRequest && hasChildrenEditor) setTab('blocks'); }, [insertRequest, hasChildrenEditor]);
-  const title = getLayoutBlockLabel(block, document);
+  const definitionLabel = blockLabel || registry.blocks[block.type].label;
+  const title = blockLabel || getLayoutBlockLabel(block, document);
   const childrenLabel = { slideshow: 'Slides & stats', 'native-header': 'Menu links', 'social-bar': 'Social links',
     gallery: 'Photos', 'feature-story': 'Images', 'category-links': 'Artwork' }[block.type] || 'Child blocks';
   const appearanceFields = fields.filter((key) => !contentFields.has(key));
   const editableFields = fields.filter((key) => contentFields.has(key) === (tab === 'content'));
-  const renderField = (key) => <Field key={key}
+  const renderField = (key) => <LayoutField key={key}
     definition={{ ...registry.fields[key],
       ...(key === 'image' && { label: 'Image' }),
       ...(block.type === 'category-image' && key === 'label' && { label: 'Category slug (or default)' }),
@@ -296,8 +323,8 @@ function BlockInspector({ block, region, document, fields, choices, onFieldChang
   return (
     <Stack spacing={1.5}>
       <Box>
-        {registry.blocks[block.type].label !== title && (
-          <Typography variant="caption" color="text.secondary">{registry.blocks[block.type].label}</Typography>
+        {definitionLabel !== title && (
+          <Typography variant="caption" color="text.secondary">{definitionLabel}</Typography>
         )}
         <Typography component="h3" variant="subtitle1" fontWeight={750} data-block-focus="" tabIndex={-1} sx={{ overflowWrap: 'anywhere' }}>{title}</Typography>
       </Box>
@@ -306,12 +333,13 @@ function BlockInspector({ block, region, document, fields, choices, onFieldChang
         {childrenEditor && <Tab label={childrenLabel} value="blocks" />}
         {hasContent && <Tab label="Content" value="content" />}
         {appearanceFields.length > 0 && <Tab label="Style" value="appearance" />}
-        <Tab label="Options" value="options" />
+        {hasOptions && <Tab label="Options" value="options" />}
       </Tabs>
       {tab === 'blocks' && childrenEditor}
       {['content', 'appearance'].includes(tab) && (
         <Stack spacing={1.5}>
           {editableFields.map(renderField)}
+          {tab === 'content' && content}
           {tab === 'content' && block.type === 'footer-pages' && <Typography variant="body2" color="text.secondary">
             In Content → Pages, set the page position to Footer and use the same footer group.
           </Typography>}
@@ -323,7 +351,7 @@ function BlockInspector({ block, region, document, fields, choices, onFieldChang
         <Stack spacing={1.25}>
           {onVisibility && <FormControlLabel control={<Switch size="small" checked={block.enabled !== false}
             onChange={(event) => onVisibility({ enabled: event.target.checked })} />} label="Show this block" />}
-          {onVisibility && !nested && <Field definition={{ label: 'Visible on', values: ['all', 'mobile', 'desktop'], required: true }}
+          {onVisibility && !nested && <LayoutField definition={{ label: 'Visible on', values: ['all', 'mobile', 'desktop'], required: true }}
             value={block.visibility || 'all'} onChange={(visibility) => onVisibility({ visibility })} />}
           <Stack direction="row" alignItems="center" spacing={0.5}>
             <Typography variant="body2" sx={{ mr: 'auto' }}>Block order</Typography>
@@ -596,35 +624,23 @@ export default function StorefrontLayoutEditor({ value, startingDesign, onChange
   return (
     <Box component="section" aria-label="Layout editor" sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1,
       '& .MuiButton-root': { textTransform: 'none' } }}>
-      <Stack spacing={1} sx={{ p: 1.5, borderBottom: 1, borderColor: 'divider' }}>
+      <LayoutPanelHeading area={item ? currentTitle : undefined} title={area === 'styles' || !item ? currentTitle : title}
+        isDefault={Boolean(item && area !== 'styles' && isDefault)} view={view} settingsLabel={baseLabel}
+        onSelectView={item && !path.length && !editingBanner ? (next) => selectItem(activeId, next) : undefined}>
         {(entries.length > 1 || pagesArea) && !!entries.length && (
           <TextField select label={pagesArea ? 'Page' : partsArea ? 'Part' : 'Version'} size="small" value={activeId || ''}
             onChange={(event) => selectItem(event.target.value, view)}>
             {entries.map(([id, entry]) => <MenuItem key={id} value={id}>{entry.title || entry.label || 'Untitled'}</MenuItem>)}
           </TextField>
         )}
-        {item && currentTitle !== title && <Typography variant="caption" color="text.secondary">{currentTitle}</Typography>}
-        {area === 'styles' || !item ? <Typography component="h2" variant="subtitle2">{currentTitle}</Typography> : (
-          <Stack direction="row" alignItems="center" justifyContent="space-between" gap={0.75}>
-            <Typography component="h2" variant="subtitle2" noWrap title={title}>{title}</Typography>
-            {isDefault && <Chip label="Default" size="small" variant="outlined" />}
-          </Stack>
-        )}
-        {item && !path.length && !editingBanner && (
-          <Tabs value={view} onChange={(_, next) => selectItem(activeId, next)} variant="fullWidth" aria-label="Layout settings"
-            sx={{ minHeight: 36, '& .MuiTab-root': { minHeight: 36, py: 0.75, px: 0.75, textTransform: 'none' } }}>
-            <Tab label="Blocks" value="blocks" />
-            <Tab label={baseLabel} value="settings" />
-          </Tabs>
-        )}
-      </Stack>
+      </LayoutPanelHeading>
 
       <Stack ref={scrollContent} onScroll={(event) => scrollPositions.current.set(positionKey, event.currentTarget.scrollTop)} spacing={1.5} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', p: 1.5, scrollbarGutter: 'stable' }}>
         {area === 'styles' ? (
           <>
             <Typography variant="body2" color="text.secondary">These colors and fonts apply across your storefront.</Typography>
             {Object.entries(registry.styleFields).map(([key, definition]) => (
-              <Field key={key} definition={{ ...definition, inherited: inheritedStyles?.[key], placeholder: inheritedStyles?.[key] }}
+              <LayoutField key={key} definition={{ ...definition, inherited: inheritedStyles?.[key], placeholder: inheritedStyles?.[key] }}
                 value={document.styles?.[key]} onChange={(style, session) => {
                   const styles = { ...document.styles };
                   if (style) styles[key] = style;
@@ -648,16 +664,16 @@ export default function StorefrontLayoutEditor({ value, startingDesign, onChange
             <Button size="small" color="inherit" startIcon={<ArrowBackIcon />} onClick={() => selectItem(activeId)}
               sx={{ alignSelf: 'flex-start' }}>All blocks</Button>
             <Typography component="h3" variant="subtitle1" fontWeight={750} data-block-focus="" tabIndex={-1}>Page banner</Typography>
-            <Field definition={{ label: 'Banner heading', max: 180, placeholder: item.title }} value={item.coverTitle}
+            <LayoutField definition={{ label: 'Banner heading', max: 180, placeholder: item.title }} value={item.coverTitle}
               onChange={(coverTitle, session) => {
                 const next = { ...item };
                 if (coverTitle) next.coverTitle = coverTitle;
                 else delete next.coverTitle;
                 updateItem(next, session);
               }} />
-            <Field definition={{ ...registry.fields.image, label: 'Background image' }} value={item.coverImage}
+            <LayoutField definition={{ ...registry.fields.image, label: 'Background image' }} value={item.coverImage}
               onChange={(coverImage, session) => updateItem({ ...item, coverImage }, session)} />
-            <Field definition={{ ...registry.fields.coverStyle, label: 'Banner style', required: true }}
+            <LayoutField definition={{ ...registry.fields.coverStyle, label: 'Banner style', required: true }}
               value={item.coverStyle || 'standard'} onChange={(coverStyle) => updateItem({ ...item, coverStyle })} />
           </>
         ) : view === 'blocks' ? (
@@ -695,19 +711,19 @@ export default function StorefrontLayoutEditor({ value, startingDesign, onChange
           <>
             {pagesArea ? (
               <>
-                <Field definition={{ label: 'Page title', max: 180 }} value={item.title} onChange={(title, session) => updateItem({ ...item, title }, session)} />
+                <LayoutField definition={{ label: 'Page title', max: 180 }} value={item.title} onChange={(title, session) => updateItem({ ...item, title }, session)} />
                 <PageUrlField key={activeId} slug={activeId} pages={document.pages} onRename={renamePage} />
-                <Field definition={{ label: 'Search description', type: 'textarea', max: 320 }} value={item.description}
+                <LayoutField definition={{ label: 'Search description', type: 'textarea', max: 320 }} value={item.description}
                   onChange={(description, session) => updateItem({ ...item, description }, session)} />
                 <Button variant="outlined" onClick={() => selectItem(activeId, 'banner')}>Edit page banner</Button>
               </>
-            ) : <Field definition={{ label: 'Name', max: 120 }} value={item.label} onChange={(label, session) => updateItem({ ...item, label }, session)} />}
+            ) : <LayoutField definition={{ label: 'Name', max: 120 }} value={item.label} onChange={(label, session) => updateItem({ ...item, label }, session)} />}
             {(route || shellRegion) && !isDefault && (
               <Button size="small" variant="outlined" onClick={() => onChange(partsArea
                 ? { ...document, shell: { ...document.shell, [area]: activeId } }
                 : { ...document, routes: { ...document.routes, [area]: activeId } })}>Set as default</Button>
             )}
-            {route?.layouts && <Field definition={{
+            {route?.layouts && <LayoutField definition={{
               label: area === 'product' ? 'Product detail layout' : 'Core page layout',
               values: route.layouts,
               defaultLabel: usesProductBlocks ? 'Use block arrangement' : undefined,

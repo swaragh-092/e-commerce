@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import MediaPicker from '../../components/common/MediaPicker';
 import { mediaService } from '../../services/mediaService';
@@ -38,4 +38,18 @@ it('finishes the whole upload batch before changing tabs and preserves both sele
   await waitFor(() => expect(screen.getByRole('tab', { name: 'Media Library' })).toHaveAttribute('aria-selected', 'true'));
   fireEvent.click(screen.getByRole('button', { name: 'Select 2 items' }));
   expect(select).toHaveBeenCalledWith([first, second]);
+});
+
+it('keeps a queued upload visible when the initial media library request finishes', async () => {
+  let finishLoading;
+  mediaService.list.mockImplementationOnce(() => new Promise(resolve => { finishLoading = resolve; }));
+  render(<MediaPicker open onClose={vi.fn()} onSelect={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Choose images'), {
+    target: { files: [new File(['image'], 'campaign.png', { type: 'image/png' })] },
+  });
+
+  await act(() => finishLoading({ data: [{ id: 'existing', url: '/existing.png' }], meta: { page: 1, totalPages: 1 } }));
+
+  expect(screen.getByRole('button', { name: 'Upload 1 image' })).toBeEnabled();
+  expect(screen.getByRole('tab', { name: 'Upload Files' })).toHaveAttribute('aria-selected', 'true');
 });

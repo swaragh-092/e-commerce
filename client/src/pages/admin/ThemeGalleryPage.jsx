@@ -17,7 +17,7 @@ import ThemeCard from '../../components/admin/themes/ThemeCard';
 import ThemePreviewModal from '../../components/admin/themes/ThemePreviewModal';
 import ThemeApplyDialog from '../../components/admin/themes/ThemeApplyDialog';
 import ThemeImportDialog from '../../components/admin/themes/ThemeImportDialog';
-import ReactSourceUploadDialog from '../../components/admin/themes/ReactSourceUploadDialog';
+import ReactSourceValidationDialog from '../../components/admin/themes/ReactSourceValidationDialog';
 import ThemeHistoryPanel from '../../components/admin/themes/ThemeHistoryPanel';
 import ThemeDetailModal from '../../components/admin/themes/ThemeDetailModal';
 import SaveAsTemplateDialog from '../../components/admin/themes/SaveAsTemplateDialog';
@@ -166,7 +166,7 @@ const ThemeGalleryPage = () => {
   const [previewPkg, setPreviewPkg] = useState(null);
   const [applyPkg, setApplyPkg] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
-  const [sourceUploadOpen, setSourceUploadOpen] = useState(false);
+  const [sourceValidationOpen, setSourceValidationOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [downloadingKey, setDownloadingKey] = useState(null);
@@ -213,12 +213,12 @@ const ThemeGalleryPage = () => {
   useEffect(() => {
     if (canManageTemplates) return;
     if (importOpen) setImportOpen(false);
-    if (sourceUploadOpen) setSourceUploadOpen(false);
+    if (sourceValidationOpen) setSourceValidationOpen(false);
     if (applyPkg) setApplyPkg(null);
     if (saveTemplateOpen) setSaveTemplateOpen(false);
     setPendingReset(null);
     setPendingDeletion(null);
-  }, [canManageTemplates, importOpen, sourceUploadOpen, applyPkg, saveTemplateOpen]);
+  }, [canManageTemplates, importOpen, sourceValidationOpen, applyPkg, saveTemplateOpen]);
   const [differences, setDifferences] = useState([]);
   const [favorites, setFavorites] = useState(() => readPreferences(FAVORITES_KEY));
   const [recentSlugs, setRecentSlugs] = useState(() => readPreferences(RECENT_KEY));
@@ -490,6 +490,8 @@ const ThemeGalleryPage = () => {
       }
       await saveDesignDraft(withReactThemeDraft(staged, theme, config), draft?.revision);
       setApplyPkg(null);
+      setPreviewPkg(null);
+      notify('Template staged. Preview it in Store Designer before publishing.', 'success');
       navigate('/admin/store-designer');
     } catch (error) {
       notify(getApiErrorMessage(error, 'Unable to use this template.'), 'error');
@@ -576,7 +578,7 @@ const ThemeGalleryPage = () => {
         <>
           <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} sx={{ mb: 2 }}>
             {canManageTemplates && <Button startIcon={<FileUploadIcon />} onClick={() => setImportOpen(true)}>Import Template</Button>}
-            {canManageTemplates && <Button startIcon={<FileUploadIcon />} onClick={() => setSourceUploadOpen(true)}>Upload React project</Button>}
+            {canManageTemplates && <Button startIcon={<FileUploadIcon />} onClick={() => setSourceValidationOpen(true)}>Validate React project</Button>}
             <Button startIcon={<FileDownloadIcon />} onClick={() => setExportOpen(true)}>Export Current</Button>
             {canManageTemplates && <Button onClick={() => setSaveTemplateOpen(true)}>Save as Template</Button>}
           </Stack>
@@ -834,24 +836,10 @@ const ThemeGalleryPage = () => {
         />
       )}
       <ThemePreviewModal open={!!previewPkg} onClose={() => setPreviewPkg(null)} packageData={previewPkg} onApply={importOpen ? undefined : onApplyTemplate} />
-      {applyPkg?.reactTheme ? (
-        <Dialog open onClose={actionLoading ? undefined : () => setApplyPkg(null)}>
-          <DialogTitle>Use {applyPkg.meta.name}?</DialogTitle>
-          <DialogContent><Typography>Open this template as a draft in Store Designer. Your storefront updates when you publish.</Typography></DialogContent>
-          <DialogActions>
-            <Button disabled={actionLoading} onClick={() => setApplyPkg(null)}>Cancel</Button>
-            <Button variant="contained" disabled={actionLoading} onClick={() => handleReactApply(applyPkg.reactTheme)}>Use template and customize</Button>
-          </DialogActions>
-        </Dialog>
-      ) : <ThemeApplyDialog open={!!applyPkg} onClose={() => setApplyPkg(null)} packageData={applyPkg} onConfirm={handleApply} loading={actionLoading} />}
+      <ThemeApplyDialog open={!!applyPkg} onClose={() => setApplyPkg(null)} packageData={applyPkg}
+        onConfirm={(pkg, ...args) => pkg.reactTheme ? handleReactApply(pkg.reactTheme) : handleApply(pkg, ...args)} loading={actionLoading} />
       {importOpen && <ThemeImportDialog open={!previewPkg} onClose={() => setImportOpen(false)} onImport={handleImport} onPreview={handlePreview} loading={actionLoading} />}
-      {canManageTemplates && sourceUploadOpen && <ReactSourceUploadDialog onClose={() => setSourceUploadOpen(false)} onUploaded={() => {
-        setSourceUploadOpen(false);
-        setTab(1);
-        clearFilters();
-        notify('React source saved to My Templates.', 'success');
-        fetchData();
-      }} />}
+      {canManageTemplates && sourceValidationOpen && <ReactSourceValidationDialog onClose={() => setSourceValidationOpen(false)} />}
       <ThemeDetailModal open={!!detailPkg} onClose={() => setDetailPkg(null)} packageData={detailPkg} onPreview={handlePreview} onApply={onApplyTemplate} />
       {canManageTemplates && saveTemplateOpen && draftStatus && <SaveAsTemplateDialog open draftRevision={draftRevision} allowSourceChoice publishedOnly={!draftRevision}
         onClose={() => setSaveTemplateOpen(false)} onSaved={() => { notify('Template saved to library', 'success'); setTab(1); clearFilters(); fetchData(); }} />}

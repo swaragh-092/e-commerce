@@ -11,7 +11,6 @@ vi.mock('../../../services/categoryService', () => ({
 vi.mock('../../../components/common/PageSEO', () => ({ default: () => null }));
 vi.mock('../../../components/product/ProductGrid', () => ({ default: ({ hasActiveFilters, onClearFilters }) => <button onClick={onClearFilters}>Clear filters {String(hasActiveFilters)}</button> }));
 vi.mock('../../../components/product/ProductFilters', () => ({ default: () => null }));
-vi.mock('../../../components/layout/StorefrontSidebarMenu', () => ({ default: () => null }));
 const state = vi.hoisted(() => ({ settings: { catalog: { showFilters: false } } }));
 vi.mock('../../../hooks/useSettings', () => ({ useSettings: () => ({ settings: state.settings }), useFeature: () => true, useFeatureVisible: () => true }));
 const mount = () => render(<MemoryRouter initialEntries={['/products?tags=summer&category=seeds']}><ProductListPage /></MemoryRouter>);

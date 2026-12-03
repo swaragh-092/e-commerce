@@ -38,7 +38,8 @@ export function createDemoApi(directory) {
 
     try {
       const config = read('workshop.json');
-      const { products, categories, brands, pages } = demoCatalogue(config.catalogue);
+      const reference = config.catalogue === 'fragrances' ? read('preview/demo-fragrances.json') : undefined;
+      const { products, categories, brands, pages } = demoCatalogue(config.catalogue, reference);
       const groups = config.settings || {};
       const settings = {
         ...groups, features,
@@ -66,7 +67,8 @@ export function createDemoApi(directory) {
         const search = (query.get('q') || query.get('search') || '').toLowerCase();
         const category = query.get('category');
         const matches = products.filter(product =>
-          (!search || [product.name, product.sku, product.categories[0].name].some(value => value.toLowerCase().includes(search))) &&
+          (!search || [product.name, product.sku, product.brand?.name, ...product.categories.map(category => category.name)]
+            .some(value => value?.toLowerCase().includes(search))) &&
           (!category || product.categories.some(item => item.id === category || item.slug === category)) &&
           (!query.get('brand') || [product.brandId, product.brand.slug].includes(query.get('brand'))) &&
           (!query.get('minPrice') || product.effectivePrice >= Number(query.get('minPrice'))) &&
@@ -74,6 +76,7 @@ export function createDemoApi(directory) {
           (query.get('onSale') !== 'true' || product.salePrice != null));
         if (query.get('sort') === 'price_asc') matches.sort((a, b) => a.effectivePrice - b.effectivePrice);
         if (query.get('sort') === 'price_desc') matches.sort((a, b) => b.effectivePrice - a.effectivePrice);
+        if (query.get('sort') === 'name_asc') matches.sort((a, b) => a.name.localeCompare(b.name));
         return matches;
       };
       const cart = () => ({
@@ -203,6 +206,23 @@ export function createDemoApi(directory) {
       if (endpoint.startsWith('/orders/')) return send(session.orders.find(row => row.id === endpoint.split('/')[2]) || null);
       if (endpoint === '/pages/public') return send(pages.filter(item => !query.has('linkPosition') || query.get('linkPosition') === item.linkPosition));
       if (endpoint.startsWith('/pages/public/')) return send(pages.find(item => item.slug === endpoint.split('/').at(-1)) || null);
+      if (endpoint.startsWith('/blogs/')) {
+        const category = { id: 'sample-guides', name: 'Guides', slug: 'guides' };
+        const post = {
+          id: 'sample-story', slug: 'sample-story', title: 'Choosing your next favourite',
+          summary: 'A sample journal post for checking the storefront during theme development.',
+          content: '<p>Published journal posts appear in this layout.</p>',
+          publishedAt: '2025-01-01T00:00:00Z', categories: [category],
+          featuredImage: products[0]?.images?.[0],
+        };
+        if (endpoint === '/blogs/categories') return send([category]);
+        if (endpoint === '/blogs/posts') {
+          const matches = !query.has('categorySlug') || query.get('categorySlug') === category.slug ? [post] : [];
+          return send(matches, collect(matches));
+        }
+        if (endpoint === '/blogs/posts/' + post.slug) return send(post);
+        return sendError(404, 'Sample journal content not found.');
+      }
       if (endpoint.startsWith('/menus/')) return send({ items: [] });
       if (endpoint.startsWith('/galleries/public')) {
         const gallery = { id: 'demo-gallery', title: 'Sample collection', slug: 'sample-collection', coverImage: products[0].images[0] };

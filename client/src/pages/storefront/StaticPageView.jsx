@@ -12,7 +12,7 @@ import {
 import PageService from '../../services/pageService';
 import { getMediaUrl } from '../../utils/media';
 import PageSEO from '../../components/common/PageSEO';
-import EditorialPageBanner from '../../components/storefront/EditorialPageBanner';
+import EditorialPageBanner, { useContentPageCover } from '../../components/storefront/EditorialPageBanner';
 import DOMPurify from 'dompurify';
 import { useSettings } from '../../hooks/useSettings';
 import { findBlock, getCmsPagePath, getShellPart, getStorefrontDesign } from '../../utils/storefrontDesign';
@@ -22,7 +22,11 @@ const StaticPageView = ({ slug: requestedSlug, canonicalize, notFound }) => {
   const slug = requestedSlug ?? routeSlug;
   const location = useLocation();
   const { settings } = useSettings();
+  const design = getStorefrontDesign(settings);
+  const header = getShellPart(design, 'header');
+  const usesEditorial = findBlock(header?.blocks, 'native-header', design)?.props?.headerLayout === 'editorial';
   const [result, setResult] = useState(null);
+  const { image: banner, editorial, ThemeBanner } = useContentPageCover(getMediaUrl(result?.page?.bannerUrl), usesEditorial);
 
   useEffect(() => {
     let current = true;
@@ -62,7 +66,6 @@ const StaticPageView = ({ slug: requestedSlug, canonicalize, notFound }) => {
     );
   }
 
-  const design = getStorefrontDesign(settings);
   const path = getCmsPagePath(page.slug || slug, design?.pages);
   if (canonicalize && location.pathname !== path) {
     return <Navigate replace to={{ pathname: path, search: location.search, hash: location.hash }} />;
@@ -70,9 +73,6 @@ const StaticPageView = ({ slug: requestedSlug, canonicalize, notFound }) => {
 
   const pageDescription = DOMPurify.sanitize(page.content || '', { ALLOWED_TAGS: [], ALLOWED_ATTR: [] }).replace(/\s+/g, ' ').trim();
   const seoDescription = page.metaDescription || (pageDescription.length > 160 ? `${pageDescription.slice(0, 157)}...` : pageDescription) || page.title;
-  const header = getShellPart(design, 'header');
-  const editorial = findBlock(header?.blocks, 'native-header', design)?.props?.headerLayout === 'editorial';
-  const banner = getMediaUrl(page.bannerUrl);
   const breadcrumbs = (
     <Breadcrumbs aria-label="Breadcrumb" sx={{ mb: 2, color: 'inherit', overflowWrap: 'anywhere' }}>
       <Link component={RouterLink} to="/" underline="hover" color="inherit">Home</Link>
@@ -90,7 +90,9 @@ const StaticPageView = ({ slug: requestedSlug, canonicalize, notFound }) => {
         type="page"
       />
 
-      {editorial ? (
+      {ThemeBanner ? (
+        <ThemeBanner title={page.title} image={banner} />
+      ) : editorial ? (
         <EditorialPageBanner title={page.title} image={banner} />
       ) : banner ? (
         <Box

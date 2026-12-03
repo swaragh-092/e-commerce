@@ -80,6 +80,29 @@ describe('StaticPageView', () => {
   });
 
   it.each([
+    ['/themes/orbi/pages/company-cover.avif', null],
+    ['/uploads/policy-banner.jpg', '/uploads/policy-banner.jpg?mediaVersion=editable1'],
+  ])('uses the active theme for a CMS page with banner %s', async (bannerUrl, expectedImage) => {
+    PageService.getPageBySlug.mockResolvedValue({
+      data: { title: 'Privacy Policy', bannerUrl, content: '<p>Policy content</p>' },
+    });
+    const document = {
+      schemaVersion: 1,
+      shell: { header: 'seed-header' },
+      parts: { 'seed-header': { region: 'header', blocks: [
+        { id: 'navigation', type: 'native-header', props: { headerLayout: 'editorial' } },
+      ] } },
+    };
+    renderPage({ storefrontDesign: { document, reactTheme: 'the-spray-theory' } });
+
+    const heading = await screen.findByRole('heading', { name: 'Privacy Policy', level: 1 });
+    const banner = heading.closest('header');
+    expect(banner).toHaveClass('tst-content-page-banner');
+    expect(banner.querySelector('img')?.getAttribute('src') ?? null).toBe(expectedImage);
+    expect(screen.getByText('Policy content')).toBeInTheDocument();
+  });
+
+  it.each([
     [{}, '/privacy-policy?from=footer#details'],
     [{ 'privacy-policy': { title: 'Theme privacy page' } }, '/p/privacy-policy?from=footer#details'],
   ])('uses the clean address when it is available and preserves the original query and hash', async (pages, expected) => {

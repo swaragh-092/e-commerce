@@ -1,0 +1,18 @@
+import { Link } from 'react-router-dom';
+
+export default function ContentPageBanner({ title, image, breadcrumbLabel = title, designBlockId }) {
+  return (
+    <header className="tst-collection-hero tst-content-page-banner" data-store-template-block={designBlockId}
+      data-store-template-region={designBlockId ? 'body' : undefined}>
+      {image && <img src={image} alt="" fetchpriority="high" />}
+      <div className="fluid-container">
+        <nav className="tst-content-breadcrumbs" aria-label="Breadcrumb">
+          <Link to="/">Home</Link>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">{breadcrumbLabel}</span>
+        </nav>
+        <h1>{title}</h1>
+      </div>
+    </header>
+  );
+}

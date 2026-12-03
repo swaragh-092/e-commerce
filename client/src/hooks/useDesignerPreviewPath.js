@@ -26,7 +26,7 @@ export const useDesignerPreviewPath = (activePage, fallbackPath, retryKey = 0) =
     let cancelled = false;
     setResult({ page: activePage, path: null, loading: true, error: null });
     const loadRecord = {
-      product: () => getProducts({ limit: 1, status: 'published' }),
+      product: () => getProducts({ limit: 30, status: 'published' }),
       category: () => getCategoryTree(),
       content: () => PageService.getPublicPages(),
       tags: async () => ({ data: await getPublicTags() }),
@@ -38,7 +38,8 @@ export const useDesignerPreviewPath = (activePage, fallbackPath, retryKey = 0) =
       if (cancelled) return;
       const rows = response?.data?.categories ?? response?.data;
       const records = Array.isArray(rows) ? rows : [];
-      const slug = activePage === 'category' ? findCategorySlug(records) : records[0]?.slug;
+      const products = activePage === 'product' ? records.filter(product => product.slug && product.isEnabled !== false) : undefined;
+      const slug = activePage === 'category' ? findCategorySlug(records) : (products || records)[0]?.slug;
       const error = slug ? null : activePage === 'product'
         ? 'Add a published product to preview a product page.'
         : activePage === 'category' ? 'Add a category to preview a category page.' : `Add a ${label[activePage]} to preview this template.`;
@@ -46,6 +47,7 @@ export const useDesignerPreviewPath = (activePage, fallbackPath, retryKey = 0) =
         page: activePage,
         path: !slug ? null : activePage === 'content'
           ? getCmsPagePath(slug, designPages) : `/${base[activePage]}/${encodeURIComponent(slug)}`,
+        records: products,
         loading: false,
         error,
       });
@@ -60,7 +62,7 @@ export const useDesignerPreviewPath = (activePage, fallbackPath, retryKey = 0) =
 
   if (!needsRecord) return { path: fallbackPath, loading: false, error: null };
   if (result.page !== activePage) return { path: null, loading: true, error: null };
-  return { path: result.path, loading: result.loading, error: result.error };
+  return { path: result.path, loading: result.loading, error: result.error, ...(result.records && { records: result.records }) };
 };
 
 export default useDesignerPreviewPath;

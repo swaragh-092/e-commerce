@@ -7,7 +7,6 @@ import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { getMediaUrl, onImageError } from '../../utils/media';
 import ProductGrid from '../../components/product/ProductGrid';
 import ProductFilters from '../../components/product/ProductFilters';
-import StorefrontSidebarMenu from '../../components/layout/StorefrontSidebarMenu';
 import { getProducts } from '../../services/productService';
 import { getCategoryTree } from '../../services/categoryService';
 import { buildBreadcrumbJsonLd } from '../../utils/seo/buildStructuredData';
@@ -256,7 +255,6 @@ const ProductListPage = ({ tag = null }) => {
             <Grid container spacing={isCompactCatalog ? 2.5 : 4}>
                 {showSidebarFilters && (
                     <Grid item md={3} lg={coveredCatalogue ? 3 : 2.5} sx={{ position: 'sticky', top: coveredCatalogue ? 'calc(var(--editorial-header-height, 0px) + 16px)' : 24, alignSelf: 'flex-start', height: 'fit-content' }}>
-                        <StorefrontSidebarMenu />
                         <ProductFilters filters={filters} onFilterChange={handleFilterChange} priceRange={priceRange} />
                     </Grid>
                 )}
@@ -311,7 +309,6 @@ const ProductListPage = ({ tag = null }) => {
 
             <Drawer anchor="left" open={showFilters && useFilterDrawer && mobileFilterOpen} onClose={() => setMobileFilterOpen(false)}>
                 <Box sx={{ width: { xs: '85vw', sm: 320 }, maxWidth: 380, p: 3 }}>
-                    <StorefrontSidebarMenu onNavigate={() => setMobileFilterOpen(false)} />
                     <ProductFilters filters={filters} onFilterChange={(f) => { handleFilterChange(f); setMobileFilterOpen(false); }} priceRange={priceRange} />
                 </Box>
             </Drawer>

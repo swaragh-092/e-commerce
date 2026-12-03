@@ -580,7 +580,7 @@ const FooterBlock = ({ title, children, defaultExpanded = false }) => (
   </Accordion>
 );
 
-export const FooterStyleEditor = ({ value, onChange }) => {
+export const FooterStyleEditor = ({ value, onChange, themeColors }) => {
    const footer = value || {};
   const [links, setLinks] = useState(footer.links || []);
 
@@ -618,7 +618,7 @@ export const FooterStyleEditor = ({ value, onChange }) => {
                   size="small"
                   type="color"
                   label="Background Color"
-                  value={footer.bgColor || '#1f2933'}
+                  value={footer.bgColor || themeColors?.bgColor || '#1f2933'}
                   onChange={(e) => patch('bgColor', e.target.value)}
                   InputLabelProps={{ shrink: true }}
                 />
@@ -629,12 +629,14 @@ export const FooterStyleEditor = ({ value, onChange }) => {
                   size="small"
                   type="color"
                   label="Text Color"
-                  value={footer.fgColor || '#f8fafc'}
+                  value={footer.fgColor || themeColors?.fgColor || '#f8fafc'}
                   onChange={(e) => patch('fgColor', e.target.value)}
                   InputLabelProps={{ shrink: true }}
                 />
               </Grid>
             </Grid>
+            {themeColors && (footer.bgColor || footer.fgColor) && <Button size="small"
+              onClick={() => onChange({ ...footer, bgColor: '', fgColor: '' })}>Use theme colors</Button>}
           </FooterBlock>
 
           <FooterBlock title="Brand Column" defaultExpanded>

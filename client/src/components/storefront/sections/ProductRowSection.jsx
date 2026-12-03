@@ -202,6 +202,7 @@ const ProductRowSection = ({
   return (
     <ProductRow
       title={section?.title}
+      subtitle={section?.subtitle}
       viewAllLink={section?.viewAllLink}
       viewAllLabel={section?.viewAllLabel || 'View All'}
       products={products}

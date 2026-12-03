@@ -20,12 +20,6 @@ export default defineConfig({
       name: 'storefront-demo',
       configureServer(server) { server.middlewares.use(demo); },
       configurePreviewServer(server) { server.middlewares.use(demo); },
-      resolveId(id) {
-        if (id === 'virtual:storefront-workshop') return '\0' + id;
-      },
-      load(id) {
-        if (id === '\0virtual:storefront-workshop') return 'export default null;';
-      },
     },
   ],
   server: { fs: { allow: [directory] } },

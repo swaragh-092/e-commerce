@@ -308,6 +308,10 @@ const DesignerTreePanel = ({
   onDeleteSection,
   onChangePageSections,
   onEditPageLayout,
+  hideProductLayout,
+  productDetailFlow,
+  hideHeaderSections,
+  hideFooterSections,
   pageTemplateControls,
   onPageSettingChange,
   onHeaderClick,
@@ -354,7 +358,7 @@ const DesignerTreePanel = ({
   const pageSections = currentPageSettings.productRows || [];
   const isHomePage = activePage === 'home';
   const productInfo = activePage === 'product' ? sections.find((section) => section.type === 'product-info') : null;
-  const detailsOrder = productInfo ? getProductDetailsOrder(productInfo) : [];
+  const detailsOrder = productInfo ? getProductDetailsOrder(productInfo, productDetailFlow) : [];
   const moveDetail = (from, to) => {
     if (!productInfo || from === to || !detailsOrder[from] || !detailsOrder[to]) return;
     const next = [...detailsOrder];
@@ -589,6 +593,7 @@ const DesignerTreePanel = ({
                 <PageEditor
                   value={currentPageSettings}
                   hideTemplateLayout={Boolean(onEditPageLayout)}
+                  hideProductLayout={hideProductLayout}
                   onChange={(v) => onPageSettingChange(activePage, v)}
                 />
               ) : (
@@ -618,7 +623,7 @@ const DesignerTreePanel = ({
             <HeaderBlockRow icon={<MenuIcon sx={{ fontSize: 15 }} />} label="Menu" description="Primary links and categories" onClick={() => onHeaderPartClick?.('headerMenu')} />
             <HeaderBlockRow icon={<ShoppingBagIcon sx={{ fontSize: 15 }} />} label="Actions" description="Search, account, cart" onClick={() => onHeaderPartClick?.('headerActions')} />
           </Stack>}
-          <Droppable droppableId="header">{(drop, snapshot) => <Box {...dropZoneProps(drop, snapshot)}>
+          {!hideHeaderSections && <Droppable droppableId="header">{(drop, snapshot) => <Box {...dropZoneProps(drop, snapshot)}>
             {headerSectionRows.map(({ section, originalIndex }, index) => (
               <Draggable key={section.id} draggableId={`header:${section.id}`} index={index}>{(drag) => (
               <Box ref={drag.innerRef} {...drag.draggableProps}>
@@ -635,7 +640,7 @@ const DesignerTreePanel = ({
             ))}
             {drop.placeholder}
             <AddSectionButton onClick={showSectionPicker(sharedSections.length, 'header')}>Add section to header</AddSectionButton>
-          </Box>}</Droppable>
+          </Box>}</Droppable>}
         </Box>
 
         {isHomePage ? <>
@@ -757,6 +762,11 @@ const DesignerTreePanel = ({
                     ))}
                   </Stack>}
                 </>)}
+                {activePage === 'product' && position === 'below' && sections.filter(({ type, placement }) =>
+                  (type === 'recently-viewed' || type === 'composed-hero') && !placement).map(section => (
+                  <FixedNode key={section.id} icon={<StorefrontIcon fontSize="small" />} label={section.title || getSectionLabel(section)}
+                    description="Edit section" onClick={() => onSectionClick(section)} />
+                ))}
                 <Droppable droppableId={`page-template-${position}`}>{(drop, snapshot) => <Box {...dropZoneProps(drop, snapshot)}>
                 {rows.map(({ section, originalIndex }, index) => (
                   <Draggable key={section.id} draggableId={`page-template:${section.id}`} index={index}>{(drag) => <Box ref={drag.innerRef} {...drag.draggableProps}>
@@ -805,7 +815,7 @@ const DesignerTreePanel = ({
           />
         </Box>
 
-        <Stack spacing={0.35} sx={{ px: 1, mt: 0.75, pb: 1 }}>
+        {!hideFooterSections && <Stack spacing={0.35} sx={{ px: 1, mt: 0.75, pb: 1 }}>
           <InsertSectionControl
             label={footerSectionRows.length ? 'Add footer section here' : 'Add section to footer'}
             onClick={showSectionPicker(footerStartIndex, 'footer')}
@@ -831,7 +841,7 @@ const DesignerTreePanel = ({
             </Box>}</Draggable>
           ))}{provided.placeholder}</Box>}</Droppable>
           {footerSectionRows.length > 0 && <AddSectionButton onClick={showSectionPicker(sharedSections.length, 'footer')}>Add section to footer</AddSectionButton>}
-        </Stack>
+        </Stack>}
       </Box>
 
       {/* Bottom: Theme Settings CTA */}

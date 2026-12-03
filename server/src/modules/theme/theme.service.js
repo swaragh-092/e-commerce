@@ -558,7 +558,7 @@ const listLibrary = async (query = {}) => {
     where,
     attributes: {
       exclude: ['packageData'],
-      include: [[sequelize.literal(`CASE WHEN "source" = 'react-source' THEN "package_data" - 'archive' ELSE "package_data" END`), 'packageData']],
+      include: [[sequelize.literal(`CASE WHEN "source" = 'react-source' THEN jsonb_build_object('meta', "package_data"->'meta') ELSE "package_data" END`), 'packageData']],
     },
     order: [['created_at', 'DESC']],
     limit: pageSize,
@@ -1137,6 +1137,22 @@ const rollback = async (activationId, user) => {
   });
 };
 
+const downloadLegacyReactSource = async (id) => {
+  const entry = await ThemePackage.findOne({
+    where: { id, source: 'react-source' },
+    attributes: [
+      [sequelize.literal(`"package_data"->'meta'->>'slug'`), 'slug'],
+      [sequelize.literal(`"package_data"->>'archive'`), 'archive'],
+    ],
+    raw: true,
+  });
+  if (!entry?.archive) throw new AppError('NOT_FOUND', 404, 'React theme source was not found.');
+  return {
+    filename: `${entry.slug}-release-source.zip`,
+    content: Buffer.from(entry.archive, 'base64'),
+  };
+};
+
 const removeLibraryTheme = async (id, userId) => {
   const pkg = await ThemePackage.findByPk(id);
   if (!pkg) throw new AppError('NOT_FOUND', 404, 'Theme package not found.');
@@ -1173,6 +1189,7 @@ module.exports = {
   rollback,
   buildRollbackPlan,
   buildDataSourceRollbackPlan,
+  downloadLegacyReactSource,
   removeLibraryTheme,
   getStoreStatus,
 };

@@ -58,6 +58,7 @@ const MediaPicker = ({ open, onClose, onSelect, multiple = false, title = 'Selec
   const titleId = useId();
   const tabsAction = useRef(null);
   const activeRef = useRef(open);
+  const tabChosenRef = useRef(false);
   const [tab, setTab] = useState(0); // 0: Upload, 1: Library
   const [media, setMedia] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -73,6 +74,11 @@ const MediaPicker = ({ open, onClose, onSelect, multiple = false, title = 'Selec
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef(null);
   const [loadError, setLoadError] = useState('');
+  const preserveTab = () => { tabChosenRef.current = true; };
+
+  useEffect(() => {
+    tabChosenRef.current = false;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -116,7 +122,7 @@ const MediaPicker = ({ open, onClose, onSelect, multiple = false, title = 'Selec
           items: newMedia,
           timestamp: Date.now(),
         });
-        if (newMedia.length > 0) setTab((currentTab) => (currentTab === 0 ? 1 : currentTab));
+        if (newMedia.length > 0 && !tabChosenRef.current) setTab(1);
       } else {
         setMedia((prev) => [...prev, ...newMedia]);
       }
@@ -150,7 +156,7 @@ const MediaPicker = ({ open, onClose, onSelect, multiple = false, title = 'Selec
       const cached = cacheRef.current.get(cacheKey);
       if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
         setMedia(cached.items);
-        setTab(cached.items.length > 0 ? 1 : 0);
+        if (!tabChosenRef.current) setTab(cached.items.length > 0 ? 1 : 0);
         // Refresh in background silently
         fetchMedia(1, false, true);
       } else {
@@ -298,12 +304,16 @@ const MediaPicker = ({ open, onClose, onSelect, multiple = false, title = 'Selec
       </DialogTitle>
 
       <Box sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}>
-        <Tabs action={tabsAction} value={tab} onChange={(_, v) => setTab(v)}>
+        <Tabs action={tabsAction} value={tab} onChange={(_, value) => {
+          preserveTab();
+          setTab(value);
+        }}>
           <Tab
             value={0}
             icon={<CloudUploadIcon sx={{ mr: 1 }} />}
             iconPosition="start"
             label="Upload Files"
+            onClick={preserveTab}
             sx={{ fontWeight: 600 }}
           />
           <Tab
@@ -318,7 +328,8 @@ const MediaPicker = ({ open, onClose, onSelect, multiple = false, title = 'Selec
 
       <DialogContent sx={{ p: 0, display: 'flex', flexDirection: 'column', bgcolor: 'grey.50' }}>
         {tab === 0 && open && (
-          <Box sx={{ p: 4, height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <Box onFocusCapture={preserveTab} onDragEnter={preserveTab} onChangeCapture={preserveTab}
+            sx={{ p: 4, height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Box sx={{ width: '100%', maxWidth: 500 }}>
               <MediaUploader
                 onUploadSuccess={handleUploadSuccess}

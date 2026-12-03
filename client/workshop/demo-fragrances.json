@@ -1,0 +1,224 @@
+[
+  {
+    "id": "dec-1",
+    "slug": "maison-alhambra-tobacco-touch",
+    "name": "Tobacco Touch",
+    "brand": "Maison Alhambra",
+    "family": "Amber & Spicy",
+    "kind": "decants",
+    "price": 699,
+    "prices": {
+      "5ml": 699,
+      "10ml": 1299
+    },
+    "image": "decants-tobacco-touch.jpg",
+    "description": "Rich tobacco leaf, aromatic spices, and warm vanilla inspired by iconic luxury warm oriental compositions.",
+    "notes": [
+      "Tobacco Leaf, Spicy Notes",
+      "Tonka Bean, Tobacco Blossom, Vanilla, Cacao",
+      "Dried Fruits, Woody Notes"
+    ]
+  },
+  {
+    "id": "dec-2",
+    "slug": "chanel-bleu-de-chanel-edp",
+    "name": "Bleu de Chanel EDP",
+    "brand": "Chanel",
+    "family": "Woody & Earthy",
+    "kind": "decants",
+    "price": 899,
+    "prices": {
+      "5ml": 899,
+      "10ml": 1699
+    },
+    "image": "decants-bleu-de-chanel.jpg",
+    "description": "An aromatic-woody fragrance with amber cedar, incense, and zesty fresh grapefruit.",
+    "notes": [
+      "Grapefruit, Lemon, Mint, Pink Pepper",
+      "Ginger, Nutmeg, Jasmine",
+      "Incense, Vetiver, Cedar, Sandalwood"
+    ]
+  },
+  {
+    "id": "dec-3",
+    "slug": "creed-aventus",
+    "name": "Aventus",
+    "brand": "Creed",
+    "family": "Fresh & Aquatic",
+    "kind": "decants",
+    "price": 1199,
+    "prices": {
+      "5ml": 1199,
+      "10ml": 2299
+    },
+    "image": "creed-aventus-black-bottle-1.jpg",
+    "description": "Sensual, audacious, and contemporary, combining notes of bergamot, apple, blackcurrant, birch, and rich oakmoss.",
+    "notes": [
+      "Bergamot, Blackcurrant, Apple, Pineapple",
+      "Birch, Patchouli, Moroccan Jasmine, Rose",
+      "Musk, Oak Moss, Ambergris, Vanille"
+    ]
+  },
+  {
+    "id": "dec-4",
+    "slug": "yves-saint-laurent-y-edp",
+    "name": "Y EDP",
+    "brand": "Yves Saint Laurent",
+    "family": "Citrus & Aromatic",
+    "kind": "decants",
+    "price": 799,
+    "prices": {
+      "5ml": 799,
+      "10ml": 1499
+    },
+    "image": "decants-y-edp.jpg",
+    "description": "An intense white and dark fougère with crisp apple and ginger contrasted with sophisticated sage and amber woods.",
+    "notes": [
+      "Apple, Ginger, Bergamot",
+      "Sage, Juniper Berries, Geranium",
+      "Amberwood, Tonka Bean, Cedar, Vetiver, Olibanum"
+    ]
+  },
+  {
+    "id": "dec-5",
+    "slug": "lattafa-khamrah",
+    "name": "Khamrah",
+    "brand": "Lattafa",
+    "family": "Gourmand & Vanilla",
+    "kind": "decants",
+    "price": 649,
+    "prices": {
+      "5ml": 649,
+      "10ml": 1199
+    },
+    "image": "decants-khamrah.jpg",
+    "description": "An oriental warm gourmand sensation featuring cinnamon, nutmeg, dates, praline, and creamy vanilla.",
+    "notes": [
+      "Cinnamon, Nutmeg, Bergamot",
+      "Dates, Praline, Tuberose, Mahonial",
+      "Vanilla, Tonka Bean, Amberwood, Myrrh, Benzoin, Akigalawood"
+    ]
+  },
+  {
+    "id": "dec-6",
+    "slug": "tom-ford-ombre-leather",
+    "name": "Ombre Leather",
+    "brand": "Tom Ford",
+    "family": "Woody & Earthy",
+    "kind": "decants",
+    "price": 1099,
+    "prices": {
+      "5ml": 1099,
+      "10ml": 2099
+    },
+    "image": "decants-ombre-leather.jpg",
+    "description": "Tactile sensuality of rich black leather driven with floral jasmine and amber patchouli.",
+    "notes": [
+      "Cardamom",
+      "Leather, Jasmine Sambac",
+      "Amber, Moss, Patchouli"
+    ]
+  },
+  {
+    "id": "bot-1",
+    "slug": "tom-ford-noir-extreme-full-bottle",
+    "name": "Noir Extreme",
+    "brand": "Tom Ford",
+    "family": "Amber & Spicy",
+    "kind": "bottles",
+    "price": 14999,
+    "prices": {},
+    "image": "bottles-noir-extreme.jpg",
+    "description": "An amber-drenched, woody oriental with a tantalizing and delectable heart.",
+    "notes": [
+      "Cardamom, Nutmeg, Saffron, Mandarin Orange, Neroli",
+      "Kulfi, Rose, Mastic, Orange Blossom, Jasmine",
+      "Vanilla, Amber, Woody Notes, Sandalwood"
+    ]
+  },
+  {
+    "id": "bot-2",
+    "slug": "parfums-de-marly-layton-full-bottle",
+    "name": "Layton",
+    "brand": "Parfums de Marly",
+    "family": "Amber & Spicy",
+    "kind": "bottles",
+    "price": 21999,
+    "prices": {},
+    "image": "bottles-layton.jpg",
+    "description": "An addictive oriental floral fragrance infused with aromatic apple, lavender, and rich vanilla.",
+    "notes": [
+      "Apple, Lavender, Bergamot, Mandarin Orange",
+      "Geranium, Violet, Jasmine",
+      "Vanilla, Cardamom, Sandalwood, Pepper, Guaiac Wood, Patchouli"
+    ]
+  },
+  {
+    "id": "bot-3",
+    "slug": "yves-saint-laurent-libre-edp-full-bottle",
+    "name": "Libre EDP",
+    "brand": "Yves Saint Laurent",
+    "family": "Floral",
+    "kind": "bottles",
+    "price": 12999,
+    "prices": {},
+    "image": "bottles-libre.jpg",
+    "description": "The grand floral statement of Moroccan orange blossom and sensual French diva lavender.",
+    "notes": [
+      "Lavender, Mandarin Orange, Blackcurrant, Petitgrain",
+      "Lavender, Orange Blossom, Jasmine",
+      "Madagascar Vanilla, Musk, Cedar, Ambergris"
+    ]
+  },
+  {
+    "id": "bot-4",
+    "slug": "maison-francis-kurkdjian-baccarat-rouge-540-full-bottle",
+    "name": "Baccarat Rouge 540",
+    "brand": "Maison Francis Kurkdjian",
+    "family": "Amber & Spicy",
+    "kind": "bottles",
+    "price": 28999,
+    "prices": {},
+    "image": "bottles-baccarat-rouge-540.jpg",
+    "description": "Luminous and intense, laying on skin like an amber floral and woody whisper with saffron.",
+    "notes": [
+      "Saffron, Jasmine",
+      "Amberwood, Ambergris",
+      "Fir Resin, Cedar"
+    ]
+  },
+  {
+    "id": "bot-5",
+    "slug": "creed-green-irish-tweed-full-bottle",
+    "name": "Green Irish Tweed",
+    "brand": "Creed",
+    "family": "Fresh & Aquatic",
+    "kind": "bottles",
+    "price": 24999,
+    "prices": {},
+    "image": "bottles-green-irish-tweed.jpg",
+    "description": "The iconic countryside classic evoking morning dew, lush green hills, and Irish ocean breeze.",
+    "notes": [
+      "Lemon Verbena, Iris",
+      "Violet Leaves",
+      "Ambergris, Sandalwood"
+    ]
+  },
+  {
+    "id": "bot-6",
+    "slug": "chanel-bleu-de-chanel-edp-full-bottle",
+    "name": "Bleu de Chanel EDP",
+    "brand": "Chanel",
+    "family": "Woody & Earthy",
+    "kind": "bottles",
+    "price": 14999,
+    "prices": {},
+    "image": "bleu-de-chanel-luxury-perfume-bottle-1.jpg",
+    "description": "An aromatic-woody fragrance with captivating notes of dry cedar, frankincense, and zesty citrus.",
+    "notes": [
+      "Grapefruit, Lemon, Mint, Pink Pepper, Bergamot",
+      "Ginger, Nutmeg, Jasmine, Iso E Super",
+      "Incense, Vetiver, Cedar, Sandalwood, Patchouli, Labdanum"
+    ]
+  }
+]

@@ -3,13 +3,13 @@ import { getDesignPageControlSchema } from '../../../utils/designRegistry';
 import { DesignSchemaFields } from '../themes/designer/DesignSchemaFields';
 
 // ─── PRODUCT DETAIL PAGE EDITOR ──────────────────────────────────────────────
-export const ProductPageStyleEditor = ({ value = {}, onChange, hideTemplateLayout = false }) => {
+export const ProductPageStyleEditor = ({ value = {}, onChange, hideTemplateLayout = false, hideProductLayout = false }) => {
   return (
     <DesignSchemaFields
       schema={getDesignPageControlSchema('product')}
       value={value}
       onChange={onChange}
-      hiddenFields={hideTemplateLayout ? ['templateLayout'] : []}
+      hiddenFields={hideProductLayout ? ['templateLayout', 'showStickyAddToCart'] : hideTemplateLayout ? ['templateLayout'] : []}
     />
   );
 };

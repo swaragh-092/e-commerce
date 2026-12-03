@@ -80,6 +80,56 @@ beforeEach(() => {
   service.saveDesignDraft.mockImplementation(async (payload) => ({ revision: 1, payload }));
 });
 describe('Store Designer section editing', () => {
+  it('uses Spray Theory branding and the shared Product settings when a previous template has a saved layout', async () => {
+    const document = {
+      schemaVersion: 1,
+      routes: { product: 'other-product' },
+      templates: { 'other-product': { route: 'product', label: 'Other product', blocks: [{ id: 'main', type: 'page-content', props: {} }] } },
+    };
+    service.getSettingsGroup.mockImplementation(async (group) => group === 'storefrontDesign' ? { document } : settings.homepage);
+    service.getDesignDraft.mockResolvedValue({ draft: {
+      status: 'draft', revision: 2, templateSource: { name: 'Orbi Seeds', kind: 'builtin' },
+      payload: [{ group: 'storefrontDesign', key: 'reactTheme', value: 'the-spray-theory' }],
+    } });
+    mount('/?page=product');
+    expect(await screen.findByText('The Spray Theory', { exact: true })).toBeVisible();
+    expect(screen.queryByText('Orbi Seeds', { exact: true })).not.toBeInTheDocument();
+    await screen.findByText('Real storefront /products/sample-product');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide product details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(service.saveDesignDraft).toHaveBeenCalledOnce());
+    const [payload] = service.saveDesignDraft.mock.calls[0];
+    expect(payload).toEqual(expect.arrayContaining([{ group: 'productPage', key: 'showSKU', value: false }]));
+  });
+
+  it('edits React theme blocks and shared header settings from the standard workspace', async () => {
+    service.getSettingsGroup.mockImplementation(async (group) => group === 'storefrontDesign'
+      ? { reactTheme: 'the-spray-theory' } : settings.homepage);
+    mount();
+    const areas = within(await screen.findByRole('navigation', { name: 'Design areas' }));
+    expect(areas.getByRole('button', { name: 'Page blocks' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Campaign hero' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'First heading line' }), { target: { value: 'Edited campaign' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo section change' }));
+    expect(screen.getByRole('textbox', { name: 'First heading line' })).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Redo section change' }));
+    fireEvent.click(areas.getByRole('button', { name: 'Header' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Header logo' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Store name override' }), { target: { value: 'Custom brand' } });
+    fireEvent.click(screen.getByRole('button', { name: 'All blocks' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Header menu' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Customize links beside Category' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add header link' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Link 1 label' }), { target: { value: 'Contact' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Link 1 URL' }), { target: { value: '/p/contact' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(service.saveDesignDraft).toHaveBeenCalledOnce());
+    const [payload] = service.saveDesignDraft.mock.calls[0];
+    expect(payload.find(({ key }) => key === 'reactTheme:the-spray-theory').value.regions.home[0].settings).toEqual({ firstLine: 'Edited campaign' });
+    expect(payload.find(({ group, key }) => group === 'nav' && key === 'logoText').value).toBe('Custom brand');
+    expect(payload.find(({ group, key }) => group === 'nav' && key === 'headerLinks').value).toEqual([{ label: 'Contact', url: '/p/contact' }]);
+  });
+
   it('adds a section from the current template to its footer columns', async () => {
     const office = { id: 'existing-office', type: 'contact-office', props: { title: 'Existing office', officeStyle: 'icon-links' } };
     const document = {

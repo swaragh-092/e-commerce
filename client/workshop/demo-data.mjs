@@ -1,7 +1,41 @@
 const image = name => `/demo-media/${name}.webp`;
 const uuid = number => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
 
-export function demoCatalogue(profile) {
+function fragranceCatalogue(reference, pages) {
+  const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
+  const brands = [...new Set(reference.map(item => item.brand))].map((name, index) => ({
+    id: uuid(200 + index), name, slug: slug(name), isActive: true,
+  }));
+  const categories = [...new Set(reference.flatMap(item => [item.kind, item.family]))].map((name, index) => ({
+    id: uuid(100 + index), name, slug: slug(name), isActive: true, children: [],
+  }));
+  const attribute = { id: uuid(400), name: 'Volume', unit: 'ml', displayType: 'button' };
+  const products = reference.map((item, index) => {
+    const brand = brands.find(candidate => candidate.name === item.brand);
+    const variants = Object.entries(item.prices || {}).map(([size, price], optionIndex) => {
+      const value = { id: uuid(401 + optionIndex), value: size };
+      return { id: uuid(500 + index * 10 + optionIndex), sku: `DEMO-${index}-${size}`, stockQty: 12,
+        availableStock: 12, isActive: true, price, options: [{ attribute, attributeId: attribute.id, value, valueId: value.id }] };
+    });
+    return {
+      id: uuid(300 + index), name: item.name, slug: item.slug, sku: `DEMO-FRAGRANCE-${index}`, currency: 'USD',
+      type: variants.length ? 'variable' : 'simple', status: 'published', isEnabled: true, requiresShipping: true,
+      price: item.price, effectivePrice: item.price, quantity: 12, availableStock: 12, variants, brand, brandId: brand.id,
+      images: [{ id: uuid(700 + index), url: `/demo-media/spray-theory/${item.image}`, alt: item.name, isPrimary: true }],
+      shortDescription: item.description, description: item.description,
+      categories: categories.filter(category => [item.kind, item.family].includes(category.name)),
+    };
+  });
+  return { products, categories, brands, pages };
+}
+
+export function demoCatalogue(profile, reference = []) {
+  const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const pages = ['About', 'Contact', 'Shipping & returns', 'Privacy policy', 'Terms & conditions'].map((title, index) => ({
+    id: uuid(80 + index), title, slug: slug(title), position: index, status: 'published', linkPosition: index < 2 ? 'top' : 'bottom',
+    content: '<p>This page uses sample content so you can edit the layout of customer information and policy pages.</p>',
+  }));
+  if (profile === 'fragrances') return fragranceCatalogue(reference, pages);
   const inventory = profile === 'seeds'
     ? [
       ['Fruit', 'Horizon Melon Seeds', 48, '/themes/orbi/editorial/crops/muskmelon.webp'],
@@ -13,8 +47,7 @@ export function demoCatalogue(profile) {
       ['Nocturne', 'Nocturne Titanium', 620, image('nocturne')],
       ['Solstice', 'Solstice Classic', 540, image('solstice')],
     ];
-  const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const brand = { id: uuid(71), name: profile === 'seeds' ? 'Demo Growers' : 'Aster Vale', slug: 'sample-brand', image: image('detail'), isActive: true };
+  const brand = { id: uuid(71), name: profile === 'seeds' ? 'Demo Growers' : 'Aster Vale', slug: 'sample-brand', image: profile === 'seeds' ? inventory[0][3] : image('detail'), isActive: true };
   const categories = inventory.map(([name, , , src], index) => ({
     id: uuid(index + 10), name, slug: slug(name), image: src, bannerImage: src, isActive: true, children: [],
     productCount: 1, description: `Explore the ${name.toLowerCase()} collection.`,
@@ -46,10 +79,6 @@ export function demoCatalogue(profile) {
       variants, categories: [categories[index]], brand, brandId: brand.id, averageRating: 4.6, reviewCount: 1,
     };
   });
-  const pages = ['About', 'Contact', 'Shipping & returns', 'Privacy policy', 'Terms & conditions'].map((title, index) => ({
-    id: uuid(80 + index), title, slug: slug(title), position: index, status: 'published', linkPosition: index < 2 ? 'top' : 'bottom',
-    content: '<p>This page uses sample content so you can edit the layout of customer information and policy pages.</p>',
-  }));
   return { products, categories, brands: [brand], pages };
 }
 

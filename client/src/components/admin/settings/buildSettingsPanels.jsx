@@ -189,15 +189,10 @@ export default function buildSettingsPanels(ctx) {
     [
       section(
         'Header & Navigation',
-        canUseSettingsDesigner(ctx) ? 'Edit the visual header layout in Store Designer and manage published links in Menu Builder.' : 'Manage published navigation links in Menu Builder.',
-        <>
-          <StoreDesignSummary scope="header" form={form} homepageSections={homepageSections} />
-          {ctx.hasPermission?.(PERMISSIONS.MENUS_READ) && <Button component={Link} to="/admin/menus" variant="outlined" size="small" sx={{ mt: 2 }}>
-            Manage published menu links
-          </Button>}
-        </>,
+        'Edit the header layout and template links in Store Designer.',
+        <StoreDesignSummary scope="header" form={form} homepageSections={homepageSections} />,
         ['header', 'nav', 'navigation', 'sticky'],
-        { navigation: true }
+        { designer: true }
       ),
       section(
         'Footer',

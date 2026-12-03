@@ -15,14 +15,29 @@ export function applyReactThemeDraft(live, draft) {
 
 export function withReactThemeDraft(draft, theme, configuration) {
   const configKey = themeConfigKey(theme.id);
+  const writes = [
+    { group: themeGroup, key: themeSelection, value: theme.id },
+    { group: themeGroup, key: configKey, value: serializeReactThemeConfig(theme, configuration) },
+  ];
+  const replaced = new Set(writes.map(({ group, key }) => `${group}.${key}`));
   return [
     ...(draft?.status === 'draft' ? draft.payload || [] : []).filter(({ group, key }) =>
-      group !== themeGroup || (key !== themeSelection && key !== configKey)),
-    { group: themeGroup, key: themeSelection, value: theme.id },
-    { group: themeGroup, key: configKey, value: configuration },
+      !replaced.has(`${group}.${key}`)),
+    ...writes,
   ];
 }
 
+export function serializeReactThemeConfig(theme, config) {
+  const overrides = (fields, values) => Object.fromEntries(Object.entries(values)
+    .filter(([name, value]) => value !== fields[name].default));
+  return {
+    settings: overrides(theme.fields || {}, config.settings),
+    regions: Object.fromEntries(Object.entries(config.regions).map(([region, sections]) => [region, sections.map(section => ({
+      ...section,
+      settings: overrides(theme.sections[section.type].fields || {}, section.settings),
+    }))])),
+  };
+}
 
 export async function loadReactThemeDraft(theme, settings, canEdit) {
   const [draft, live] = canEdit

@@ -39,7 +39,7 @@ export default function ThemeCard({ theme, onPreview, onApply, onDetail, onDelet
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ flex: 1, overflowWrap: 'anywhere' }}>{meta.bestFor || meta.description}</Typography>
         {published && <Chip size="small" color="success" label="Published" sx={{ alignSelf: 'flex-start' }} />}
-        {sourceOnly && <Chip size="small" variant="outlined" label="Ready for app release" sx={{ alignSelf: 'flex-start' }} />}
+        {sourceOnly && <Chip size="small" variant="outlined" label="Legacy upload" sx={{ alignSelf: 'flex-start' }} />}
         {compareControl}
         <Stack direction="row" gap={0.5} flexWrap="wrap" alignItems="center">
           {onPreview && <Button size="small" variant="outlined" onClick={() => onPreview(pkg)}>Preview</Button>}

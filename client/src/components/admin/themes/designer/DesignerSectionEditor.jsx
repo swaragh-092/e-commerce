@@ -1,7 +1,7 @@
 import StaffPicksEditor from './StaffPicksEditor';
 import ComposedHeroEditor from './ComposedHeroEditor';
 import { isValidPromoLink } from '../../../../utils/urls';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import {
   Box, Stack, Typography, IconButton, Button, Divider,
   TextField, FormControl, InputLabel, Select, MenuItem, InputAdornment,
@@ -491,6 +491,7 @@ const DesignerSectionEditor = ({
   pageSection,
   brandsEnabled,
   categoryPage,
+  usesCatalogueContent,
   section,
   inheritedBlocks = [],
   onBack,
@@ -510,6 +511,7 @@ const DesignerSectionEditor = ({
   onBlockFocus,
 }) => {
   const formRef = useRef(null);
+  const fieldId = useId();
   if (!section) return null;
 
   const variants = SECTION_VARIANTS[section.type] || [];
@@ -602,6 +604,10 @@ const DesignerSectionEditor = ({
       <Box ref={formRef} sx={{ flex: 1, overflowY: 'auto', p: 1.5 }}>
         <Stack spacing={1.5}>
 
+          {usesCatalogueContent && <Typography variant="body2" color="text.secondary">
+            Edit the product name, images, description, and price in the catalog. Arrange the details and add custom blocks here.
+          </Typography>}
+
           {(onDelete || onDuplicate) && (
             <FieldGroup label="Visibility" icon={<DevicesIcon sx={{ fontSize: 15 }} />}>
               {[
@@ -632,8 +638,9 @@ const DesignerSectionEditor = ({
               {(isProductRow || isRecentlyViewed) && (
                 <>
                   {isProductRow && <FormControl size="small" fullWidth>
-                    <InputLabel>Product Source</InputLabel>
+                    <InputLabel id={fieldId + "-product-source"}>Product Source</InputLabel>
                     <Select
+                      labelId={fieldId + "-product-source"}
                       value={section.source || productRow.defaults.source}
                       label="Product Source"
                       onChange={(event) => {
@@ -807,8 +814,9 @@ const DesignerSectionEditor = ({
               {isSearchMain && (
                 <>
                   <FormControl size="small" fullWidth>
-                    <InputLabel>Grid Columns</InputLabel>
+                    <InputLabel id={fieldId + "-grid-columns"}>Grid Columns</InputLabel>
                     <Select
+                      labelId={fieldId + "-grid-columns"}
                       value={section.gridColumns || 4}
                       label="Grid Columns"
                       onChange={(e) => { onChange('gridColumns', Number(e.target.value)); onBlur(); }}
@@ -906,7 +914,7 @@ const DesignerSectionEditor = ({
           )}
 
           {/* ── CONTENT (skip for pure system sections) ── */}
-          {!isSystemSection && (
+          {!isSystemSection && !usesCatalogueContent && (
           <FieldGroup label={isHero ? "Section Info" : "Content"} defaultOpen icon={<TextFieldsIcon sx={{ fontSize: 15 }} />}>
             <TextField
               label={isHero ? "Section Name" : "Title"}
@@ -999,8 +1007,9 @@ const DesignerSectionEditor = ({
                   onBlur={onBlur}
                 />
                 <FormControl size="small" fullWidth>
-                  <InputLabel>Image Focus</InputLabel>
+                  <InputLabel id={fieldId + "-image-focus"}>Image Focus</InputLabel>
                   <Select
+                    labelId={fieldId + "-image-focus"}
                     value={section.imageFocus || 'center'}
                     label="Image Focus"
                     onChange={(e) => { onChange('imageFocus', e.target.value); onBlur(); }}
@@ -1056,7 +1065,7 @@ const DesignerSectionEditor = ({
           )}
 
           {/* ── LAYOUT ── */}
-          <FieldGroup label="Layout" defaultOpen={isProductRow} icon={<ViewQuiltIcon sx={{ fontSize: 15 }} />}>
+          {!usesCatalogueContent && <FieldGroup label="Layout" defaultOpen={isProductRow} icon={<ViewQuiltIcon sx={{ fontSize: 15 }} />}>
             {isRecentlyViewed && (
               <TextField select label="Product layout" size="small" value={section.variant || section.layout || 'carousel'}
                 onChange={(e) => { onChange('variant', e.target.value); onBlur(); }}>
@@ -1108,8 +1117,9 @@ const DesignerSectionEditor = ({
             </Box>
 
             <FormControl size="small" fullWidth>
-              <InputLabel>Content Width</InputLabel>
+              <InputLabel id={fieldId + "-content-width"}>Content Width</InputLabel>
               <Select
+                labelId={fieldId + "-content-width"}
                 value={section.widthMode || 'container'}
                 label="Content Width"
                 onChange={(e) => { onChange('widthMode', e.target.value); onBlur(); }}
@@ -1193,10 +1203,10 @@ const DesignerSectionEditor = ({
               inputProps={{ min: 0, max: 1200, step: 10 }}
               helperText="Optional. Useful for hero / banner sections"
             />
-          </FieldGroup>
+          </FieldGroup>}
 
           {/* ── APPEARANCE ── */}
-          <FieldGroup label="Style" defaultOpen={false} icon={<PaletteIcon sx={{ fontSize: 15 }} />}>
+          {!usesCatalogueContent && <FieldGroup label="Style" defaultOpen={false} icon={<PaletteIcon sx={{ fontSize: 15 }} />}>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontWeight: 700, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>
               Background
             </Typography>
@@ -1230,8 +1240,9 @@ const DesignerSectionEditor = ({
             {section.backgroundImage && (
               <Stack spacing={1}>
                 <FormControl size="small" fullWidth>
-                  <InputLabel>Size</InputLabel>
+                  <InputLabel id={fieldId + "-background-size"}>Size</InputLabel>
                   <Select
+                    labelId={fieldId + "-background-size"}
                     value={section.backgroundSize || 'cover'}
                     label="Size"
                     onChange={(e) => { onChange('backgroundSize', e.target.value); onBlur(); }}
@@ -1243,8 +1254,9 @@ const DesignerSectionEditor = ({
                   </Select>
                 </FormControl>
                 <FormControl size="small" fullWidth>
-                  <InputLabel>Position</InputLabel>
+                  <InputLabel id={fieldId + "-background-position"}>Position</InputLabel>
                   <Select
+                    labelId={fieldId + "-background-position"}
                     value={section.backgroundPosition || 'center'}
                     label="Position"
                     onChange={(e) => { onChange('backgroundPosition', e.target.value); onBlur(); }}
@@ -1261,8 +1273,9 @@ const DesignerSectionEditor = ({
                   </Select>
                 </FormControl>
                 <FormControl size="small" fullWidth>
-                  <InputLabel>Repeat</InputLabel>
+                  <InputLabel id={fieldId + "-background-repeat"}>Repeat</InputLabel>
                   <Select
+                    labelId={fieldId + "-background-repeat"}
                     value={section.backgroundRepeat || 'no-repeat'}
                     label="Repeat"
                     onChange={(e) => { onChange('backgroundRepeat', e.target.value); onBlur(); }}
@@ -1274,8 +1287,9 @@ const DesignerSectionEditor = ({
                   </Select>
                 </FormControl>
                 <FormControl size="small" fullWidth>
-                  <InputLabel>Scroll behaviour</InputLabel>
+                  <InputLabel id={fieldId + "-background-scroll"}>Scroll behaviour</InputLabel>
                   <Select
+                    labelId={fieldId + "-background-scroll"}
                     value={section.backgroundAttachment || 'scroll'}
                     label="Scroll behaviour"
                     onChange={(e) => { onChange('backgroundAttachment', e.target.value); onBlur(); }}
@@ -1294,8 +1308,9 @@ const DesignerSectionEditor = ({
               Border
             </Typography>
             <FormControl size="small" fullWidth>
-              <InputLabel>Style</InputLabel>
+              <InputLabel id={fieldId + "-border-style"}>Style</InputLabel>
               <Select
+                labelId={fieldId + "-border-style"}
                 value={section.borderStyle || 'none'}
                 label="Style"
                 onChange={(e) => { onChange('borderStyle', e.target.value); onBlur(); }}
@@ -1349,8 +1364,9 @@ const DesignerSectionEditor = ({
               Shadow
             </Typography>
             <FormControl size="small" fullWidth>
-              <InputLabel>Box Shadow</InputLabel>
+              <InputLabel id={fieldId + "-shadow"}>Box Shadow</InputLabel>
               <Select
+                labelId={fieldId + "-shadow"}
                 value={section.boxShadow || 'none'}
                 label="Box Shadow"
                 onChange={(e) => { onChange('boxShadow', e.target.value); onBlur(); }}
@@ -1366,8 +1382,9 @@ const DesignerSectionEditor = ({
               <>
                 <Divider sx={{ my: 0.5 }} />
                 <FormControl size="small" fullWidth>
-                  <InputLabel>Variant Style</InputLabel>
+                  <InputLabel id={fieldId + "-variant-style"}>Variant Style</InputLabel>
                   <Select
+                    labelId={fieldId + "-variant-style"}
                     value={section.variant || ''}
                     label="Variant Style"
                     onChange={(e) => { onChange('variant', e.target.value); onBlur(); }}
@@ -1378,11 +1395,11 @@ const DesignerSectionEditor = ({
                 </FormControl>
               </>
             )}
-          </FieldGroup>
+          </FieldGroup>}
 
           {/* ── RESPONSIVE ── */}
           {!(onDelete || onDuplicate) && <FieldGroup
-            label="Responsive"
+            label={usesCatalogueContent ? 'Custom block visibility' : 'Responsive'}
             icon={<DevicesIcon sx={{ fontSize: 15 }} />}
             defaultOpen={false}
           >
@@ -1450,7 +1467,7 @@ const DesignerSectionEditor = ({
               ))}
             </FieldGroup>
           )}
-          <FieldGroup label="Advanced" icon={<TuneIcon sx={{ fontSize: 15 }} />} defaultOpen={false}>
+          {!usesCatalogueContent && <FieldGroup label="Advanced" icon={<TuneIcon sx={{ fontSize: 15 }} />} defaultOpen={false}>
             <TextField
               label="Anchor ID"
               value={section.anchorId || ''}
@@ -1471,7 +1488,7 @@ const DesignerSectionEditor = ({
               placeholder="my-section-class"
               helperText="Add custom classes for advanced styling"
             />
-          </FieldGroup>
+          </FieldGroup>}
 
           {/* ── CAROUSEL settings ── */}
           {isHero && (

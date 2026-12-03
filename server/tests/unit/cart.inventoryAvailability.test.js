@@ -9,6 +9,7 @@ beforeEach(() => {
   vi.spyOn(db.sequelize, 'transaction').mockImplementation(async (callback) => callback({ LOCK: { UPDATE: 'UPDATE' } }));
   vi.spyOn(db.Cart, 'findOne').mockResolvedValue({ id: 'cart' });
   vi.spyOn(db.Cart, 'findByPk').mockResolvedValue({ id: 'cart' });
+  vi.spyOn(db.Setting, 'findOne').mockResolvedValue(null);
 });
 
 describe('cart inventory availability', () => {
@@ -24,7 +25,6 @@ describe('cart inventory availability', () => {
     vi.spyOn(db.CartItem, 'findOne').mockResolvedValue(null);
     vi.spyOn(db.CartItem, 'create').mockResolvedValue({});
     vi.spyOn(db.Cart, 'findByPk').mockResolvedValue({ id: 'cart', items: [] });
-    // Empty cart serialization needs no product pricing data.
     await cartService.addItem('user', null, { productId: 'product', quantity: 1 });
     expect(db.CartItem.create).toHaveBeenCalledWith(expect.objectContaining({ variantId: null, quantity: 1 }), expect.anything());
     expect(count).not.toHaveBeenCalled();
