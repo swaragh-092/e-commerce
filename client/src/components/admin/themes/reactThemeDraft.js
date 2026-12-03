@@ -1,5 +1,6 @@
 import { getDesignDraft, getSettingsGroup } from '../../../services/settingsService';
 import { createThemeConfig, themeConfigKey, themeGroup, themeSelection } from '../../../storefront/themes/registry';
+import { registry } from '../../../utils/storefrontDesign';
 
 export function applyReactThemeDraft(live, draft) {
   const result = { ...live };
@@ -18,6 +19,7 @@ export function withReactThemeDraft(draft, theme, configuration) {
   const writes = [
     { group: themeGroup, key: themeSelection, value: theme.id },
     { group: themeGroup, key: configKey, value: serializeReactThemeConfig(theme, configuration) },
+    { group: registry.group, key: registry.templateSourceKey, operation: 'delete' },
   ];
   const replaced = new Set(writes.map(({ group, key }) => `${group}.${key}`));
   return [

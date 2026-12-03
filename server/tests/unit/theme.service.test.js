@@ -21,6 +21,8 @@ describe('Switching storefront layouts', () => {
   const market = require('../../src/modules/theme/builtin/market-counter.theme.json');
   const legacy = require('../../src/modules/theme/builtin/b2b-catalog.theme.json');
   const target = { group: 'storefrontDesign', key: 'document' };
+  const source = { group: 'storefrontDesign', key: 'templateSource' };
+  const legacySource = { kind: 'builtin', name: legacy.meta.name, slug: legacy.meta.slug };
   const scopes = ['design', 'layoutStyle', 'homepageSections', 'storefrontDesign'];
   const user = { id: 'designer' };
   const tx = { LOCK: { UPDATE: 'UPDATE' } };
@@ -70,13 +72,16 @@ describe('Switching storefront layouts', () => {
 
     const staged = await ThemeService.stageDraft(legacy, { scopes }, user);
     expect(staged.payload).toContainEqual({ ...target, operation: 'delete' });
+    expect(staged.payload).toContainEqual({ ...source, value: legacySource, operation: 'upsert' });
     expect(live[target.group][target.key]).toEqual(orbi.storefrontDesign);
+    expect(live[source.group][source.key]).toBeUndefined();
     expect(Setting.destroy).not.toHaveBeenCalled();
 
     await drafts.publishDraft({ expectedRevision: staged.revision }, user);
-    expect(live[target.group]).toEqual({});
+    expect(live[target.group]).toEqual({ [source.key]: legacySource });
     expect(live.homepage.sections).toEqual(legacy.layout.homepageSections);
     expect(versionPayload).toContainEqual({ ...target, operation: 'delete' });
+    expect(versionPayload).toContainEqual({ ...source, value: legacySource, operation: 'upsert' });
 
     const next = await ThemeService.stageDraft(market, { scopes }, user);
     expect(next.payload).toContainEqual({
@@ -95,16 +100,18 @@ describe('Switching storefront layouts', () => {
 
     await ThemeService.apply(legacy, { scopes: ['design'] }, user);
     expect(live[target.group][target.key]).toEqual(orbi.storefrontDesign);
+    expect(live[source.group][source.key]).toBeUndefined();
     expect(Setting.destroy).not.toHaveBeenCalled();
 
     const activated = await ThemeService.apply(legacy, { scopes }, user);
     expect(Setting.destroy).toHaveBeenCalledWith({ where: target, transaction: tx });
     expect(activated.beforeSnapshot[target.group][target.key]).toEqual(orbi.storefrontDesign);
-    expect(activated.afterSnapshot[target.group]).toBeUndefined();
+    expect(activated.afterSnapshot[target.group]).toEqual({ [source.key]: legacySource });
 
     vi.spyOn(ThemeActivation, 'findByPk').mockResolvedValue(activated);
     await ThemeService.rollback(activated.id, user);
     expect(live[target.group][target.key]).toEqual(orbi.storefrontDesign);
+    expect(live[source.group][source.key]).toBeUndefined();
   });
 });
 

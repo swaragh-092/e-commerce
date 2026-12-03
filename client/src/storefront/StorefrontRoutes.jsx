@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { Route, useLocation } from 'react-router-dom';
+import { Outlet, Route, useLocation } from 'react-router-dom';
 import { useFeatureVisible, useFeaturesResolved, useSettings } from '../hooks/useSettings';
 import { ProtectedRoute } from '../routes/ProtectedRoute';
 import { FeatureRoute, LoadingFallback } from '../routes/RouteGuards';

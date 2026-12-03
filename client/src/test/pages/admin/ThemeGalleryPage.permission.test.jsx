@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ThemeGalleryPage from '../../../pages/admin/ThemeGalleryPage';
+import { SettingsContext } from '../../../context/ThemeContext';
 import { reactThemes } from '../../../storefront/themes/registry';
 import { PERMISSIONS } from '../../../utils/permissions';
 
@@ -29,7 +30,7 @@ vi.mock('../../../services/adminService', () => ({ updateSettings: vi.fn() }));
 vi.mock('../../../services/settingsService', () => ({ getDesignDraft: vi.fn(), getNamedDesignDrafts: vi.fn().mockResolvedValue([]) }));
 
 vi.mock('../../../context/NotificationContext', () => ({ useNotification: () => ({ notify: vi.fn() }) }));
-vi.mock('../../../context/ThemeContext', () => ({ SettingsContext: { Provider: ({ children }) => children } }));
+vi.mock('../../../context/ThemeContext', async () => ({ SettingsContext: (await import('react')).createContext(null) }));
 
 // Keep the gallery and its controls real while isolating unrelated dialogs.
 vi.mock('../../../components/admin/themes/ThemePreviewModal', () => ({ default: () => null }));
@@ -104,6 +105,40 @@ describe('ThemeGalleryPage permission gating', () => {
     const card = screen.getByRole('heading', { name: 'Aster Vale Watches' }).closest('.MuiCard-root');
     fireEvent.click(within(card).getByRole('button', { name: 'Use template' }));
     expect(screen.getByRole('dialog', { name: 'Use Aster Vale Watches' })).toBeVisible();
+  });
+
+  it('marks an existing built-in layout from the live route and shell even with customized content', async () => {
+    const storefrontDesign = { schemaVersion: 1, routes: { home: 'seed-home' }, shell: { header: 'seed-header', footer: 'seed-footer' } };
+    themeService.getBuiltinThemes.mockResolvedValue([
+      { meta: { slug: 'orbi-seeds', name: 'Orbi Seeds' }, storefrontDesign },
+      { meta: { slug: 'other', name: 'Other layout' }, storefrontDesign: { ...storefrontDesign, shell: { header: 'other-header' } } },
+    ]);
+    const settings = { storefrontDesign: { document: { ...storefrontDesign, styles: { primaryColor: '#112233' } } } };
+    render(<MemoryRouter><SettingsContext.Provider value={{ settings }}><ThemeGalleryPage /></SettingsContext.Provider></MemoryRouter>);
+
+    const card = (await screen.findByRole('heading', { name: 'Orbi Seeds' })).closest('.MuiCard-root');
+    expect(within(card).getByText('Published')).toBeVisible();
+    expect(screen.getAllByText('Published', { exact: true })).toHaveLength(1);
+  });
+
+  it('keeps the published React theme when a prior layout package is present and marks library packages by ID', async () => {
+    themeService.getLibraryThemes.mockResolvedValue([SAVED_TEMPLATE]);
+    const templateSource = { kind: 'library', slug: 'testing', packageId: SAVED_TEMPLATE.id };
+    const refreshSettings = vi.fn().mockResolvedValue(undefined);
+    const gallery = (storefrontDesign) => <MemoryRouter><SettingsContext.Provider value={{ settings: { storefrontDesign }, refreshSettings }}>
+      <ThemeGalleryPage />
+    </SettingsContext.Provider></MemoryRouter>;
+    const { rerender } = render(gallery({ templateSource, reactTheme: 'the-spray-theory' }));
+    const reactCard = (await screen.findByRole('heading', { name: 'The Spray Theory' })).closest('.MuiCard-root');
+    expect(within(reactCard).getByText('Published')).toBeVisible();
+    fireEvent(window, new Event('focus'));
+    expect(refreshSettings).toHaveBeenCalledOnce();
+
+    rerender(gallery({ templateSource }));
+    expect(within(reactCard).queryByText('Published')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('tab', { name: 'My Templates (1)' }));
+    const libraryCard = (await screen.findByRole('heading', { name: 'testing' })).closest('.MuiCard-root');
+    expect(within(libraryCard).getByText('Published')).toBeVisible();
   });
 
   it('reports failed validation and accepts a corrected ZIP without adding a template', async () => {

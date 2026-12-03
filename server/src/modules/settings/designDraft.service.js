@@ -9,7 +9,7 @@ const AppError = require('../../utils/AppError');
 const { getPermissionsForUser, PERMISSIONS } = require('../../config/permissions');
 const { DESIGN_DRAFT_KEY, DESIGN_DRAFT_GROUPS, isDesignDraftTarget } = require('./designDraft');
 const { manifest: reactThemes, isReactThemeTarget, assertReactThemeSetting } = require('./reactThemes');
-const { registry: storefrontDesign, target: isStorefrontDesign, assertStorefrontDesign, lockStorefrontDesign } = require('./storefrontDesign');
+const { registry: storefrontDesign, target: isStorefrontDesign, isTemplateSource, assertStorefrontDesign, assertTemplateSource, lockStorefrontDesign } = require('./storefrontDesign');
 
 const { TEMPLATE_ASSIGNMENT_KEYS, buildAlternateTemplatesSchema } = require('./alternateTemplates');
 const { productBlockPlacementSchema, productDetailsOrderSchema, themeHeaderLinksSchema } = require('../theme/theme.validation');
@@ -110,6 +110,7 @@ const normalizePayload = (settings) => {
       throw new AppError('VALIDATION_ERROR', 400, `Design draft setting '${group}.${key}' is missing a value.`);
     }
     if (operation === 'upsert' && isStorefrontDesign(group, key)) assertStorefrontDesign(entry.value);
+    if (operation === 'upsert' && isTemplateSource(group, key)) assertTemplateSource(entry.value);
     if (operation === 'upsert' && isReactThemeTarget(group, key)) assertReactThemeSetting(key, entry.value);
     const templateSchema = alternateTemplateSchemas[group];
     if (operation === 'upsert' && group === 'nav' && key === 'headerLinks') {
@@ -354,6 +355,7 @@ const publishDraft = async ({ expectedRevision, conflictToken, draftKey = DESIGN
     return value;
   };
   snapshotSetting(storefrontDesign.group, storefrontDesign.key);
+  snapshotSetting(storefrontDesign.group, storefrontDesign.templateSourceKey);
   const activeReactTheme = snapshotSetting(reactThemes.group, reactThemes.selection);
   if (activeReactTheme) snapshotSetting(reactThemes.group, reactThemes.configPrefix + activeReactTheme);
   const version = await DesignDraftVersion.create(buildPublishedVersion({
@@ -413,6 +415,11 @@ const restorePublishedVersion = async ({ versionId, expectedRevision }, user) =>
   if (!payload.some(isThemeSelection) && (currentSnapshot[reactThemes.group]?.[reactThemes.selection]
       || draft?.payload?.some(isThemeSelection))) {
     payload.push({ group: reactThemes.group, key: reactThemes.selection, operation: 'delete' });
+  }
+  const isPackageSelection = ({ group, key }) => isTemplateSource(group, key);
+  if (!payload.some(isPackageSelection) && (currentSnapshot[storefrontDesign.group]?.[storefrontDesign.templateSourceKey]
+      || draft?.payload?.some(isPackageSelection))) {
+    payload.push({ group: storefrontDesign.group, key: storefrontDesign.templateSourceKey, operation: 'delete' });
   }
   assertDraftPermissions(payload, user);
 

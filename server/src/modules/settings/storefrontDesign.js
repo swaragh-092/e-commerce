@@ -42,6 +42,19 @@ const page = Joi.object({
 const productBlocks = Object.entries(registry.blocks).filter(([, spec]) => spec.route === 'product');
 const routeLinks = Object.fromEntries(Object.keys(registry.routes).map((key) => [key, id]));
 const target = (group, key) => group === registry.group && key === registry.key;
+const isTemplateSource = (group, key) => group === registry.group && key === registry.templateSourceKey;
+
+const templateSourceSchema = Joi.object({
+  kind: Joi.string().valid('builtin', 'library', 'package').required(),
+  name: Joi.string().min(1).max(255).required(),
+  slug: Joi.string().pattern(/^[a-z0-9-]+$/).min(2).max(100).required(),
+  packageId: Joi.when('kind', { is: 'library', then: Joi.string().guid().required(), otherwise: Joi.forbidden() }),
+}).required();
+
+function assertTemplateSource(value) {
+  const { error } = templateSourceSchema.validate(value, { convert: false });
+  if (error) throw new AppError('VALIDATION_ERROR', 400, error.message);
+}
 
 function safeUrl(value, contact = false) {
   if (/[\\\s\u0000-\u001f\u007f]/.test(value)) return false;
@@ -209,4 +222,4 @@ function lockStorefrontDesign(sequelize, transaction) {
   return sequelize.query("SELECT pg_advisory_xact_lock(hashtext('storefront-design-document'))", { transaction });
 }
 
-module.exports = { registry, target, storefrontDesignSchema, assertStorefrontDesign, lockStorefrontDesign, isDesignPageSlug };
+module.exports = { registry, target, isTemplateSource, storefrontDesignSchema, assertStorefrontDesign, assertTemplateSource, lockStorefrontDesign, isDesignPageSlug };
