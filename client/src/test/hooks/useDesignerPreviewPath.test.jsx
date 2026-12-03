@@ -17,11 +17,12 @@ describe('useDesignerPreviewPath', () => {
   });
 
   it('resolves a published product detail route', async () => {
-    getProducts.mockResolvedValue({ data: [{ slug: 'fresh seeds' }] });
+    getProducts.mockResolvedValue({ data: [{ slug: 'disabled', isEnabled: false }, { slug: 'fresh seeds' }, { slug: 'other-product' }] });
     const { result } = renderHook(() => useDesignerPreviewPath('product', '/products'));
     expect(result.current.path).toBeNull();
     await waitFor(() => expect(result.current.path).toBe('/products/fresh%20seeds'));
-    expect(getProducts).toHaveBeenCalledWith({ limit: 1, status: 'published' });
+    expect(getProducts).toHaveBeenCalledWith({ limit: 30, status: 'published' });
+    expect(result.current.records.map(({ slug }) => slug)).toEqual(['fresh seeds', 'other-product']);
   });
 
   it('finds a category slug in the category tree', async () => {

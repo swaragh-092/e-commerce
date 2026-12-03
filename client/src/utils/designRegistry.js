@@ -927,7 +927,7 @@ Object.assign(COMPONENT_CONTROL_SCHEMAS, {
       key: 'menu',
       label: 'Menu',
       fields: [
-        { key: 'menuItems', label: 'Fallback menu labels', type: 'text', helperText: 'Comma separated fallback labels for empty stores.', placeholder: 'Shop, Collections, Contact' },
+        { key: 'menuItems', label: 'Default menu labels', type: 'text', helperText: 'Comma-separated labels in template menu order.', placeholder: 'Category, Brands, Discover, Journal, About' },
         { key: 'showMenu', label: 'Show menu links', type: 'boolean', defaultValue: true },
       ],
     }],

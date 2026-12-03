@@ -1,6 +1,6 @@
 export default function ProductPage({ settings, slots }) {
   return (
-    <div className="av-product">
+    <div className="av-product" data-store-template-region="product" data-store-template-block="productLayout">
       <div className={`av-product-grid${settings.productLayout === 'Gallery above details' ? ' av-product-stacked' : ''}`}>
         <div className="av-product-media">{slots.gallery}</div>
         <section className="av-product-panel" aria-label="Product details and purchase">

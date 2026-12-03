@@ -3,13 +3,12 @@ import { getReactTheme } from '../../storefront/themes/registry';
 import { StorefrontTemplate } from '../../components/storefront/TemplateBlocks';
 import ComposedProductTemplate from '../../components/product/ComposedProductTemplate';
 import { findBlock, getPageTemplate, getStorefrontDesign, getStorefrontHref } from '../../utils/storefrontDesign';
-import { addEnquiryLine } from '../../services/enquiryList';
 import { isReadOnlyStorefrontPreview } from '../../utils/previewStorage';
 import { getProductBlockPlacement } from '../../utils/productBlockPlacement';
-import { DEFAULT_DETAILS_FLOW, getProductDetailsOrder, customDetailKey } from '../../utils/productDetailsOrder';
+import { DEFAULT_DETAILS_FLOW, getProductDetailsOrder, customDetailKey, THEMED_PRODUCT_DETAILS_FLOW } from '../../utils/productDetailsOrder';
 import ComposedHero from '../../components/storefront/sections/ComposedHero';
 import { Fragment, useState, useEffect, useMemo } from 'react';
-import { useParams, useLocation, useNavigate, Link as RouterLink } from 'react-router-dom';
+import { useParams, useLocation, Link as RouterLink } from 'react-router-dom';
 import {
     Alert, Box, Breadcrumbs, Button, Chip, Container, Divider, Grid, IconButton, Link, Skeleton, Typography,
 } from '@mui/material';
@@ -26,7 +25,7 @@ import WishlistButton from '../../components/common/WishlistButton';
 import ShareButton from '../../components/common/ShareButton';
 import ReviewSection from '../../components/product/ReviewSection';
 import DOMPurify from 'dompurify';
-import { useCart } from '../../hooks/useCart';
+import { useProductPurchase } from '../../storefront/features/product/useProductPurchase';
 import { useCurrency, useSettings, useFeature, useFeatureVisible, useComponentStyles } from '../../hooks/useSettings';
 import { formatSaleDateTime, getCountdownText, getDiscountPercent, getSaleTimingMessage, getSavingsAmount, isEndingSoon } from '../../utils/pricing';
 import {
@@ -52,26 +51,15 @@ import { getProductShareImage } from '../../utils/seo/productShareImage';
 import { getBadgeChipProps } from '../../utils/componentStyles';
 import StorefrontButton from '../../components/storefront/StorefrontButton';
 
-const getAvailableStock = (entity, stockKey) => {
-    const total = Number(entity?.[stockKey] || 0);
-    const reserved = Number(entity?.reservedQty || 0);
-    return Math.max(0, total - reserved);
-};
-
 const ProductDetailPage = () => {
     const { slug } = useParams();
     const location = useLocation();
-    const navigate = useNavigate();
     const [product, setProduct] = useState(null);
     const [loading, setLoading] = useState(true);
     const [loadAttempt, setLoadAttempt] = useState(0);
     const [error, setError] = useState(null);
-    const [pendingAction, setPendingAction] = useState(null);
-    const [cartMsg, setCartMsg] = useState(null);
-    const [qty, setQty] = useState(1);
     const [enquiryOpen, setEnquiryOpen] = useState(false);
     const [visibleReviews, setVisibleReviews] = useState([]);
-    const { addItem } = useCart();
     const { formatPrice, currency } = useCurrency();
     const { settings } = useSettings();
     const storeName = getStoreName(settings);
@@ -82,6 +70,12 @@ const ProductDetailPage = () => {
     const wishlistEnabled = useFeature('wishlist');
     const enquiryEnabled = useFeature('enquiry');
     const pp = settings?.productPage || {};
+    const {
+        activeVariants, selectedVariant, stockAvailable, maxStock, qty, setQty,
+        pendingAction, cartMsg, setCartMsg, handleVariantSelect, handleAddToCart,
+        handleBuyNow, handleAddToEnquiry,
+    } = useProductPurchase(product);
+
     const designerPreview = isReadOnlyStorefrontPreview || new URLSearchParams(location.search).get('previewMode') === '1';
     const badgeChipStyle = useComponentStyles('badgeChip');
     const badgeChipProps = useMemo(() => getBadgeChipProps(badgeChipStyle), [badgeChipStyle]);
@@ -96,18 +90,18 @@ const ProductDetailPage = () => {
     const showBuyNowButton = pp.showBuyNowButton !== false;
     const imageAlignment = pp.imageAlignment === 'vertical' ? 'vertical' : 'horizontal';
     const design = getStorefrontDesign(settings);
-    const designedTemplate = getPageTemplate(design, 'product', product?.id);
+    const reactTheme = getReactTheme(settings);
+    const ReactProductPage = reactTheme?.components.ProductPage;
+    const designedTemplate = ReactProductPage ? null : getPageTemplate(design, 'product', product?.id);
     const productDetailsBlock = findBlock(designedTemplate?.blocks, 'product-details', design);
     const editorialDetails = productDetailsBlock?.props?.detailStyle === 'profile';
     const purchaseBlock = findBlock(designedTemplate?.blocks, 'product-purchase', design);
-    const reactTheme = getReactTheme(settings);
-    const ReactProductPage = reactTheme?.components.ProductPage;
     const isComposedProduct = Boolean(ReactProductPage || (purchaseBlock
         && !findBlock(designedTemplate?.blocks, 'page-content', design)));
     const editorialPurchase = !ReactProductPage && isComposedProduct && purchaseBlock?.props?.purchaseStyle === 'editorial';
-    const chosenLayout = (!designerPreview && product?.storefrontLayout) || designedTemplate?.layout;
+    const chosenLayout = ReactProductPage ? undefined : (!designerPreview && product?.storefrontLayout) || designedTemplate?.layout;
     const productTemplateLayout = chosenLayout || pp.templateLayout || 'media-left-details-right';
-    const isGalleryTopLayout = productTemplateLayout === 'gallery-top-details-below';
+    const isGalleryTopLayout = !ReactProductPage && productTemplateLayout === 'gallery-top-details-below';
     const isStickyPanelLayout = productTemplateLayout === 'sticky-purchase-panel';
     const isLuxuryLayout = productTemplateLayout === 'luxury-editorial';
     const isEditorialLayout = productTemplateLayout === 'editorial';
@@ -162,19 +156,6 @@ const ProductDetailPage = () => {
         });
         return () => { current = false; };
     }, [slug, designerPreview, loadAttempt]);
-
-    const activeVariants = useMemo(
-        () => (product?.type === 'variable' && Array.isArray(product?.variants) ? product.variants.filter((variant) => variant?.isActive !== false) : []),
-        [product]
-    );
-    const requestedVariant = new URLSearchParams(location.search).get('variant');
-    const selectedVariant = activeVariants.find(({ id, sku }) => requestedVariant === String(id) || requestedVariant === String(sku || ''))
-        || activeVariants.find((variant) => getAvailableStock(variant, 'stockQty') > 0)
-        || activeVariants[0] || null;
-
-    useEffect(() => {
-        setQty(1);
-    }, [product?.id, selectedVariant?.id]);
 
     const displayAttributes = useMemo(() => {
         if (!Array.isArray(product?.attributes)) return [];
@@ -325,12 +306,6 @@ const ProductDetailPage = () => {
     const showDiscountPercent = sales.showDiscountPercent !== false;
     const showSavingsAmount = sales.showSavingsAmount !== false;
     const endingSoon = hasSale && sales.showCountdown !== false && isEndingSoon(product.saleEndAt, sales.endingSoonHours);
-    const maxStock = selectedVariant
-        ? getAvailableStock(selectedVariant, 'stockQty')
-        : product.type === 'variable'
-            ? activeVariants.reduce((total, variant) => total + getAvailableStock(variant, 'stockQty'), 0)
-            : getAvailableStock(product, 'quantity');
-    const stockAvailable = maxStock > 0;
     const selectedVariantLabel = selectedVariant ? getVariantOptionLabel(selectedVariant) : '';
     const displaySku = selectedVariant?.sku || product.sku;
     const displayUnit = product.unit ? String(product.unit).trim() : '';
@@ -373,92 +348,10 @@ const ProductDetailPage = () => {
     const hasVariants = product.type === 'variable';
     const enquiryListActions = enquiryEnabled && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
-            <Button disabled={isReadOnlyStorefrontPreview || (hasVariants && !selectedVariant)} onClick={() => {
-                try {
-                    addEnquiryLine(product, selectedVariant, qty);
-                    setCartMsg({ type: 'success', text: 'Added to your enquiry list.' });
-                } catch (error) {
-                    setCartMsg({ type: 'error', text: error?.name === 'Error' ? error.message : 'This browser could not save the enquiry list.' });
-                }
-            }}>Add to enquiry list</Button>
+            <Button disabled={isReadOnlyStorefrontPreview || (hasVariants && !selectedVariant)} onClick={handleAddToEnquiry}>Add to enquiry list</Button>
             <Button component={RouterLink} to="/enquiry-list">View enquiry list</Button>
         </Box>
     );
-
-    const handleVariantSelect = (variant) => {
-        const variantKey = variant?.sku || variant?.id;
-        if (!variantKey) return;
-        const params = new URLSearchParams(location.search);
-        params.set('variant', String(variantKey));
-        navigate({ pathname: location.pathname, search: `?${params.toString()}` }, { replace: true, state: location.state });
-    };
-
-    const addSelectedItemToCart = async (action) => {
-        if (hasVariants && !selectedVariant) {
-            setCartMsg({ type: 'error', text: 'Please select an option before adding to cart.' });
-            return false;
-        }
-        setPendingAction(action);
-        setCartMsg(null);
-        try {
-            await addItem(product.id, Math.min(qty, maxStock), selectedVariant?.id || null);
-            return true;
-        } catch (err) {
-            setCartMsg({ type: 'error', text: err?.response?.data?.error?.message || err?.response?.data?.message || 'Failed to add to cart' });
-            return false;
-        } finally {
-            setPendingAction(null);
-        }
-    };
-
-    const handleAddToCart = async () => {
-        const added = await addSelectedItemToCart('cart');
-        if (added) {
-            setCartMsg({ type: 'success', text: 'Added to cart!' });
-        }
-    };
-
-    const handleBuyNow = async () => {
-        if (!stockAvailable) {
-            return;
-        }
-        if (hasVariants && !selectedVariant) {
-            setCartMsg({ type: 'error', text: 'Please select an option before checkout.' });
-            return;
-        }
-
-        navigate('/checkout', {
-            state: {
-                fromBuyNow: true,
-                buyNowItem: {
-                    productId: product.id,
-                    variantId: selectedVariant?.id || null,
-                    quantity: Math.min(qty, maxStock),
-                    requiresShipping: product.requiresShipping,
-                    product: {
-                        id: product.id,
-                        name: product.name,
-                        slug: product.slug,
-                        price: product.price,
-                        salePrice: product.salePrice,
-                        effectivePrice: product.effectivePrice,
-                        saleStartAt: product.saleStartAt,
-                        saleEndAt: product.saleEndAt,
-                        images: product.images,
-                        requiresShipping: product.requiresShipping,
-                    },
-                    variant: selectedVariant
-                        ? {
-                            ...selectedVariant,
-                            unitPrice: currentPrice,
-                            optionLabel: selectedVariantLabel,
-                            stockQty: Number(selectedVariant.stockQty || 0),
-                        }
-                        : null,
-                },
-            },
-        });
-    };
 
     const purchaseTrustBadges = showProductTrustBadges && <>
         <Divider sx={{ my: 2 }} />
@@ -632,7 +525,7 @@ const ProductDetailPage = () => {
              {product.shortDescription}
           </Typography>,
 
-        'before-options': (!orderedDetails || isComposedProduct) && renderProductBlocks('before-options'),
+        'before-options': (!orderedDetails || (isComposedProduct && !ReactProductPage)) && renderProductBlocks('before-options'),
 
         variants: activeVariants.length > 0 && (
              <VariantSelector
@@ -749,7 +642,7 @@ const ProductDetailPage = () => {
              {enquiryListActions}
           </Box>,
 
-        'before-specifications': (!orderedDetails || isComposedProduct) && renderProductBlocks('before-specifications'),
+        'before-specifications': (!orderedDetails || (isComposedProduct && !ReactProductPage)) && renderProductBlocks('before-specifications'),
 
         specifications: displayAttributes.length > 0 && (
              <>
@@ -793,15 +686,14 @@ const ProductDetailPage = () => {
              </>
           ),
 
-        'after-details': (!orderedDetails || isComposedProduct) && renderProductBlocks('after-details'),
+        'after-details': (!orderedDetails || (isComposedProduct && !ReactProductPage)) && renderProductBlocks('after-details'),
     };
-    const renderLegacyDetails = () => {
-        const order = orderedDetails ? getProductDetailsOrder(productInfo) : DEFAULT_DETAILS_FLOW;
-        const custom = new Map((productInfo?.heroBlocks || []).map((block) => [customDetailKey(block.id), block]));
-        const canInsert = orderedDetails && designerPreview && (custom.size < 12);
+    const custom = new Map((productInfo?.heroBlocks || []).map((block) => [customDetailKey(block.id), block]));
+    const renderDetails = (order, { insertFirst = false, allowInsertion = false } = {}) => {
+        const canInsert = allowInsertion && orderedDetails && designerPreview && (custom.size < 12);
         const insertAfter = (key) => canInsert && <button type="button" hidden data-store-add-block="details-order"
             data-store-owner={productInfo.id} data-store-anchor={key}>Add block here</button>;
-        return <>{insertAfter()}{order.map((key) => {
+        return <>{insertFirst && insertAfter()}{order.map((key) => {
             const block = custom.get(key);
             if (orderedDetails && block) return <Box key={key} sx={{ display: {
                 xs: productInfo.hideOnMobile ? 'none' : 'block', md: productInfo.hideOnDesktop ? 'none' : 'block',
@@ -880,7 +772,7 @@ const ProductDetailPage = () => {
         <>
             {showProductRelated && <RelatedProducts productId={product.id} editorial={editorialPurchase} />}
             {editorialPurchase && pp.showRecentlyViewed !== false && !productSections.some(({ type }) => type === 'recently-viewed') && (
-                <RecentlyViewedSection excludeProductId={product.id} mode={designerPreview ? 'preview' : 'live'} />
+                <RecentlyViewedSection excludeProductId={product.id} showEmpty={designerPreview} />
             )}
             {productSections
                 .filter((section) => section.enabled !== false && (
@@ -888,8 +780,9 @@ const ProductDetailPage = () => {
                     (section.type === 'recently-viewed' && pp.showRecentlyViewed !== false)
                 ))
                 .map((section) => (
-                    <Box key={`${product.id}-${section.id}`} sx={{ display: { xs: section.hideOnMobile ? 'none' : 'block', md: section.hideOnDesktop ? 'none' : 'block' } }}>
-                        <SectionRenderer section={section} mode={designerPreview ? 'preview' : 'live'} data={{ excludeProductId: product.id, product: { ...product, selectedVariant, storefrontAvailability: stockAvailable, storefrontShipsFrom: storeName, storefrontShipping: settings?.shipping } }} />
+                    <Box key={`${product.id}-${section.id}`} data-store-section={designerPreview ? section.id : undefined}
+                        sx={{ display: { xs: section.hideOnMobile ? 'none' : 'block', md: section.hideOnDesktop ? 'none' : 'block' } }}>
+                        <SectionRenderer section={section} mode={designerPreview ? 'preview' : 'live'} data={{ useRealCatalogue: true, excludeProductId: product.id, product: { ...product, selectedVariant, storefrontAvailability: stockAvailable, storefrontShipsFrom: storeName, storefrontShipping: settings?.shipping } }} />
                     </Box>
                 ))}
         </>
@@ -908,6 +801,9 @@ const ProductDetailPage = () => {
         const backTo = returnPath && /^\/(products|search|category\/[^/?#]+)(?:[?#]|$)/.test(returnPath) ? returnPath : '/products';
         const backLabel = backTo.startsWith('/search') ? 'Back to search results' : 'Back to products';
         const highlightAttributes = editorialDetails ? displayAttributes.filter(({ displayLabel, displayValue }) => displayLabel && displayValue).slice(0, 6) : [];
+        const order = ReactProductPage && orderedDetails ? getProductDetailsOrder(productInfo, THEMED_PRODUCT_DETAILS_FLOW) : null;
+        const detailStart = order?.findIndex(key => key === 'description' || key === 'specifications');
+        const firstDetail = detailStart >= 0 ? detailStart : order?.length;
         const slots = {
             'product-media': productMedia,
             'product-summary': <>
@@ -960,8 +856,15 @@ const ProductDetailPage = () => {
                     <ReactThemeView theme={reactTheme} View={ReactProductPage} configuration={getThemeConfig(reactTheme, settings)}
                         product={{ id: product.id, slug: product.slug, title: product.name }}
                         slots={{
-                            gallery: slots['product-media'], summary: slots['product-summary'], purchase: slots['product-purchase'],
-                            details: slots['product-details'], reviews: slots['product-reviews'], recommendations: slots['product-related'],
+                            gallery: slots['product-media'],
+                            summary: order
+                                ? renderDetails(order.slice(0, firstDetail), { allowInsertion: true, insertFirst: true })
+                                : renderDetails(['title', 'metadata', 'summary']),
+                            purchase: order ? null : renderDetails(['before-options', 'variants', 'price', 'purchase']),
+                            details: <>{order
+                                ? renderDetails(order.slice(firstDetail), { allowInsertion: true })
+                                : renderDetails(['before-specifications', 'specifications', 'description', 'after-details'])}{productExtras}</>,
+                            reviews: slots['product-reviews'], recommendations: slots['product-related'],
                         }}
                         fallback={<Container>{Object.entries(slots).map(([name, node]) => <Box key={name}>{node}</Box>)}</Container>}
                     />
@@ -1075,7 +978,7 @@ const ProductDetailPage = () => {
                         </Typography>
                     )}
 
-                    {renderLegacyDetails()}
+                    {renderDetails(orderedDetails ? getProductDetailsOrder(productInfo) : DEFAULT_DETAILS_FLOW, { allowInsertion: true, insertFirst: true })}
 
                     {productExtras}
                     {productReviews}

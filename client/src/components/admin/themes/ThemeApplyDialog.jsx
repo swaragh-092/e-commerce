@@ -8,6 +8,7 @@ import themeService from '../../../services/themeService';
 import { registry } from '../../../utils/storefrontDesign';
 
 function TemplateSelection({ packageData, onClose, onConfirm, loading }) {
+  const reactTemplate = Boolean(packageData.reactTheme);
   const hasStorefrontDesign = Boolean(packageData.storefrontDesign);
   const options = [
     { key: 'design', label: 'Colors and typography', available: Boolean(packageData.design) },
@@ -30,10 +31,10 @@ function TemplateSelection({ packageData, onClose, onConfirm, loading }) {
   const selection = scopes.join('|');
   const applyLive = scopes.includes('dataSources');
   const review = impact?.selection === selection ? impact : null;
-  const calculating = Boolean(scopes.length && !review);
+  const calculating = Boolean(!reactTemplate && scopes.length && !review);
 
   useEffect(() => {
-    if (!selection) return undefined;
+    if (reactTemplate || !selection) return undefined;
     let active = true;
     const timer = setTimeout(() => {
       themeService.previewTheme(packageData, selection.split('|')).then((value) => {
@@ -43,7 +44,7 @@ function TemplateSelection({ packageData, onClose, onConfirm, loading }) {
       });
     }, 120);
     return () => { active = false; clearTimeout(timer); };
-  }, [packageData, retry, selection]);
+  }, [reactTemplate, packageData, retry, selection]);
 
   const toggleScope = (scope) => setScopes((current) => {
     if (current.includes(scope)) {
@@ -63,10 +64,11 @@ function TemplateSelection({ packageData, onClose, onConfirm, loading }) {
         <Stack spacing={2}>
           <Typography variant="body2">
             {applyLive ? 'Review the selected changes before applying them to the published store.'
-              : 'Open the template in Store Designer to review and customize it before publishing. Selected options replace the matching settings in your saved draft.'}
+              : 'Open the template in Store Designer to review and customize it before publishing.'}
+            {!reactTemplate && !applyLive && ' Selected options replace the matching settings in your saved draft.'}
           </Typography>
           {hasDemoContent && control('demoContent', 'Include sample homepage content')}
-          <Accordion disableGutters elevation={0} sx={{ border: 1, borderColor: 'divider', '&:before': { display: 'none' } }}>
+          {!reactTemplate && <Accordion disableGutters elevation={0} sx={{ border: 1, borderColor: 'divider', '&:before': { display: 'none' } }}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="template-options">
               <Typography variant="subtitle2">Customize what to include</Typography>
             </AccordionSummary>
@@ -76,7 +78,7 @@ function TemplateSelection({ packageData, onClose, onConfirm, loading }) {
                 {dataSourceCount > 0 && control('dataSources', 'Create API data sources and apply to the live store')}
               </Stack>
             </AccordionDetails>
-          </Accordion>
+          </Accordion>}
           {applyLive && <Alert severity="warning">Creating API data sources applies the selected settings immediately. It can also create conflicts with a saved draft.</Alert>}
           {scopes.includes('demoContent') && <Typography variant="body2" color="text.secondary">Sample content replaces matching homepage content and announcement text.</Typography>}
           {calculating && <Stack direction="row" spacing={1} alignItems="center" role="status"><CircularProgress size={16} /><Typography variant="body2">Reviewing changes…</Typography></Stack>}

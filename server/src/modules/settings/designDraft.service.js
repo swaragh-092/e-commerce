@@ -32,10 +32,18 @@ const validateProductBlockPlacements = (sections) => {
   }
 };
 
+const reactTemplateSource = (payload = []) => {
+  const selection = payload.find(({ group, key, operation }) =>
+    group === reactThemes.group && key === reactThemes.selection && operation !== 'delete');
+  const theme = reactThemes.themes.find(({ id }) => id === selection?.value);
+  return theme ? { name: theme.name, kind: 'builtin' } : undefined;
+};
+
 const serializeDraft = (draft) => {
   if (!draft) return null;
   const value = draft.toJSON();
-  if (value.baseSnapshot?.templateSource) value.templateSource = value.baseSnapshot.templateSource;
+  const templateSource = reactTemplateSource(value.payload) || value.baseSnapshot?.templateSource;
+  if (templateSource) value.templateSource = templateSource;
   if (value.baseSnapshot?.draftName) value.name = value.baseSnapshot.draftName;
   delete value.baseSnapshot;
   return value;
@@ -237,7 +245,8 @@ const saveDraft = async ({ settings, expectedRevision, draftKey = DESIGN_DRAFT_K
     const baseline = draft?.status === 'draft'
       ? draft.baseSnapshot
       : await readLiveSnapshot(t, { lock: true });
-    const baseSnapshot = templateSource === undefined ? baseline : { ...baseline, templateSource };
+    const source = templateSource ?? reactTemplateSource(payload);
+    const baseSnapshot = source === undefined ? baseline : { ...baseline, templateSource: source };
 
     let saved;
     if (draft) {

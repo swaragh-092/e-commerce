@@ -2,7 +2,7 @@
 
 const { createHash, randomUUID } = require('crypto');
 const Joi = require('joi');
-const handlebars = require('handlebars');
+const { prepareNotificationTemplate } = require('./notificationTemplateRenderer');
 const { Op } = require('sequelize');
 const { Setting, User, UserProfile, Role, Order, OrderItem, Enquiry, NotificationTemplate, NotificationQueue } = require('../index');
 const { DEFAULTS, SAMPLE_VARIABLES } = require('./notification.defaults');
@@ -157,7 +157,7 @@ const validate = async (input) => {
       if (rule.isActive && (channel === 'email' ? !message.subject.trim() || (!message.bodyHtml.trim() && !message.bodyText.trim()) : !message.bodyText.trim())) {
         throw new AppError('VALIDATION_ERROR', 400, `${rule.name}: complete the ${channel} message`);
       }
-      try { for (const text of Object.values(message)) handlebars.precompile(text); }
+      try { for (const text of Object.values(message)) prepareNotificationTemplate(text); }
       catch (_) { throw new AppError('VALIDATION_ERROR', 400, `${rule.name}: check your message variables and template syntax`); }
     }
   }
@@ -337,8 +337,6 @@ const preview = async (key, message) => {
   const event = requireEvent(key);
   const { value, error } = messageSchema.required().validate(message);
   if (error) throw new AppError('VALIDATION_ERROR', 400, error.message);
-  try { for (const text of Object.values(value)) handlebars.precompile(text); }
-  catch (_) { throw new AppError('VALIDATION_ERROR', 400, 'Check the message template syntax'); }
   const sample = Object.fromEntries(Object.entries(SAMPLE_VARIABLES).filter(([name]) => event.variables.includes(name)));
   return require('./notification.service').compileTemplate(value, { ...sample, recipient_name: 'Alex', customer_phone: '+15551234567' });
 };

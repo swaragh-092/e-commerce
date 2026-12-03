@@ -1,4 +1,5 @@
 import api from './api';
+import { getEligibleCoupons, getPublicCoupons, validateCoupon } from './couponService';
 import { buildQueryString, withQueryString } from '../utils/query';
 
 // Admin route prefix — driven by VITE_ADMIN_ROUTE_PREFIX in .env.
@@ -98,17 +99,6 @@ const resetEmailTemplate = (name, channel = 'email') => api.post(`/notifications
 const getEmailTemplateDefault = (name, channel = 'email') => api.get(`/notifications/templates/${name}/default`, { params: { channel } });
 const sendTestEmail = (templateName, recipientEmail) => api.post('/notifications/templates/test', { templateName, recipientEmail });
 const sendTestNotification = (templateName, recipient, channel) => api.post('/notifications/test', { templateName, recipient, channel });
-
-// Coupon validation (storefront)
-const validateCoupon = (codeOrPayload, subtotal) => {
-  const payload = typeof codeOrPayload === 'object'
-    ? codeOrPayload
-    : { code: codeOrPayload, subtotal };
-  return api.post('/coupons/validate', payload);
-};
-// Public coupon listing (storefront)
-const getPublicCoupons = () => api.get('/coupons/public');
-const getEligibleCoupons = (payload = {}) => api.post('/coupons/eligible', payload);
 
 // Storefront addresses
 const getAddresses = () => api.get('/users/me/addresses');

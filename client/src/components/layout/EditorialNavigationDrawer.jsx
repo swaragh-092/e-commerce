@@ -6,11 +6,10 @@ import CloseIcon from '@mui/icons-material/Close';
 import { useLocation } from 'react-router-dom';
 import { catalogueMenuPageSize } from '../../utils/menuPagination';
 import CategoryIcon from '../common/CategoryIcon';
-import MenuChildrenMore from './MenuChildrenMore';
 import StoreHeaderLogo from './StoreHeaderLogo';
 
 const homeLink = { id: 'drawer-home', label: 'Home', url: '/' };
-const hasChildren = (item) => Boolean(item.children?.length || item.childrenPagination?.hasMore);
+const hasChildren = (item) => Boolean(item.children?.length);
 
 function isActiveLink(item, location) {
   if (item.targetType === 'none' || !item.url?.startsWith('/') || item.url.startsWith('//')) return false;
@@ -22,7 +21,7 @@ function isActiveLink(item, location) {
 }
 
 export default function EditorialNavigationDrawer({ id, items, logo, storeName, primaryColor, surfaceColor, textColor, onClose,
-  getLinkProps, isNavigableItem, onChildrenLoaded }) {
+  getLinkProps, isNavigableItem }) {
   const location = useLocation();
   const { breakpoints } = useTheme();
   const desktop = useMediaQuery(breakpoints.up('lg'));
@@ -116,9 +115,6 @@ export default function EditorialNavigationDrawer({ id, items, logo, storeName, 
               firstRevealedId.current = rows[visibleLimit].id;
               setCatalogueLimits((previous) => ({ ...previous, [parent.id]: visibleLimit + catalogueMenuPageSize }));
             }}>Show more <ArrowForwardIcon fontSize="small" /></button>
-          </li>}
-          {parent?.childrenPagination?.hasMore && <li>
-            <MenuChildrenMore key={parent.id} item={parent} onLoaded={onChildrenLoaded} sx={{ color: 'inherit', width: '100%', minHeight: 52 }} />
           </li>}
         </ul>
       </nav>

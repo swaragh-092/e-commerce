@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Container, Typography, CircularProgress, Alert, Button } from '@mui/material';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import paymentService from '../../services/paymentService';
-import { getOrderById } from '../../services/adminService';
+import { orderService } from '../../services/orderService';
 import PageSEO from '../../components/common/PageSEO';
 import CenteredLoader from '../../components/common/CenteredLoader';
 import { getApiErrorMessage } from '../../utils/apiErrors';
@@ -65,9 +65,8 @@ const PaymentPage = () => {
         }
 
         // First fetch the order to detect COD orders before touching Razorpay
-        getOrderById(orderId)
-            .then((res) => {
-                const order = res.data?.data || res.data;
+        orderService.getMyOrderById(orderId)
+            .then((order) => {
                 setOrder(order);
 
                 // Guard: COD orders should never reach this page — redirect to success

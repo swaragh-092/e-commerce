@@ -3,11 +3,10 @@ import platformFeatures from '../../../shared/platform-features.json';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ThemeProvider, createTheme, CssBaseline, Box, CircularProgress } from '@mui/material';
-import settingsService from '../services/settingsService';
+import { getFeatures, getPublicSettings } from '../services/storefrontSettingsService';
 import { DEFAULT_STORE_NAME } from '../utils/store';
 import { buildCriticalThemeCss, buildStorefrontCssVariables, buildStorefrontTheme } from '../utils/theme';
 import { resolveDesignTokens } from '../utils/designTokens';
-import { buildAdminTheme } from '../theme/adminTheme';
 import { getPreviewStorageKey } from '../utils/previewStorage';
 import { getStorefrontDesign } from '../utils/storefrontDesign';
 
@@ -56,12 +55,12 @@ export const DEFAULT_FALLBACK_FEATURES = {
   ...Object.fromEntries(platformFeatures.optional.map((feature) => [feature.key, feature.defaults.ecommerce])),
 };
 
-export const SettingsProvider = ({ children }) => {
+export const SettingsProvider = ({ children, admin }) => {
   const [previewMode] = useState(isPreviewMode);
   const previewSettingsRef = useRef(null);
 
   const location = useLocation();
-  const isAdminRoute = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+  const isAdminRoute = Boolean(admin) && (location.pathname === '/admin' || location.pathname.startsWith('/admin/'));
   const useAdminSettings = isAdminRoute && location.pathname.replace(/\/+$/, '') !== '/admin/login';
   const [settings, setSettings] = useState(null);
   const [mode, setMode] = useState('ecommerce');           // APP_MODE from server
@@ -98,20 +97,20 @@ export const SettingsProvider = ({ children }) => {
         const raw = localStorage.getItem(getPreviewStorageKey(session));
         data = raw ? JSON.parse(raw) : {};
       } else if (!useAdminSettings) {
-        data = await settingsService.getPublicSettings();
+        data = await getPublicSettings();
       } else {
         try {
-          data = await settingsService.getAllSettings();
+          data = await admin.getSettings();
         } catch (settingsError) {
           const status = settingsError?.response?.status;
           if (status !== 401 && status !== 403) throw settingsError;
-          data = await settingsService.getPublicSettings();
+          data = await getPublicSettings();
         }
       }
 
       const [, featureData] = await Promise.all([
         Promise.resolve(data),
-        settingsService.getFeatures(),
+        getFeatures(),
       ]);
 
       setSettings(previewMode ? previewSettingsRef.current || data : data);
@@ -165,7 +164,7 @@ export const SettingsProvider = ({ children }) => {
       setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewMode, useAdminSettings]);
+  }, [previewMode, useAdminSettings, admin]);
 
   const applyDocumentSettings = (data) => {
     // Page title
@@ -230,8 +229,8 @@ export const SettingsProvider = ({ children }) => {
 
   const storefrontTokens = useMemo(() => resolveDesignTokens(t, 'light'), [t]);
   const themeConfig = useMemo(
-    () => (isAdminRoute ? buildAdminTheme(settings?.admin) : createTheme(buildStorefrontTheme(t, 'light'))),
-    [isAdminRoute, settings?.admin, t]
+    () => (isAdminRoute ? admin.buildTheme(settings?.admin) : createTheme(buildStorefrontTheme(t, 'light'))),
+    [isAdminRoute, admin, settings?.admin, t]
   );
   // Resolved design tokens — used by DesignTokensContext subscribers.
   // Admin routes deliberately receive the stable admin theme, never merchant

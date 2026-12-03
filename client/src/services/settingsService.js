@@ -1,17 +1,10 @@
 import api from './api';
+import { getFeatures, getPublicSettings, getPublicSettingsGroup } from './storefrontSettingsService';
+
+export { getFeatures, getPublicSettings, getPublicSettingsGroup };
 
 export const getAllSettings = async () => {
   const response = await api.get('/settings');
-  return response.data.data;
-};
-
-export const getPublicSettings = async () => {
-  const response = await api.get('/settings/public');
-  return response.data.data;
-};
-
-export const getPublicSettingsGroup = async (groupName) => {
-  const response = await api.get(`/settings/public/${groupName}`);
   return response.data.data;
 };
 
@@ -82,16 +75,6 @@ export const restoreDraftArchive = async (archiveId, expectedRevision) => {
 export const discardDesignDraft = async (expectedRevision, draftKey) => {
   const response = await api.delete('/settings/design-draft', { data: { expectedRevision, ...(draftKey && { draftKey }) } });
   return response.data.data;
-};
-
-/**
- * Returns the fully resolved feature map for the current APP_MODE.
- * Mode-core features always override DB settings.
- * Response shape: { mode: 'ecommerce' | 'catalog', features: { pricing: bool, cart: bool, ... } }
- */
-export const getFeatures = async () => {
-  const response = await api.get('/settings/features');
-  return response.data.data; // { mode, features }
 };
 
 export const updateSettingsBulk = async (settingsObject) => {

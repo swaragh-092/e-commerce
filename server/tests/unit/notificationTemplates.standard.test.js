@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const handlebars = require('handlebars');
 const { DEFAULTS, TEMPLATE_VARIABLES, SAMPLE_VARIABLES } = require('../../src/modules/notification/notification.defaults');
+const { renderNotificationTemplate } = require('../../src/modules/notification/notificationTemplateRenderer');
 const migration = require('../../migrations/20261024164500-standardize-all-email-templates');
 
 describe('Standardized Email Notification Templates', () => {
@@ -23,13 +24,26 @@ describe('Standardized Email Notification Templates', () => {
     }
   });
 
-  it('compiles all default templates with sample variables without syntax errors', () => {
+  it('renders all default notification fields with the same output as Handlebars', () => {
     for (const [name, template] of Object.entries(DEFAULTS)) {
-      expect(() => {
-        const compiled = handlebars.compile(template.bodyHtml)(SAMPLE_VARIABLES);
-        expect(compiled).toContain('class="wrapper"');
-      }, `Template ${name} must compile cleanly`).not.toThrow();
+      for (const field of ['subject', 'bodyHtml', 'bodyText']) {
+        const source = template[field] || '';
+        const escape = field !== 'bodyText';
+        expect(renderNotificationTemplate(source, SAMPLE_VARIABLES, escape), `${name}.${field}`)
+          .toBe(handlebars.compile(source, { noEscape: !escape })(SAMPLE_VARIABLES));
+      }
     }
+  });
+
+  it('renders escaped own properties and scoped loop values', () => {
+    const source = '{{#each items}}{{@index}} {{../name}} {{label}} {{inherited}}{{else}}Empty{{/each}}';
+    const data = { name: 'Fruit & veg', items: [Object.assign(Object.create({ inherited: 'Hidden' }), { label: 'Apples' })] };
+    expect(renderNotificationTemplate(source, data)).toBe('0 Fruit &amp; veg Apples ');
+    expect(renderNotificationTemplate(source, { items: [] })).toBe('Empty');
+  });
+
+  it.each(['{{format name}}', '{{> partial}}', '{{{name}}}'])('rejects unsupported template syntax %s', (source) => {
+    expect(() => renderNotificationTemplate(source, { name: 'Shop' })).toThrow(/template variables/);
   });
 
   it('provides available variables and sample data for new login and account deletion alerts', () => {

@@ -14,7 +14,6 @@ vi.mock('../../../services/categoryService', () => ({
 vi.mock('../../../components/common/PageSEO', () => ({ default: ({ title, description, url, type, structuredData }) => <div data-testid="seo" data-title={title} data-description={description} data-url={url} data-type={type} data-schemas={JSON.stringify(structuredData)} /> }));
 vi.mock('../../../components/product/ProductGrid', () => ({ default: ({ hasActiveFilters, onClearFilters }) => <button onClick={onClearFilters}>Clear filters {String(hasActiveFilters)}</button> }));
 vi.mock('../../../components/product/ProductFilters', () => ({ default: () => null }));
-vi.mock('../../../components/layout/StorefrontSidebarMenu', () => ({ default: () => null }));
 vi.mock('../../../hooks/useSettings', () => ({ useSettings: () => ({ settings }), useFeature: () => true, useFeatureVisible: () => true }));
 const tag = { id: 'tag-1', name: 'Summer Planting', slug: 'summer-planting', description: 'Products for warm weather.' };
 const mount = (url = '/tags/summer-planting') => render(<MemoryRouter initialEntries={[url]}><Link to="/tags/spring">Spring tag</Link><Routes><Route path="/tags/:slug" element={<TagPage />} /></Routes></MemoryRouter>);

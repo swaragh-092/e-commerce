@@ -1,11 +1,38 @@
 import { strToU8, unzipSync, zip } from 'fflate';
-import workshopUrl from 'virtual:storefront-workshop';
+import getWorkshopUrl, { publicMedia } from 'virtual:storefront-workshop';
 import { getPresetPreview } from './presetPreview';
+import { demoCatalogue } from '../../../../workshop/demo-data.mjs';
+import demoFragrances from '../../../../workshop/demo-fragrances.json';
 
 const sources = import.meta.glob('../../../storefront/themes/*/**/*.{js,jsx,ts,tsx,css,json,md}', {
   query: '?raw', import: 'default',
 });
 const artwork = import.meta.glob('../../../storefront/themes/*/assets/*', { query: '?url', import: 'default' });
+const watchArtwork = Object.fromEntries(['horizon', 'detail', 'nocturne', 'solstice'].map(name => [
+  `/demo-media/${name}.webp`, artwork[`../../../storefront/themes/aster-vale/assets/${name}.webp`],
+]));
+const publicMediaPaths = new Set(publicMedia);
+
+function collectMedia(value, paths) {
+  if (typeof value === 'string') {
+    for (const [, path] of value.matchAll(/(?:^|[\s"'(=])(\/(?:assets|themes|demo-media)\/[\w/.%-]+)/g)) {
+      if (publicMediaPaths.has(path) || Object.hasOwn(watchArtwork, path)) paths.add(path);
+    }
+  } else if (value && typeof value === 'object' && !ArrayBuffer.isView(value)) {
+    for (const child of Object.values(value)) collectMedia(child, paths);
+  }
+}
+
+async function workshopMedia(catalogue, preset, settings, files) {
+  const paths = new Set();
+  for (const value of [demoCatalogue(catalogue), preset, settings, files]) collectMedia(value, paths);
+  return Promise.all([...paths].map(async path => {
+    const url = watchArtwork[path] ? await watchArtwork[path]() : path;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Unable to download preview media ${path}.`);
+    return [`client/public${path}`, new Uint8Array(await response.arrayBuffer())];
+  }));
+}
 
 const presetInstructions = `
 The exported preset supplies the starting layout, styles, and sample content in \`preset.js\`. The React views compose the shared rendering and provide editable markup you can extend or replace. To use the included product layout, import and register \`ProductPage\` in \`index.jsx\`. The original preset layout is used until then.
@@ -170,8 +197,9 @@ export default {
 }
 
 export async function downloadReactTheme(template) {
-  if (!workshopUrl) throw new Error('Download the project from your store’s Store Templates page.');
   const theme = template.reactTheme;
+  const workshopUrl = getWorkshopUrl(theme?.id);
+  if (!workshopUrl) throw new Error('Download the project from your store’s Store Templates page.');
   const preset = theme ? theme.components.preset : (template.packageData || template);
   const [response, { id, files }, preview] = await Promise.all([
     fetch(workshopUrl),
@@ -187,14 +215,21 @@ export async function downloadReactTheme(template) {
   }
   const name = (template.packageData || template).meta?.name || theme?.name || 'Storefront';
   const root = `${id}-workshop`;
+  const catalogue = theme?.id === 'the-spray-theory' ? 'fragrances' : id.includes('orbi') ? 'seeds' : 'watches';
   const entries = {};
   const put = (path, contents) => {
     entries[`${root}/${path}`] = [typeof contents === 'string' ? strToU8(contents) : contents, { level: path.startsWith('client/public/') ? 0 : 3 }];
   };
   const base = unzipSync(new Uint8Array(await response.arrayBuffer()));
   for (const [path, contents] of Object.entries(base)) put(path, contents);
+  for (const [path, contents] of await workshopMedia(catalogue, preset, settings, files)) put(path, contents);
+  if (catalogue === 'fragrances') {
+    for (const { image } of demoFragrances) {
+      if (files['assets/' + image]) put('client/public/demo-media/spray-theory/' + image, files['assets/' + image]);
+    }
+  }
   for (const [path, contents] of Object.entries(files)) put(`client/src/storefront/themes/${id}/${path}`, contents);
-  put('workshop.json', JSON.stringify({ version: 1, themeId: id, name, catalogue: id.includes('orbi') ? 'seeds' : 'watches', settings }, null, 2));
+  put('workshop.json', JSON.stringify({ version: 1, themeId: id, name, catalogue, settings }, null, 2));
   put('README.md', `# ${name} storefront workshop
 
 Use Node.js 22 and run these commands from this directory.
@@ -215,12 +250,13 @@ For a production-style preview, run \`npm run build\` and \`npm run preview\`.
    supplies products, links, and purchase actions through the existing props and slots.
    Add reusable design code and images to your theme folder so they are included in the release.
 3. Zip this project folder. Exclude \`node_modules\`, \`client/dist\`, and \`.vite\`.
-   In **Store Templates**, choose **Upload React project**. It keeps the selected
-   theme’s source and assets for the application release.
-4. From **My Templates**, download the release files. Extract the theme folder to
-   \`client/src/storefront/themes/\` in the application repository. Run
-   \`node scripts/generate-react-themes.mjs\` at the application root and ship the
-   source and generated manifest together. The released theme appears in Built-in Templates.
+   In **Store Templates**, choose **Validate React project** to check the theme.
+   The ZIP is discarded after the check. If validation fails, fix the reported
+   errors and validate the corrected ZIP.
+4. Copy your theme folder into the app repository. From the repo root, run
+   \`node scripts/generate-react-themes.mjs\`, then commit the theme and generated
+   manifest and push through the normal CI/CD workflow. After deployment, open
+   **Built-in Templates** to preview the theme or start a draft.
 
 ${theme ? '' : presetInstructions}`);
   const archive = await new Promise((resolve, reject) => zip(entries, (error, data) => error ? reject(error) : resolve(data)));

@@ -1,16 +1,19 @@
 import { Box, Container, Typography } from '@mui/material';
 import { TemplateBlocks } from '../../components/storefront/TemplateBlocks';
-import EditorialPageBanner from '../../components/storefront/EditorialPageBanner';
+import EditorialPageBanner, { useContentPageCover } from '../../components/storefront/EditorialPageBanner';
 import PageSEO from '../../components/common/PageSEO';
 import { getStorefrontHref, PAGE_BANNER_SELECTION } from '../../utils/storefrontDesign';
 
 export default function DesignPage({ page, document }) {
-  const cover = getStorefrontHref(page.coverImage);
-  const editorial = page.coverStyle === 'editorial';
+  const { image: cover, editorial, ThemeBanner } = useContentPageCover(
+    getStorefrontHref(page.coverImage), page.coverStyle === 'editorial',
+  );
+  const title = page.coverTitle || page.title;
   return (
     <Box component="article" className={editorial ? 'editorial-page' : undefined}>
       <PageSEO title={page.title} description={page.description} image={cover} type="page" />
-      {editorial ? <EditorialPageBanner title={page.coverTitle || page.title} image={cover} breadcrumbs={[{ label: page.title }]}
+      {ThemeBanner ? <ThemeBanner title={title} image={cover} breadcrumbLabel={page.title} designBlockId={PAGE_BANNER_SELECTION} />
+      : editorial ? <EditorialPageBanner title={title} image={cover} breadcrumbs={[{ label: page.title }]}
         designBlockId={PAGE_BANNER_SELECTION} /> : <Box component="header" data-store-template-block={PAGE_BANNER_SELECTION}
         data-store-template-region="body" sx={{
         bgcolor: cover ? '#152521' : 'background.paper', color: cover ? '#fff' : 'text.primary',
@@ -24,7 +27,7 @@ export default function DesignPage({ page, document }) {
           <Box aria-hidden sx={{ position: 'absolute', inset: 0, zIndex: -1, background: 'linear-gradient(transparent, rgba(0,0,0,.7))' }} />
         </>}
         <Container maxWidth="lg">
-          <Typography component="h1" variant="h3" sx={{ fontSize: { xs: '2rem', md: '3rem' } }}>{page.coverTitle || page.title}</Typography>
+          <Typography component="h1" variant="h3" sx={{ fontSize: { xs: '2rem', md: '3rem' } }}>{title}</Typography>
         </Container>
       </Box>}
       <TemplateBlocks blocks={page.blocks} document={document} region="body" />

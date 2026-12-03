@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ThemeGalleryPage from '../../../pages/admin/ThemeGalleryPage';
+import { reactThemes } from '../../../storefront/themes/registry';
 import { PERMISSIONS } from '../../../utils/permissions';
 
 const perms = vi.hoisted(() => ({ current: {} }));
@@ -20,6 +21,7 @@ vi.mock('../../../services/themeService', () => ({
     exportDraftTheme: vi.fn(),
     exportTheme: vi.fn(),
     removeLibraryTheme: vi.fn(),
+    validateReactSource: vi.fn(),
   },
 }));
 
@@ -34,7 +36,7 @@ vi.mock('../../../components/admin/themes/ThemePreviewModal', () => ({ default: 
 vi.mock('../../../components/admin/themes/ThemeDetailModal', () => ({ default: () => null }));
 vi.mock('../../../components/admin/themes/ThemeHistoryPanel', () => ({ default: () => null }));
 vi.mock('../../../components/admin/themes/ThemeApplyDialog', () => ({
-  default: ({ open }) => (open ? <div>apply-dialog-open</div> : null),
+  default: ({ open, packageData }) => (open ? <div role="dialog" aria-label={`Use ${packageData.meta?.name || 'template'}`}>apply-dialog-open</div> : null),
 }));
 vi.mock('../../../components/admin/themes/ThemeImportDialog', () => ({
   default: ({ open }) => (open ? <div>import-dialog-open</div> : null),
@@ -47,6 +49,7 @@ const themeService = await import('../../../services/themeService').then((m) => 
 const { getDesignDraft } = await import('../../../services/settingsService');
 
 const BUILTIN = { id: 't1', meta: { slug: 'aurora', name: 'Aurora' } };
+const BUILTIN_TAB = { name: `Built-in Templates (${1 + reactThemes.length})` };
 const SAVED_TEMPLATE = { id: 'saved-1', packageData: { meta: { slug: 'testing', name: 'testing' } } };
 const ACTIVE_ACTIVATION = {
   id: 'a1',
@@ -80,17 +83,18 @@ describe('ThemeGalleryPage permission gating', () => {
     expect(screen.queryByLabelText('Search templates')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Sort by')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Favorites' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('tab', { name: 'Built-in Templates (2)' }));
+    fireEvent.click(screen.getByRole('tab', BUILTIN_TAB));
     expect(screen.getByLabelText('Search templates')).toBeInTheDocument();
     expect(screen.getByLabelText('Sort by')).toBeInTheDocument();
   });
 
   it('lists the React template with other built-ins and offers developer source downloads', async () => {
     render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
-    await screen.findByRole('tab', { name: 'Built-in Templates (2)' });
+    await screen.findByRole('tab', BUILTIN_TAB);
     expect(screen.queryByRole('tab', { name: 'React Themes' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Aster Vale Watches' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Download React files for Aster Vale Watches' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Download React files for The Spray Theory' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Download React files for Aurora' })).toBeEnabled();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Search templates' }), { target: { value: 'aster vale' } });
@@ -99,7 +103,40 @@ describe('ThemeGalleryPage permission gating', () => {
 
     const card = screen.getByRole('heading', { name: 'Aster Vale Watches' }).closest('.MuiCard-root');
     fireEvent.click(within(card).getByRole('button', { name: 'Use template' }));
-    expect(screen.getByRole('dialog', { name: 'Use Aster Vale Watches?' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Use Aster Vale Watches' })).toBeVisible();
+  });
+
+  it('reports failed validation and accepts a corrected ZIP without adding a template', async () => {
+    themeService.validateReactSource
+      .mockRejectedValueOnce({ response: { data: { message: 'index.jsx:2:4 — Cannot find "./Header".' } } })
+      .mockResolvedValueOnce({ valid: true, name: 'Test Theme', themeId: 'test-theme' });
+    render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
+    const libraryTab = await screen.findByRole('tab', { name: 'My Templates (0)' });
+    fireEvent.click(screen.getByRole('button', { name: 'Validate React project' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Validate React project' }));
+    const zip = dialog.getByLabelText('React project ZIP');
+    const validate = dialog.getByRole('button', { name: 'Validate ZIP' });
+    expect(validate).toBeDisabled();
+    fireEvent.change(zip, { target: { files: [new File(['bad'], 'bad.zip')] } });
+    fireEvent.click(validate);
+    expect(await dialog.findByRole('alert')).toHaveTextContent(/Cannot find ".\/Header"/);
+
+    const corrected = new File(['fixed'], 'fixed.zip');
+    fireEvent.change(zip, { target: { files: [corrected] } });
+    expect(dialog.queryByRole('alert')).toBeNull();
+    fireEvent.click(validate);
+    expect(await dialog.findByRole('status')).toHaveTextContent('Test Theme passed validation.');
+    expect(themeService.validateReactSource).toHaveBeenLastCalledWith(corrected);
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    expect(libraryTab).toHaveTextContent('My Templates (0)');
+    expect(themeService.getLibraryThemes).toHaveBeenCalledOnce();
+  });
+
+  it('hides the React validator from a read-only viewer', async () => {
+    perms.current = grant(false);
+    render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
+    await screen.findByRole('tab', BUILTIN_TAB);
+    expect(screen.queryByRole('button', { name: 'Validate React project' })).not.toBeInTheDocument();
   });
 
   it('defaults Export Current to the saved draft revision for a settings manager', async () => {

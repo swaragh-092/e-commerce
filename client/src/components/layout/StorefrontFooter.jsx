@@ -12,15 +12,9 @@ import LinkedInIcon from '@mui/icons-material/LinkedIn';
 import EmailIcon from '@mui/icons-material/Email';
 import PhoneIcon from '@mui/icons-material/Phone';
 import LocationOnIcon from '@mui/icons-material/LocationOn';
-import { useFeatureVisible, useSettings } from '../../hooks/useSettings';
+import { useSettings } from '../../hooks/useSettings';
+import { useStorefrontFooterLinks } from '../../hooks/useStorefrontFooterLinks';
 import { useTheme } from '@mui/material/styles';
-import PageService from '../../services/pageService';
-import api from '../../services/api';
-import MenuService from '../../services/menuService';
-import MenuChildrenMore from './MenuChildrenMore';
-import { appendMenuChildren } from '../../utils/menuPagination';
-import { filterFeatureLinks } from '../../utils/featureNavigation';
-import { getStorefrontDesign } from '../../utils/storefrontDesign';
 import { isExternalUrl } from '../../utils/urls';
 
 const SOCIAL = [
@@ -32,47 +26,10 @@ const SOCIAL = [
 ];
 
 const StorefrontFooter = () => {
-  const { settings, features } = useSettings();
-  const cartVisible = useFeatureVisible('cart');
-  const checkoutVisible = useFeatureVisible('checkout');
-  const ordersVisible = useFeatureVisible('orders');
-  const pagesEnabled = features?.pages === true;
+  const { settings } = useSettings();
+  const { allLinks } = useStorefrontFooterLinks();
   const theme = useTheme();
-  const [dynamicLinks, setDynamicLinks] = React.useState([]);
-  const [footerMenu, setFooterMenu] = React.useState(null);
-  const [giftCardsEnabled, setGiftCardsEnabled] = React.useState(false);
   const [logoLoadFailed, setLogoLoadFailed] = React.useState(false);
-
-  React.useEffect(() => {
-    const fetchDynamicLinks = async () => {
-      const [menuResult, pageResult] = await Promise.allSettled([
-        MenuService.getPublicMenu('footer', { hideEmpty: true }),
-        pagesEnabled ? PageService.getPublicPages('bottom') : Promise.resolve({ data: [] }),
-      ]);
-
-      if (menuResult.status === 'fulfilled') {
-        setFooterMenu(menuResult.value.data || null);
-      } else {
-        console.error('Error fetching footer menu:', menuResult.reason);
-      }
-
-      if (pageResult.status === 'fulfilled') {
-        setDynamicLinks(pageResult.value.data || []);
-      } else {
-        console.error('Error fetching dynamic footer links:', pageResult.reason);
-      }
-    };
-    fetchDynamicLinks();
-  }, [pagesEnabled]);
-
-  React.useEffect(() => {
-    if (features?.checkout !== true || features?.payments !== true) return undefined;
-    const controller = new AbortController();
-    api.get('/gift-cards/policy', { signal: controller.signal })
-      .then(({ data }) => setGiftCardsEnabled(data.data.enabled))
-      .catch(() => {});
-    return () => controller.abort();
-  }, [features?.checkout, features?.payments]);
 
   const f       = settings?.footer  || {};
   const general = settings?.general || {};
@@ -89,52 +46,6 @@ const StorefrontFooter = () => {
   const copyright = (f.copyright || '© {year} {storeName}. All rights reserved.')
     .replace('{year}',      new Date().getFullYear())
     .replace('{storeName}', general.storeName || 'Store');
-
-  const flattenMenuItems = (items = [], acc = []) => {
-    items.forEach((item) => {
-      acc.push(item);
-      flattenMenuItems(item.children || [], acc);
-      if (item.childrenPagination?.hasMore) acc.push({ id: `more:${item.id}`, moreParent: item });
-    });
-    return acc;
-  };
-  const toFooterLink = (link) => {
-    if (link.moreParent) return link;
-    const label = link?.label || link?.title || link?.name || '';
-    const url = link?.url || (link?.slug ? `/p/${link.slug}` : '');
-    if (!label || !url || url === '#') return null;
-    return {
-      label,
-      url,
-      openInNewTab: Boolean(link?.openInNewTab),
-    };
-  };
-  const dedupeLinks = (links) => {
-    const seen = new Set();
-    return links.filter((link) => {
-      const key = link.moreParent ? link.id : `${link.label}|${link.url}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  };
-  const menuLinks = flattenMenuItems(footerMenu?.items || [])
-    .filter((item) =>
-      item.moreParent || item.targetType !== 'none' &&
-      (!item.placement || ['quick_links', 'footer_column', 'center', 'left', 'right'].includes(item.placement))
-    )
-    .map(toFooterLink)
-    .filter(Boolean);
-  const legacyLinks = [
-    ...(Array.isArray(f.links) ? f.links : []).map(toFooterLink),
-    ...dynamicLinks.map(toFooterLink),
-  ].filter(Boolean);
-  const baseLinks = menuLinks.length ? menuLinks : legacyLinks;
-  const giftLinks = giftCardsEnabled && features?.checkout && features?.payments && !baseLinks.some((link) => link.url === '/gift-cards')
-    ? [{ label: 'Gift cards', url: '/gift-cards' }] : [];
-  const allLinks = filterFeatureLinks(dedupeLinks([...baseLinks, ...giftLinks]), {
-    ...features, cart: cartVisible, checkout: checkoutVisible, orders: ordersVisible,
-  }, getStorefrontDesign(settings)?.pages);
 
   const hasSocial  = f.showSocial  && SOCIAL.some(({ key }) => f[key]);
   const hasLinks   = f.showLinks !== false && allLinks.length > 0;
@@ -217,25 +128,14 @@ const StorefrontFooter = () => {
                 sx={{ 
                   mb: 2, 
                   color: fgColor,
-                  textAlign: footerMenu?.alignment || 'left'
                 }}
               >
                 {f.linksTitle || 'Quick Links'}
               </Typography>
-              <Stack 
-                spacing={1}
-                alignItems={
-                  footerMenu?.alignment === 'center' ? 'center' : 
-                  footerMenu?.alignment === 'right' ? 'flex-end' : 
-                  'flex-start'
-                }
-              >
-                {allLinks.map((link, i) => link.moreParent ? (
-                  <MenuChildrenMore key={link.id} item={link.moreParent}
-                    onLoaded={(menuId, parentId, page) => setFooterMenu(current => appendMenuChildren(current, menuId, parentId, page))} />
-                ) : (
+              <Stack spacing={1} alignItems="flex-start">
+                {allLinks.map((link) => (
                   <MuiLink
-                    key={i}
+                    key={JSON.stringify([link.label, link.url])}
                     component={isExternalUrl(link.url) ? 'a' : RouterLink}
                     {...(isExternalUrl(link.url)
                       ? { href: link.url || '/', target: link.openInNewTab ? '_blank' : undefined, rel: link.openInNewTab ? 'noopener noreferrer' : undefined }
@@ -245,7 +145,6 @@ const StorefrontFooter = () => {
                       color: fgColor,
                       opacity: 0.8,
                       fontSize: '0.875rem',
-                      textAlign: footerMenu?.alignment || 'left',
                       '&:hover': { opacity: 1 },
                     }}
                   >

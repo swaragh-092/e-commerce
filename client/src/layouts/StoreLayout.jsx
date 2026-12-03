@@ -32,11 +32,8 @@ import { useCategories } from '../context/CategoryContext';
 import SearchWidget from '../components/search/SearchWidget';
 import StorefrontSearchDialog from '../components/search/StorefrontSearchDialog';
 import PageService from '../services/pageService';
-import MenuService from '../services/menuService';
-import MenuChildrenMore from '../components/layout/MenuChildrenMore';
 import { DesktopCatalogueMenu } from '../components/layout/CatalogueNavigation';
 import EditorialNavigationDrawer from '../components/layout/EditorialNavigationDrawer';
-import { appendMenuChildren } from '../utils/menuPagination';
 import { ADMIN_ACCESS_PERMISSIONS, PERMISSIONS } from '../utils/permissions';
 import { storefrontPreviewLink } from '../utils/previewStorage';
 import { filterFeatureLinks } from '../utils/featureNavigation';
@@ -57,12 +54,13 @@ const StoreLayout = () => {
   const isDesignerPreview = new URLSearchParams(location.search).get('previewMode') === '1';
   const reactTheme = getReactTheme(settings);
   const themeConfig = reactTheme ? getThemeConfig(reactTheme, settings) : null;
+  const sharedShellSettings = reactTheme?.components.shellSettings === true;
   const design = getStorefrontDesign(settings);
   const headerPart = getShellPart(design, 'header');
   const footerPart = getShellPart(design, 'footer');
   const route = getStorefrontRoute(location.pathname);
   const headerBlock = findBlock(headerPart?.blocks, 'native-header', design);
-  const headerProps = headerBlock?.props;
+  const headerProps = sharedShellSettings ? undefined : headerBlock?.props;
   const isEditorialHeader = headerProps?.headerLayout === 'editorial';
   const usesMobileDrawer = headerProps?.mobileMenu === 'drawer';
   const useEditorialShell = isEditorialHeader && (!reactTheme || Boolean(reactTheme.components.preset));
@@ -76,7 +74,6 @@ const StoreLayout = () => {
   const designerSection = (region, label) => isDesignerPreview && (
     <button type="button" hidden data-store-add-section={region}>{label}</button>
   );
-  const customMenuSlug = headerProps?.menuSlug;
   const storeName = getStoreName(settings);
   const { cartCount } = useCart();
   const { wishlistCount } = useWishlist();
@@ -91,8 +88,6 @@ const StoreLayout = () => {
   const [enquiryCount, setEnquiryCount] = useState(() => getEnquiryList().length);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
   const [topLinks, setTopLinks] = useState([]);
-  const [headerMenu, setHeaderMenu] = useState(null);
-  const [mobileMenu, setMobileMenu] = useState(null);
   const [menuAnchors, setMenuAnchors] = useState({});
   const [mobileMenuAnchor, setMobileMenuAnchor] = useState(null);
   const [isMobileSearchExpanded, setIsMobileSearchExpanded] = useState(false);
@@ -124,39 +119,13 @@ const StoreLayout = () => {
   }, [isEditorialHeader, enquiryEnabled]);
 
   useEffect(() => {
-    let active = true;
-    const fetchTopLinks = async () => {
-      const [headerMenuResult, mobileMenuResult, pageResult] = await Promise.allSettled([
-        customMenuSlug
-          ? MenuService.getPublicMenuBySlug(customMenuSlug, { hideEmpty: true })
-            .catch(() => MenuService.getPublicMenu('header', { hideEmpty: true }))
-          : MenuService.getPublicMenu('header', { hideEmpty: true }),
-        MenuService.getPublicMenu('mobile', { hideEmpty: true }),
-        pagesEnabled ? PageService.getPublicPages('top') : Promise.resolve({ data: [] }),
-      ]);
-      if (!active) return;
-
-      if (headerMenuResult.status === 'fulfilled') {
-        setHeaderMenu(headerMenuResult.value.data || null);
-      } else {
-        console.error('Error fetching header menu:', headerMenuResult.reason);
-      }
-
-      if (mobileMenuResult.status === 'fulfilled') {
-        setMobileMenu(mobileMenuResult.value.data || null);
-      } else {
-        console.error('Error fetching mobile menu:', mobileMenuResult.reason);
-      }
-
-      if (pageResult.status === 'fulfilled') {
-        setTopLinks(pageResult.value.data || []);
-      } else {
-        console.error('Error fetching top links:', pageResult.reason);
-      }
-    };
-    fetchTopLinks();
-    return () => { active = false; };
-  }, [pagesEnabled, customMenuSlug]);
+    if (!pagesEnabled) return undefined;
+    const controller = new AbortController();
+    PageService.getPublicPages('top', { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setTopLinks(data || []); })
+      .catch((error) => { if (!controller.signal.aborted) console.error('Error fetching top links:', error); });
+    return () => controller.abort();
+  }, [pagesEnabled]);
 
   const nav          = settings?.nav          || {};
   const headerStoreName = headerProps?.title || nav.logoText || storeName;
@@ -167,9 +136,10 @@ const StoreLayout = () => {
   const showAccount  = nav.showAccount !== false;
   const showCart     = nav.showCart !== false && cartEnabled;
   const showWishlist = (compactActions ? nav.showWishlist !== false : nav.showWishlist === true) && wishlistEnabled;
+  const defaultActionsOrder = reactTheme?.components.headerActionsOrder || DEFAULT_ACTIONS_ORDER;
   const actionsOrder = Array.isArray(nav.actionsOrder) && nav.actionsOrder.length
-    ? [...new Set([...nav.actionsOrder, ...DEFAULT_ACTIONS_ORDER])].filter((key) => DEFAULT_ACTIONS_ORDER.includes(key))
-    : DEFAULT_ACTIONS_ORDER;
+    ? [...new Set([...nav.actionsOrder, ...defaultActionsOrder])].filter((key) => defaultActionsOrder.includes(key))
+    : defaultActionsOrder;
 
   const themeSettings = settings?.theme || {};
   const announcement = settings?.announcement || {};
@@ -182,42 +152,26 @@ const StoreLayout = () => {
   const showAnnouncement = announcement.enabled && Boolean(announcementText) && !announcementDismissed;
   const navPosition  = nav.sticky !== false ? 'sticky' : 'static';
   const headerStyle = themeSettings.headerStyle || 'gradient';
-  const hasDynamicHeaderItems = Array.isArray(headerMenu?.items) && headerMenu.items.length > 0;
-  const hasThemeLinks = Array.isArray(nav.headerLinks) && !(customMenuSlug && hasDynamicHeaderItems);
+  const hasThemeLinks = Array.isArray(nav.headerLinks);
   const navigationFeatures = { ...features, cart: cartEnabled, checkout: checkoutVisible, orders: ordersEnabled };
-  const designedMenu = getDesignedMenu(headerBlock?.children, categories);
-  const headerItems = filterFeatureLinks(designedMenu.length
-    ? designedMenu
-    : hasThemeLinks
+  const designedMenu = sharedShellSettings ? [] : getDesignedMenu(headerBlock?.children, categories);
+  const themeLinks = hasThemeLinks
     ? nav.headerLinks.map(({ label, url }, index) => ({ id: `theme-link-${index}`, label, url, children: [] }))
-    : hasDynamicHeaderItems
-    ? headerMenu.items
-    : topLinks.map((link, index) => ({
-        id: link.id,
-        label: link.title,
-        url: `/p/${link.slug}`,
-        targetType: 'page',
-        placement: 'center',
-        sortOrder: index,
-        children: [],
-      })), navigationFeatures, design?.pages);
-
-  const groupedHeaderItems = {
-    left: headerItems.filter((item) => item.placement === 'left'),
-    center: headerItems.filter((item) => !item.placement || item.placement === 'center'),
-    right: headerItems.filter((item) => item.placement === 'right'),
-  };
-  const desktopHeaderItems = [
-    ...groupedHeaderItems.left,
-    ...groupedHeaderItems.center,
-    ...groupedHeaderItems.right,
+    : [];
+  const publishedPageLinks = topLinks.map(({ id, title, slug }) => ({
+    id, label: title, url: `/p/${slug}`, targetType: 'page', children: [],
+  }));
+  const defaultHeaderItems = [
+    ...getDesignedMenu([{ id: 'shop', props: { label: 'Shop', url: '/products', menuSource: 'catalogue-categories' } }], categories),
+    ...publishedPageLinks,
   ];
+  const desktopHeaderItems = filterFeatureLinks(
+    designedMenu.length ? designedMenu : hasThemeLinks ? themeLinks : defaultHeaderItems,
+    navigationFeatures, design?.pages,
+  );
   const hasCatalogueMenu = isEditorialHeader && desktopHeaderItems.some((item) => item.catalogue && item.children?.length);
-
-  const headerAlignment = headerMenu?.alignment || 'left';
-
-  const hasDedicatedMobileItems = !designedMenu.length && !hasThemeLinks && Array.isArray(mobileMenu?.items) && mobileMenu.items.length > 0;
-  const mobileHeaderItems = filterFeatureLinks(hasDedicatedMobileItems ? mobileMenu.items : desktopHeaderItems, navigationFeatures, design?.pages);
+  const aboutPage = pagesEnabled && (design?.pages?.about || topLinks.some(({ slug }) => slug === 'about'));
+  const aboutHref = aboutPage ? (design?.pages?.about ? '/about' : '/p/about') : undefined;
 
   const getLinkProps = (item) => {
     const url = item.url || '/';
@@ -252,13 +206,8 @@ const StoreLayout = () => {
     setMobileMenuAnchor(null);
   };
 
-  const appendChildren = (menuId, parentId, page) => {
-    setHeaderMenu(menu => appendMenuChildren(menu, menuId, parentId, page));
-    setMobileMenu(menu => appendMenuChildren(menu, menuId, parentId, page));
-  };
-
   const renderDynamicMenuItems = (items = [], parentId, depth = 0) => items.map((item) => {
-    const hasChildren = item.children?.length > 0 || item.childrenPagination?.hasMore;
+    const hasChildren = item.children?.length > 0;
     const navigable = isNavigableItem(item);
     return (
       <Box key={item.id}>
@@ -271,13 +220,12 @@ const StoreLayout = () => {
           {item.label}
         </MenuItem>
         {hasChildren && renderDynamicMenuItems(item.children, parentId, depth + 1)}
-        <MenuChildrenMore item={item} onLoaded={appendChildren} menuItem sx={{ pl: 4 + depth * 2 }} />
       </Box>
     );
   });
 
   const renderHeaderLinks = (items = []) => items.map((item) => {
-    const hasChildren = item.children?.length > 0 || item.childrenPagination?.hasMore;
+    const hasChildren = item.children?.length > 0;
     const active = item.url === location.pathname || (item.url === '/products' && location.pathname.startsWith('/products/'));
     const editorialLink = isEditorialHeader ? {
       fontFamily: 'var(--editorial-font)', fontSize: 14, fontWeight: active ? 700 : 600,
@@ -324,7 +272,6 @@ const StoreLayout = () => {
             )}
             {isNavigableItem(item) && <Divider />}
             {renderDynamicMenuItems(item.children, item.id)}
-            <MenuChildrenMore item={item} onLoaded={appendChildren} menuItem />
           </Menu>
         </Box>
       );
@@ -356,7 +303,7 @@ const StoreLayout = () => {
   });
 
   const renderMobileMenuItems = (items = [], depth = 0) => items.map((item) => {
-    const hasChildren = item.children?.length > 0 || item.childrenPagination?.hasMore;
+    const hasChildren = item.children?.length > 0;
     const navigable = isNavigableItem(item);
     return (
       <Box key={item.id}>
@@ -369,7 +316,6 @@ const StoreLayout = () => {
           {item.label}
         </MenuItem>
         {hasChildren && renderMobileMenuItems(item.children, depth + 1)}
-        <MenuChildrenMore item={item} onLoaded={appendChildren} menuItem sx={{ pl: 4 + depth * 2 }} />
       </Box>
     );
   });
@@ -619,9 +565,6 @@ const StoreLayout = () => {
             <StoreHeaderLogo src={headerLogoUrl} name={headerStoreName} maxWidth={nav.logoMaxWidth} showName={showStoreName} editorial={isEditorialHeader} />
           </Box>
 
-          {headerAlignment === 'center' && <Box sx={{ flexGrow: 1, minWidth: 8 }} />}
-          {headerAlignment === 'right' && <Box sx={{ flexGrow: 1, minWidth: 8 }} />}
-
           {showHeaderMenu && <Box
             component="nav"
             aria-label="Main navigation"
@@ -636,25 +579,14 @@ const StoreLayout = () => {
               '&::-webkit-scrollbar-thumb': { bgcolor: 'rgba(255,255,255,0.25)', borderRadius: 1 },
               ...(isEditorialHeader ? { flex: 1, minWidth: 0, justifyContent: 'safe center', gap: 0.25,
                 ...(hasCatalogueMenu && { alignSelf: 'stretch', overflow: 'visible' }),
-              } : headerAlignment === 'center'
-                ? { 
-                    position: 'absolute', 
-                    left: '50%', 
-                    transform: 'translateX(-50%)',
-                    maxWidth: {
-                      md: 'calc(100% - 560px)',
-                      lg: 'calc(100% - 680px)',
-                      xl: 'calc(100% - 720px)',
-                    },
-                  } 
-                : { minWidth: { md: 120, lg: 200 }, flexShrink: 1 }),
+              } : { minWidth: { md: 120, lg: 200 }, flexShrink: 1 }),
             }}
 
           >
             {renderHeaderLinks(desktopHeaderItems)}
           </Box>}
 
-          {(isEditorialHeader || headerAlignment === 'left' || headerAlignment === 'center') && <Box sx={{ flexGrow: isEditorialHeader ? { xs: 1, lg: 0 } : 1, minWidth: isEditorialHeader ? 0 : 8 }} />}
+          <Box sx={{ flexGrow: isEditorialHeader ? { xs: 1, lg: 0 } : 1, minWidth: isEditorialHeader ? 0 : 8 }} />
 
           {/* Global Search Bar */}
           {showSearch && !isEditorialHeader && (
@@ -663,7 +595,7 @@ const StoreLayout = () => {
             </Box>
           )}
 
-          {showHeaderMenu && mobileHeaderItems.length > 0 && (
+          {showHeaderMenu && desktopHeaderItems.length > 0 && (
             <>
               <IconButton
                 color="inherit"
@@ -682,9 +614,9 @@ const StoreLayout = () => {
                 <MenuIcon />
               </IconButton>
               {usesMobileDrawer ? Boolean(mobileMenuAnchor) && (isEditorialHeader ? (
-                <EditorialNavigationDrawer id={mobileDrawerId} items={mobileHeaderItems} logo={headerLogoUrl} storeName={headerStoreName}
+                <EditorialNavigationDrawer id={mobileDrawerId} items={desktopHeaderItems} logo={headerLogoUrl} storeName={headerStoreName}
                   primaryColor={design?.styles?.primaryColor} surfaceColor={design?.styles?.surfaceColor} textColor={design?.styles?.textColor}
-                  onClose={closeMobileMenu} getLinkProps={getLinkProps} isNavigableItem={isNavigableItem} onChildrenLoaded={appendChildren} />
+                  onClose={closeMobileMenu} getLinkProps={getLinkProps} isNavigableItem={isNavigableItem} />
               ) : (
                 <Drawer anchor="right" open onClose={closeMobileMenu}
                   PaperProps={{ component: 'nav', 'aria-label': 'Mobile navigation', sx: { width: 'min(340px, 90vw)' } }}>
@@ -692,13 +624,13 @@ const StoreLayout = () => {
                     <Typography variant="subtitle1">Menu</Typography>
                     <IconButton aria-label="Close navigation menu" onClick={closeMobileMenu}><CloseIcon /></IconButton>
                   </Box>
-                  <MenuList>{renderMobileMenuItems(mobileHeaderItems)}</MenuList>
+                  <MenuList>{renderMobileMenuItems(desktopHeaderItems)}</MenuList>
                 </Drawer>
               )) : (
                 <Menu anchorEl={mobileMenuAnchor} open={Boolean(mobileMenuAnchor)} onClose={closeMobileMenu}
                   anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
                   PaperProps={{ sx: { mt: 1, minWidth: 220 } }}>
-                  {renderMobileMenuItems(mobileHeaderItems)}
+                  {renderMobileMenuItems(desktopHeaderItems)}
                 </Menu>
               )}
             </>
@@ -800,7 +732,20 @@ const StoreLayout = () => {
         Skip to content
       </Box>
       {reactTheme ? <ReactThemeView theme={reactTheme} View={reactTheme.components.Header}
-        configuration={themeConfig} fallback={legacyHeader} slots={{ actions: headerActions, template: legacyHeader }} /> : legacyHeader}
+        configuration={themeConfig} fallback={legacyHeader}
+        navigation={{
+          desktopItems: desktopHeaderItems, mobileItems: desktopHeaderItems, explicitMenu: hasThemeLinks,
+          customLinks: hasThemeLinks ? filterFeatureLinks(themeLinks, navigationFeatures, design?.pages) : undefined,
+          aboutHref,
+          storeName: headerStoreName, logoUrl: headerLogoUrl, showStoreName, showMenu: showHeaderMenu,
+          showSearch, showAccount, showCart, showWishlist, actionsOrder, sticky: navPosition === 'sticky',
+          logoMaxWidth: nav.logoMaxWidth, bgColor: nav.bgColor, fgColor: nav.fgColor,
+          showCategoryBar: nav.showCategoryBar === true, showCategoryDropdown: nav.showCategoryDropdown === true,
+          fallbackMenuLabels: nav.menuItems,
+          announcement: showAnnouncement ? { ...announcement, text: announcementText,
+            onDismiss: () => setAnnouncementDismissed(true) } : null,
+        }}
+        slots={{ actions: headerActions, template: legacyHeader }} /> : legacyHeader}
       <Box component="main" id="main" tabIndex={-1} sx={{ flexGrow: 1 }}>
         {route === 'product' || route === 'category'
           ? <Outlet />

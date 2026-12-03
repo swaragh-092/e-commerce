@@ -8,6 +8,7 @@ import ProductPage from './pages/ProductPage';
 import './theme.css';
 
 export default {
+  editorAreas: { Navigation: 'header', Catalogue: 'collection', 'Product page': 'product', Footer: 'footer' },
   visualSettings: settings => ({
     primaryColor: settings.ink,
     secondaryColor: settings.accent,

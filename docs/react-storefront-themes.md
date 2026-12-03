@@ -6,13 +6,20 @@ A React theme ships with the app and appears under **Store Templates → Built-i
 
 Choose **Download React files** on a template card, extract the ZIP, and open the extracted folder with Node.js 22. Run `npm ci` and `npm run dev`. The standalone project renders the selected storefront with sample categories, a catalogue, product variants, cart, wishlist, checkout, and content pages. Its local demo API needs no separate backend or database. To check the production bundle, run `npm run build` and `npm run preview`.
 
+A workshop includes the selected theme and the code and assets its storefront preview needs. The shared storefront supplies customer actions, including cart updates, checkout validation, and API calls. The preview uses these same actions against the local demo API.
+
 A registered React template includes its source components, CSS, settings definition, and bundled assets. A preset includes editable React views and the selected preset’s layout and styling as its starting point. Run `npm run rename -- your-theme-id` before creating a new template. Edit the JSX, CSS, and `theme.js` inside `client/src/storefront/themes/your-theme-id/` to see changes through Vite hot reload.
 
-## Submit a finished project
+## Validate a finished project
 
 1. Zip the project folder with `workshop.json` at its root and exclude `node_modules` and `client/dist`.
-2. In **Store Templates**, click **Upload React project**. The upload validates the selected folder and saves its React source, settings, CSS, and referenced bundled assets in **My Templates**.
-3. Click **Download release files** on the saved card. Extract the resulting theme folder to `client/src/storefront/themes/` in the application repo, run the metadata generator, and release the frontend and backend together. The released theme appears under **Built-in Templates**.
+2. In **Store Templates**, click **Validate React project**, select the ZIP, and click **Validate ZIP**. A user with `settings.manage` can validate. The server reads the theme ID from `workshop.json`, checks the selected theme's settings and assets, and compiles its source in memory to check syntax and imports. It discards the ZIP and build output.
+3. If validation fails, correct the reported errors and select the new ZIP in the same dialog. Use the local workshop preview to test the design and shopper interactions.
+4. Once validated, copy the theme folder into the app repository at `client/src/storefront/themes/<theme-id>/`. Run `node scripts/generate-react-themes.mjs` from the repository root, then commit the theme and generated manifest and push through the normal CI/CD workflow. The template appears under **Built-in Templates** after deployment.
+
+The validator checks imports against React, React DOM, React Router, and the storefront helpers listed in `shared/react-theme-imports.json`. Keep additional theme-specific code and assets inside the theme folder. CI/CD runs the app's production build with the actual dependencies.
+
+Previously saved source archives appear as **Legacy upload** under **My Templates**. Use **Download release files** to recover the theme folder before deleting a legacy upload.
 
 ## Build the theme
 
@@ -31,10 +38,14 @@ A registered React template includes its source components, CSS, settings defini
 
 ## Preview and publish
 
-Open **Store Templates → Built-in Templates**, preview the theme, then select **Use template**. In Store Designer, use the **Edit area** selector to change fields and arrange sections. Save the draft, check the preview on each device, then publish. You can restore a previous publication through **Version history**. Each theme keeps its saved configuration when you switch designs.
+Open **Store Templates → Built-in Templates**, preview the theme, then select **Use template**. In Store Designer, use **Page blocks**, **Header**, **Footer**, and **Store styles**. Select a block in the sidebar or preview to edit it. Save the draft, check the preview on each device, then publish. You can restore a previous publication through **Version history**. Each theme keeps its saved configuration when you switch designs.
 
 Open **My Enquiries template** in the React theme designer, or select **My Enquiries** in the page picker. Use the standard page blocks to arrange content around the enquiry history, then save and publish the draft. **Store Templates → Preview** and the **My Enquiries** link in the Account preview show sample records. Downloaded workshops also include sample enquiry history and let the demo shopper submit another enquiry.
 
 Aster Vale Watches is the first example. Its campaign, collection tiles, materials story, and purchase layout live in `client/src/storefront/themes/aster-vale/`. It uses its own identity and artwork, with inspiration from the collection and materials presentation on the Rado India storefront. [Rado India](https://www.rado.com/en_in/)
+
+The Spray Theory reads product categories and their images, products and variants, brands, journal posts, and content pages from the storefront APIs. The Category menu and mobile drawer use the published catalogue tree. Customize the other header links in **Store Designer → Header → Header menu**, and edit footer links in **Store Designer → Footer**. An About page assigned to top navigation appears in the default header. Menu Builder publishes menus for external sites.
+
+Set the product category slugs in **Store Designer → Catalogue** for the two home product rows. The defaults are `decants` and `bottles`. Leave the row heading blank to display the backend category name. In the **Product categories** section, leave the parent blank to show root categories or enter a category slug to show its children. The workshop supplies sample catalogue and journal data for local development.
 
 For an isolated loopback development store, run `node server/src/scripts/seedAsterValeDemoCatalog.js` with that store's database, uploads, client, and server environment. The seed retains existing fixture products and creates only missing records. It includes a two-variant watch, a sale item, an out-of-stock item, and gallery images.

@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import React, { useContext, useEffect, useState, useMemo } from 'react';
 import {
     Box, Container, Typography, Button, Divider, IconButton,
     Paper, Chip, CircularProgress, Alert, Skeleton, Tooltip,
@@ -17,6 +17,8 @@ import HeadsetMicIcon from '@mui/icons-material/HeadsetMic';
 import CachedIcon from '@mui/icons-material/Cached';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { useOptimisticCart } from '../../storefront/features/cart/useOptimisticCart';
+import { getAvailableStock } from '../../storefront/features/product/availableStock';
 import { useCart } from '../../hooks/useCart';
 import { useSettings, useCurrency, useFeature, useFeatureVisible, useFeaturesResolved, useComponentStyles } from '../../hooks/useSettings';
 import { useNotification } from '../../context/NotificationContext';
@@ -25,7 +27,7 @@ import { getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/medi
 
 import PageSEO from '../../components/common/PageSEO';
 import { AuthContext } from '../../context/AuthContext';
-import { getEligibleCoupons } from '../../services/adminService';
+import { getEligibleCoupons } from '../../services/couponService';
 import { getCartItemUnitPrice, getVariantRegularPrice, getVariantDiscountPercent } from '../../utils/variantPricing';
 import { getVariantOptionLabel } from '../../utils/variantOptions';
 import EnquiryModal from '../../components/storefront/EnquiryModal';
@@ -36,47 +38,6 @@ import { getApiErrorMessage } from '../../utils/apiErrors';
 const row = (align = 'center', justify = 'flex-start') => ({
     display: 'flex', alignItems: align, justifyContent: justify,
 });
-
-// Mirrors ProductDetailPage's stock resolution so the cart stepper can't
-// exceed what's actually purchasable.
-const getAvailableStock = (entity, stockKey) => {
-    const total = Number(entity?.[stockKey] || 0);
-    const reserved = Number(entity?.reservedQty || 0);
-    return Math.max(0, total - reserved);
-};
-
-// ── Optimistic state ──────────────────────────────────────────────────────────
-const useOptimisticCart = (items, updateItem, removeItem) => {
-    const { notify } = useNotification();
-    const [optimisticQtys, setOptimisticQtys] = useState({});
-    const [removingIds, setRemovingIds] = useState(new Set());
-    const [updatingIds, setUpdatingIds] = useState(new Set());
-    const pendingRef = useRef({});
-    const getQty = (item) => optimisticQtys[item.id] ?? item.quantity;
-    const handleUpdate = useCallback(async (itemId, newQty) => {
-        if (newQty < 1) return;
-        setOptimisticQtys(p => ({ ...p, [itemId]: newQty }));
-        setUpdatingIds(p => new Set([...p, itemId]));
-        clearTimeout(pendingRef.current[itemId]);
-        pendingRef.current[itemId] = setTimeout(async () => {
-            try { await updateItem(itemId, newQty); }
-            catch (err) { notify(getApiErrorMessage(err, 'Could not update quantity. Please try again.'), 'error'); }
-            finally {
-                setOptimisticQtys(p => { const n = { ...p }; delete n[itemId]; return n; });
-                setUpdatingIds(p => { const n = new Set(p); n.delete(itemId); return n; });
-            }
-        }, 400);
-    }, [updateItem, notify]);
-    const handleRemove = useCallback(async (itemId) => {
-        setRemovingIds(p => new Set([...p, itemId]));
-        try { await removeItem(itemId); }
-        catch (err) {
-            setRemovingIds(p => { const n = new Set(p); n.delete(itemId); return n; });
-            notify(getApiErrorMessage(err, 'Could not remove item. Please try again.'), 'error');
-        }
-    }, [removeItem, notify]);
-    return { getQty, handleUpdate, handleRemove, removingIds, updatingIds };
-};
 
 const sortCartItems = (items = []) => [...items].sort((a, b) => {
     const aTime = new Date(a.createdAt || 0).getTime();
@@ -465,7 +426,7 @@ const CartPage = () => {
     }, [featuresResolved, cartEnabled, navigate]);
 
     const items = useMemo(() => sortCartItems(cart?.items || []), [cart?.items]);
-    const { getQty, handleUpdate, handleRemove, removingIds, updatingIds } = useOptimisticCart(items, updateItem, removeItem);
+    const { getQty, handleUpdate, handleRemove, removingIds, updatingIds } = useOptimisticCart(updateItem, removeItem);
 
     const subtotal = items.reduce((sum, item) => sum + getCartItemUnitPrice(item) * getQty(item), 0);
     const shippingMethod = settings?.shipping?.method || 'flat_rate';

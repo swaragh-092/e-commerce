@@ -13,7 +13,6 @@ import { Link as RouterLink, useParams, useSearchParams, useNavigate } from 'rea
 
 import ProductGrid from '../../components/product/ProductGrid';
 import ProductFilters from '../../components/product/ProductFilters';
-import StorefrontSidebarMenu from '../../components/layout/StorefrontSidebarMenu';
 import CategorySection from '../../components/storefront/sections/CategorySection';
 import PageSEO from '../../components/common/PageSEO';
 import { useSettings, useFeature, useFeatureVisible } from '../../hooks/useSettings';
@@ -429,7 +428,6 @@ const CategoryPage = () => {
                         lg={2.5}
                         sx={{ position: 'sticky', top: 24, alignSelf: 'flex-start', height: 'fit-content' }}
                     >
-                        <StorefrontSidebarMenu />
                         <ProductFilters
                             filters={filters}
                             onFilterChange={handleFilterChange}
@@ -473,7 +471,6 @@ const CategoryPage = () => {
             {/* ── Mobile filter drawer ──────────────────────────────── */}
             <Drawer anchor="left" open={mobileFilterOpen} onClose={() => setMobileFilterOpen(false)}>
                 <Box sx={{ width: { xs: '85vw', sm: 320 }, maxWidth: 380, p: 3 }}>
-                    <StorefrontSidebarMenu onNavigate={() => setMobileFilterOpen(false)} />
                     <ProductFilters
                         filters={filters}
                         onFilterChange={(f) => { handleFilterChange(f); setMobileFilterOpen(false); }}

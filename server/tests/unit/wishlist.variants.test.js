@@ -11,6 +11,7 @@ describe('wishlist variant identity and availability', () => {
     vi.spyOn(settings, 'getFeatures').mockResolvedValue({ features: { wishlist: true } });
     vi.spyOn(models.sequelize, 'transaction').mockImplementation(callback => callback(t));
     vi.spyOn(models.Wishlist, 'findOne').mockResolvedValue({ id: 'wishlist' });
+    vi.spyOn(models.Wishlist, 'findOrCreate').mockResolvedValue([{ id: 'wishlist' }, false]);
     vi.spyOn(models.Product, 'findByPk').mockResolvedValue({ id: 'product', status: 'published', isEnabled: true });
     vi.spyOn(models.WishlistItem, 'findOrCreate').mockResolvedValue([{ id: 'item' }, false]);
   });

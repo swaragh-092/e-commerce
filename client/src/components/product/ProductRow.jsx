@@ -32,6 +32,7 @@ export const mobileProductCarousel = (compact, horizontalGap) => (theme) => ({
  */
 const ProductRow = ({
   title,
+  subtitle,
   viewAllLink,
   viewAllLabel = 'View All',
   products = [],
@@ -123,9 +124,10 @@ const ProductRow = ({
         textAlign: align,
         width: '100%',
       }}>
-        <Typography variant={compact ? 'h6' : 'h5'} fontWeight={800} sx={{ width: align === 'left' ? 'auto' : '100%' }}>
-          {title}
-        </Typography>
+        <Box sx={{ width: align === 'left' ? 'auto' : '100%' }}>
+          <Typography variant={compact ? 'h6' : 'h5'} fontWeight={800}>{title}</Typography>
+          {subtitle && <Typography variant="body2" color="text.secondary">{subtitle}</Typography>}
+        </Box>
         {viewAllLink && (
           <Button
             component={Link}

@@ -7,7 +7,6 @@ const {
   Product,
   ProductImage,
   ProductVariant,
-  Cart,
   CartItem,
   VariantOption,
   AttributeTemplate,
@@ -15,6 +14,7 @@ const {
   Media,
 } = require('../index');
 const AppError = require('../../utils/AppError');
+const { getActiveCartByOwner } = require('../cart/cart.service');
 const { getVariantUnitPrice, serializeProductPricing, serializeVariantPricing } = require('../product/product.pricing');
 const { isBrandVisible, stripBrandFields } = require('../../utils/brandVisibility');
 
@@ -67,14 +67,14 @@ const getOwnerWhere = (userId, sessionId) => {
 };
 
 const getWishlistByOwner = async (userId, sessionId, transaction) => {
-  const whereClause = getOwnerWhere(userId, sessionId);
-  let wishlist = await Wishlist.findOne({ where: whereClause, transaction });
-  if (!wishlist) {
-    wishlist = await Wishlist.create({
+  const [wishlist] = await Wishlist.findOrCreate({
+    where: getOwnerWhere(userId, sessionId),
+    defaults: {
       userId: userId || null,
       sessionId: userId ? null : sessionId,
-    }, { transaction });
-  }
+    },
+    transaction,
+  });
   return wishlist;
 };
 
@@ -99,23 +99,7 @@ const addWishlistItemToCart = async (userId, sessionId, item, transaction) => {
     throw new AppError('INSUFFICIENT_STOCK', 409, 'Product is out of stock');
   }
 
-  let cartWhere = {};
-  if (userId) {
-    cartWhere = { userId, status: 'active' };
-  } else if (sessionId) {
-    cartWhere = { sessionId, status: 'active' };
-  } else {
-    throw new AppError('VALIDATION_ERROR', 400, 'Must provide userId or sessionId');
-  }
-
-  let cart = await Cart.findOne({ where: cartWhere, transaction });
-  if (!cart) {
-    cart = await Cart.create({
-      userId: userId || null,
-      sessionId: userId ? null : sessionId,
-      status: 'active',
-    }, { transaction });
-  }
+  const cart = await getActiveCartByOwner(userId, sessionId, transaction);
 
   const [cartItem, created] = await CartItem.findOrCreate({
     where: { cartId: cart.id, productId: item.productId, variantId: item.variantId || null },
@@ -135,7 +119,9 @@ const addWishlistItemToCart = async (userId, sessionId, item, transaction) => {
 };
 
 const getWishlist = async (userId, sessionId) => {
-  if (!(await isWishlistEnabled())) {
+  const SettingsService = require('../settings/settings.service');
+  const { features = {} } = await SettingsService.getFeatures();
+  if (features.wishlist !== true) {
     throw new AppError('FORBIDDEN', 403, 'Wishlist feature is currently disabled');
   }
   return sequelize.transaction(async (t) => {
@@ -163,8 +149,6 @@ const getWishlist = async (userId, sessionId) => {
       await WishlistItem.destroy({ where: { id: invalidItems.map((item) => item.id) }, transaction: t });
     }
 
-    const SettingsService = require('../settings/settings.service');
-    const { features = {} } = await SettingsService.getFeatures();
     const shouldHidePrice = features.pricing === false || features.showPrice === false;
 
     const activeItems = items

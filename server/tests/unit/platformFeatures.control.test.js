@@ -236,7 +236,7 @@ describe('Platform Features Control Suite', () => {
         features: { wishlist: true, pricing: true, showPrice: false },
       });
       vi.spyOn(db.sequelize, 'transaction').mockImplementation(async (cb) => cb({}));
-      vi.spyOn(db.Wishlist, 'findOne').mockResolvedValue({ id: 'wl-1' });
+      vi.spyOn(db.Wishlist, 'findOrCreate').mockResolvedValue([{ id: 'wl-1' }, false]);
       vi.spyOn(db.WishlistItem, 'findAll').mockResolvedValue([
         {
           id: 'item-1',

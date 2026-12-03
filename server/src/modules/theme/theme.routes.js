@@ -1,7 +1,6 @@
 'use strict';
 const { auditLog } = require('../audit/audit.middleware');
 
-const express = require('express');
 const multer = require('multer');
 const { MAX_WORKSHOP } = require('./react-source.service');
 const router = require('express').Router();
@@ -35,13 +34,13 @@ router.get('/store-status', ...read, controller.getStoreStatus);
 router.post('/validate', ...read, controller.validate);
 router.post('/preview', ...read, controller.preview);
 router.post('/import', ...manage, enforceThemeImportSize, controller.importTheme);
-router.post('/react-source', ...manage, (req, res, next) => uploadReactProject(req, res, error => {
+router.post('/react-source/validate', ...manage, (req, res, next) => uploadReactProject(req, res, error => {
   if (!error) return next();
   const tooLarge = error.code === 'LIMIT_FILE_SIZE';
   return res.status(tooLarge ? 413 : 400).json({
     success: false, message: tooLarge ? 'The React project ZIP must be under 48 MB.' : 'Choose one React project ZIP.',
   });
-}), auditLog('Theme', { changes: () => ({ operation: 'import_react_source' }) }), controller.importReactSource);
+}), controller.validateReactSource);
 router.get('/react-source/:id/download', ...read, controller.downloadReactSource);
 router.post('/export', ...read, controller.exportTheme);
 router.post('/export-draft', ...manage, controller.exportDraftTheme);

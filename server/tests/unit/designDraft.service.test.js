@@ -9,6 +9,25 @@ const DesignDraftService = require('../../src/modules/settings/designDraft.servi
 const SettingsService = require('../../src/modules/settings/settings.service');
 
 describe('Design draft safety', () => {
+  it('uses a selected React template as the source even when an old draft has native template metadata', async () => {
+    const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+    const payload = [{ group: 'storefrontDesign', key: 'reactTheme', value: 'the-spray-theory' }];
+    const draft = {
+      status: 'draft', revision: 4, payload,
+      baseSnapshot: { templateSource: { kind: 'builtin', name: 'Orbi Seeds' } },
+      toJSON() { return { ...this }; },
+      update: vi.fn(async function (values) { Object.assign(this, values); return this; }),
+    };
+    vi.spyOn(sequelize, 'transaction').mockImplementation(async fn => fn(transaction));
+    vi.spyOn(DesignDraft, 'findOne').mockResolvedValue(draft);
+    vi.spyOn(Setting, 'findAll').mockResolvedValue([]);
+    vi.spyOn(AuditService, 'log').mockResolvedValue();
+
+    expect((await DesignDraftService.getDraft()).draft.templateSource).toEqual({ kind: 'builtin', name: 'The Spray Theory' });
+    await DesignDraftService.saveDraft({ settings: payload, expectedRevision: 4 }, { id: 'user' });
+    expect(draft.baseSnapshot.templateSource).toEqual({ kind: 'builtin', name: 'The Spray Theory' });
+  });
+
   it('creates independent named drafts and clones the source navigation', async () => {
     const transaction = { LOCK: { UPDATE: 'UPDATE' } };
     const selectedLinks = [{ label: 'Catalog', url: '/products' }];
