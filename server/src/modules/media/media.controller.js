@@ -64,6 +64,7 @@ exports.update = async (req, res, next) => {
         req._auditChanges = {
             id,
             alt: req.validated.alt,
+            title: req.validated.title,
             description: req.validated.description,
             caption: req.validated.caption,
             originalName: req.validated.originalName

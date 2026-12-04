@@ -87,7 +87,7 @@ exports.uploadMedia = async (file, type = 'image', { allowDuplicate = false } = 
         return { duplicate: {
           id: duplicate.id, url: duplicate.url, originalName: duplicate.originalName,
           filename: duplicate.filename, mimeType: duplicate.mimeType, size: duplicate.size, type: duplicate.type,
-          alt: duplicate.alt, caption: duplicate.caption, description: duplicate.description,
+          alt: duplicate.alt, title: duplicate.title, caption: duplicate.caption, description: duplicate.description,
         } };
       }
     }
@@ -203,7 +203,7 @@ exports.listMedia = async (page, limit, sortBy = 'createdAt', sortDir = 'DESC', 
     // Escape LIKE wildcards so user input is matched literally.
     const pattern = `%${term.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
     where[Op.and] = [...(where[Op.and] || []), {
-      [Op.or]: ['originalName', 'filename', 'alt', 'caption'].map((field) => ({ [field]: { [Op.iLike]: pattern } })),
+      [Op.or]: ['originalName', 'filename', 'alt', 'title', 'caption'].map((field) => ({ [field]: { [Op.iLike]: pattern } })),
     }];
   }
 
@@ -248,10 +248,11 @@ exports.updateMedia = async (id, data) => {
   const media = await Media.findByPk(id);
   if (!media) throw new AppError('NOT_FOUND', 404, 'Media not found');
 
-  const { alt, description, caption, originalName } = data;
+  const { alt, title, description, caption, originalName } = data;
   
   await media.update({ 
     alt, 
+    title,
     description, 
     caption,
     originalName: originalName || media.originalName

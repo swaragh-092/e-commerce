@@ -747,9 +747,9 @@ const StoreLayout = () => {
         }}
         slots={{ actions: headerActions, template: legacyHeader }} /> : legacyHeader}
       <Box component="main" id="main" tabIndex={-1} sx={{ flexGrow: 1 }}>
-        {route === 'product' || route === 'category'
+        <SEO>{route === 'product' || route === 'category'
           ? <Outlet />
-          : <StorefrontTemplate page={route}><Outlet /></StorefrontTemplate>}
+          : <StorefrontTemplate page={route}><Outlet /></StorefrontTemplate>}</SEO>
         {(pageCover || (route === 'home' && pageTemplate && !findBlock(pageTemplate.blocks, 'page-content', design)))
           && designerSection('template', 'Add section to page')}
       </Box>
@@ -758,8 +758,6 @@ const StoreLayout = () => {
           template: legacyFooter,
           policies: title => <FooterPageLinks title={title} footerPageGroup={themeConfig.settings.policyGroup} />,
         }} /> : legacyFooter)}
-      {/* Resolved entity metadata and URL overrides take precedence over page fallbacks. */}
-      <SEO />
     </Box>
   );
 };

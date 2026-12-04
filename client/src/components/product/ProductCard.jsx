@@ -1,7 +1,7 @@
 import React from 'react';
 import { Card, CardMedia, CardContent, Typography, Box, Rating, Chip, CardActions, Button } from '@mui/material';
 import { Link, useNavigate } from 'react-router-dom';
-import { getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { getImageText, getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { useCurrency, useSettings, useFeature, useFeatureVisible, useComponentStyles } from '../../hooks/useSettings';
 import { getDiscountPercent, getSaleTimingMessage, isEndingSoon } from '../../utils/pricing';
 import { resolveRadius, resolveShadow } from '../../utils/styleMaps';
@@ -63,8 +63,8 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
   const imageInset = productCardStyle.imagePadding === 'comfortable' ? 1.25 : productCardStyle.imagePadding === 'spacious' ? 2 : 0;
   const isMinimal = cardVariant === 'minimal';
   const isEditorial = cardVariant === 'editorial';
-  const primaryImage =
-    getMediaUrl(product.images?.find((i) => i.isPrimary)?.url || product.images?.[0]?.url || '') || PLACEHOLDER_PRODUCT;
+  const image = product.images?.find((i) => i.isPrimary) || product.images?.[0];
+  const primaryImage = getMediaUrl(image?.url || image?.media?.url) || PLACEHOLDER_PRODUCT;
   const displayPrice = product.effectivePrice ?? product.salePrice ?? product.price;
   // Quick-add always adds the base product with no variant, so gate it on the
   // product-level stock the same way ProductDetailPage gates its no-variant path.
@@ -237,7 +237,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
         <CardMedia
           component="img"
           image={primaryImage}
-          alt={product.name}
+          {...getImageText(image, product.name)}
           loading="lazy"
           decoding="async"
           onError={onImageError(PLACEHOLDER_PRODUCT)}

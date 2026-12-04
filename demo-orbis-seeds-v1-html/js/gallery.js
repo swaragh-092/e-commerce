@@ -117,7 +117,7 @@
         });
     }
 
-    function renderCover(slot, imageUrl, alt) {
+    function renderCover(slot, imageUrl, alt, title) {
         slot.innerHTML = '';
         if (!imageUrl) {
             slot.className = 'gallery-album-cover gallery-cover-empty';
@@ -128,6 +128,7 @@
         var img = document.createElement('img');
         img.src = imageUrl;
         img.alt = alt;
+        if (title) img.title = title;
         img.loading = 'lazy';
         img.addEventListener('error', function () { renderCover(slot, '', alt); }, { once: true });
         slot.appendChild(img);
@@ -140,7 +141,7 @@
         var title = safeText(album.title, 'Gallery');
         card.setAttribute('aria-label', 'View ' + title + ' gallery');
         var cover = document.createElement('div');
-        renderCover(cover, readImage(album.coverImage), safeText(album.coverImage?.alt, title));
+        renderCover(cover, readImage(album.coverImage), OrbiCatalog.imageAlt(album.coverImage, title), OrbiCatalog.imageTitle(album.coverImage));
         card.appendChild(cover);
         var info = document.createElement('div');
         info.className = 'gallery-album-info';
@@ -164,7 +165,7 @@
             return fetchJson(galleryApiUrl + 'galleries/public/' + encodeURIComponent(album.slug) + '?page=1&limit=1')
                 .then(function (result) {
                     var item = readItems(result)[0];
-                    renderCover(cover, readImage(item), OrbiCatalog.imageAlt(item, title));
+                    renderCover(cover, readImage(item), OrbiCatalog.imageAlt(item, title), OrbiCatalog.imageTitle(item.media));
                 })
                 .catch(function () { renderCover(cover, '', title); });
         }
@@ -201,6 +202,8 @@
             var img = document.createElement('img');
             img.src = imageUrl;
             img.alt = title;
+            var imageTitle = OrbiCatalog.imageTitle(item.media);
+            if (imageTitle) img.title = imageTitle;
             img.loading = 'lazy';
             link.appendChild(img);
             grid.appendChild(link);
@@ -278,6 +281,10 @@
                     window.history.replaceState({}, '', url.toString());
                     if (content.scrollIntoView) content.scrollIntoView({ block: 'start' });
                 }
+                if (gallery && window.OrbiSEO) window.OrbiSEO.refresh({
+                    ...gallery,
+                    coverImage: gallery.coverImage || items[0]?.media,
+                });
             })
             .catch(function (error) {
                 if (activeRequest !== requestId) return;

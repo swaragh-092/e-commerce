@@ -4,7 +4,7 @@ const { Gallery, GalleryItem, Media, sequelize } = require('../index');
 const { getPagination, getPagingData } = require('../../utils/pagination');
 const AppError = require('../../utils/AppError');
 
-const imageAttributes = ['id', 'url', 'alt', 'caption', 'mimeType'];
+const imageAttributes = ['id', 'url', 'alt', 'title', 'caption', 'mimeType'];
 const coverInclude = { model: Media, as: 'coverImage', attributes: imageAttributes, required: false, where: { mimeType: { [Op.like]: 'image/%' } } };
 
 const includeItems = [coverInclude, {

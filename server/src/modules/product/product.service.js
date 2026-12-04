@@ -229,7 +229,7 @@ const sanitizeRichText = (html) => {
       'h4',
       'img',
     ],
-    allowedAttributes: { a: ['href'], img: ['src', 'alt'] },
+    allowedAttributes: { a: ['href'], img: ['src', 'alt', 'title'] },
     allowedSchemes: ['http', 'https', 'mailto', 'tel'],
     allowedSchemesByTag: {
       img: ['http', 'https'],
@@ -499,6 +499,7 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
         { description: { [Op.iLike]: searchPattern } },
         { shortDescription: { [Op.iLike]: searchPattern } },
         { sku: { [Op.iLike]: searchPattern } },
+        { metaKeywords: { [Op.iLike]: searchPattern } },
         Sequelize.literal(buildVariantSkuMatchSql(escapedSearchPattern)),
         Sequelize.literal(`"Product"."search_vector" @@ plainto_tsquery('simple', ${escapedQuery})`),
         Sequelize.literal(buildCategorySearchSql(escapedSearchPattern)),
@@ -509,6 +510,7 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
             AND (
               LOWER("search_brands"."name") LIKE LOWER(${escapedSearchPattern})
               OR LOWER("search_brands"."slug") LIKE LOWER(${escapedSearchPattern})
+              OR "search_brands"."meta_keywords" ILIKE ${escapedSearchPattern}
             )
         )`)] : []),
         Sequelize.literal(`EXISTS (

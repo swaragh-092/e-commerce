@@ -4,7 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import PageSEO from '../../components/common/PageSEO';
 import EditorialPageBanner, { usePageContentDesign } from '../../components/storefront/EditorialPageBanner';
 import { galleryService } from '../../services/galleryService';
-import { getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { getImageText, getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 
 export default function GalleryPage() {
   const { slug } = useParams();
@@ -43,8 +43,8 @@ export default function GalleryPage() {
     const next = photos[(selectedIndex + step + photos.length) % photos.length];
     if (next) setSelected({ id: next.id, requestKey });
   };
-  const image = (src, alt) => (
-    <Box component="img" src={getMediaUrl(src) || PLACEHOLDER_PRODUCT} alt={alt || ''} loading="lazy"
+  const image = (media, fallback) => (
+    <Box component="img" src={getMediaUrl(media?.url) || PLACEHOLDER_PRODUCT} {...getImageText(media, fallback)} loading="lazy"
       onError={onImageError(PLACEHOLDER_PRODUCT)} sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', objectFit: 'cover' }} />
   );
 
@@ -53,7 +53,9 @@ export default function GalleryPage() {
     {editorial && <EditorialPageBanner title={galleryTitle} image={design.image}
       breadcrumbs={slug ? [{ label: galleryTitle, to: '/gallery' }, { label: title }] : undefined} compact />}
     <Container maxWidth="lg" sx={{ py: 5 }}>
-      <PageSEO title={gallery?.metaTitle || title} description={gallery?.metaDescription || gallery?.description} />
+      <PageSEO title={gallery?.metaTitle || title} description={gallery?.metaDescription || gallery?.description}
+        keywords={gallery?.metaKeywords} image={gallery?.ogImage || gallery?.coverImage?.url}
+        type={result?.status ? 'noindex' : gallery ? 'gallery' : 'collection'} />
       {slug && <Button component={Link} to="/gallery">All galleries</Button>}
       <Typography component={editorial ? 'h2' : 'h1'} variant={editorial ? 'h4' : 'h3'} textAlign={editorial ? 'center' : 'start'} gutterBottom>{title}</Typography>
       {gallery?.description && <Typography sx={{ mb: 3 }}>{gallery.description}</Typography>}
@@ -67,15 +69,15 @@ export default function GalleryPage() {
         {albums.map((album) => (
           <CardActionArea key={album.id} component={Link} to={`/gallery/${encodeURIComponent(album.slug)}`}
             className={editorial ? 'editorial-album-card' : undefined} sx={{ borderRadius: 2, overflow: 'hidden' }}>
-            {image(album.coverImage?.url, album.coverImage?.alt)}
+            {image(album.coverImage, album.title)}
             <Typography component={editorial ? 'h3' : 'h2'} variant="h6" sx={{ p: 1 }}>{album.title}</Typography>
             {editorial && album.description && <Typography variant="body2" sx={{ px: 1, pb: 1.5 }}>{album.description}</Typography>}
           </CardActionArea>
         ))}
         {photos.map((photo, index) => (
-          <CardActionArea key={photo.id} aria-label={photo.alt || `View photo ${index + 1}`} onClick={() => setSelected({ id: photo.id, requestKey })}
+          <CardActionArea key={photo.id} aria-label={getImageText(photo).alt || `View photo ${index + 1}`} onClick={() => setSelected({ id: photo.id, requestKey })}
             sx={{ borderRadius: 2, overflow: 'hidden' }}>
-            {image(photo.url, photo.alt)}
+            {image(photo, photo.caption || `${title}, photo ${index + 1}`)}
           </CardActionArea>
         ))}
       </Box>
@@ -86,9 +88,9 @@ export default function GalleryPage() {
           if (event.key === 'ArrowLeft') changePhoto(-1);
           if (event.key === 'ArrowRight') changePhoto(1);
         }}>
-        <DialogTitle id="storefront-photo-title">{activePhoto?.alt || 'Gallery photo'}</DialogTitle>
+        <DialogTitle id="storefront-photo-title">{activePhoto?.title || getImageText(activePhoto).alt || 'Gallery photo'}</DialogTitle>
         <DialogContent>
-          {activePhoto?.url && <Box component="img" src={getMediaUrl(activePhoto.url)} alt={activePhoto.alt || ''} sx={{ maxWidth: '100%', maxHeight: '70vh' }} />}
+          {activePhoto?.url && <Box component="img" src={getMediaUrl(activePhoto.url)} {...getImageText(activePhoto, activePhoto.caption || title)} sx={{ maxWidth: '100%', maxHeight: '70vh' }} />}
           {activePhoto?.caption && <Typography>{activePhoto.caption}</Typography>}
         </DialogContent>
         <DialogActions>

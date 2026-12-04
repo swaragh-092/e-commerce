@@ -3,6 +3,7 @@ import { Box, Container, Typography, Button } from '@mui/material';
 import SearchOffIcon from '@mui/icons-material/SearchOff';
 import { Link } from 'react-router-dom';
 import { useSettings } from '../../hooks/useSettings';
+import PageSEO from '../../components/common/PageSEO';
 
 const storePath = (value, fallback) =>
     typeof value === 'string' && /^\/(?!\/)[^\\\s]*$/.test(value) ? value : fallback;
@@ -13,6 +14,7 @@ const NotFoundPage = () => {
 
     return (
         <Container maxWidth="sm" sx={{ py: 10, textAlign: 'center' }}>
+            <PageSEO title="Page not found" type="noindex" />
             <SearchOffIcon sx={{ fontSize: 100, color: 'text.disabled', mb: 2 }} />
             <Typography variant="h2" component="div" fontWeight={800} gutterBottom>404</Typography>
             <Typography variant="h5" component="h1" gutterBottom>{pageStyle.headline || 'Page Not Found'}</Typography>

@@ -1,86 +1,91 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useLocation } from 'react-router-dom';
 import { seoService } from '../../services/seoService';
-import { SettingsContext } from '../../context/ThemeContext';
-import { useContext } from 'react';
-import { useFeature } from '../../hooks/useSettings';
-import { getStoreName } from '../../utils/store';
+import { useFeature, useSettings } from '../../hooks/useSettings';
 import { buildOrganizationJsonLd } from '../../utils/seo/buildOrganizationJsonLd';
 import { formatSeoTitle } from '../../utils/seo/formatSeoTitle';
+import { isReadOnlyStorefrontPreview } from '../../utils/previewStorage';
+import utilityPageTitles from '../../../../shared/storefront-noindex.json';
+import { SeoContext } from './SeoContext';
 
-const SEO = () => {
-    const { settings } = useContext(SettingsContext);
-    const seoEnabled = useFeature('seo');
-    const location = useLocation();
-    const [resolved, setResolved] = useState(null);
+function ResolvedHead({ metadata, settings, pageSchema }) {
+  const title = metadata.formattedTitle || formatSeoTitle(metadata.title, settings);
+  const canonical = metadata.noIndex ? '' : metadata.canonicalUrl;
+  const { description, keywords, ogImage: image, siteName, twitterHandle, productData } = metadata;
+  const imageAlt = metadata.ogImageAlt || metadata.title;
+  const published = metadata.type === 'article' && metadata.publishedAt ? new Date(metadata.publishedAt) : null;
+  const articleDate = published && Number.isFinite(published.getTime()) ? published.toISOString() : '';
+  const hasPrice = !metadata.noIndex && productData?.price != null;
+  const graph = metadata.noIndex ? null : metadata.schemaGraph;
+  const organization = graph && buildOrganizationJsonLd({ settings, canonicalBaseUrl: graph['@graph'][0]?.url });
+  const schema = graph && {
+    ...graph,
+    '@graph': graph['@graph'].map((node) => {
+      if (node['@type'] === 'OnlineStore') return { ...organization, ...node };
+      if (pageSchema && !metadata.schemaOverride && ['Product', 'ProductGroup'].includes(node['@type'])) return pageSchema;
+      return node;
+    }),
+  };
 
-    useEffect(() => {
-        let cancelled = false;
-        if (!seoEnabled) {
-            setResolved(null);
-            return undefined;
-        }
-        
-        const fetchMetadata = async () => {
-            try {
-                const data = await seoService.getMetadata(location.pathname);
-                if (!cancelled && data) {
-                    setResolved({ pathname: location.pathname, data });
-                }
-            } catch (err) {
-                console.error('SEO effect failed:', err);
-            }
-        };
+  return (
+    <Helmet>
+      <title>{title}</title>
+      {description && <meta name="description" content={description} />}
+      {keywords && <meta name="keywords" content={keywords} />}
+      {canonical && <link rel="canonical" href={canonical} />}
+      <meta name="robots" content={metadata.noIndex ? 'noindex, nofollow' : 'index, follow'} />
+      <meta property="og:title" content={title} />
+      <meta property="og:type" content={metadata.type || 'website'} />
+      {siteName && <meta property="og:site_name" content={siteName} />}
+      {description && <meta property="og:description" content={description} />}
+      {canonical && <meta property="og:url" content={canonical} />}
+      {image && <meta property="og:image" content={image} />}
+      {image && imageAlt && <meta property="og:image:alt" content={imageAlt} />}
+      {articleDate && <meta property="article:published_time" content={articleDate} />}
+      <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+      <meta name="twitter:title" content={title} />
+      {description && <meta name="twitter:description" content={description} />}
+      {image && <meta name="twitter:image" content={image} />}
+      {image && imageAlt && <meta name="twitter:image:alt" content={imageAlt} />}
+      {twitterHandle && <meta name="twitter:site" content={twitterHandle} />}
+      {hasPrice && <meta property="product:price:amount" content={productData.price} />}
+      {hasPrice && productData.currency && <meta property="product:price:currency" content={productData.currency} />}
+      {hasPrice && productData.availability && <meta property="product:availability" content={productData.availability} />}
+      {schema && <script type="application/ld+json">{JSON.stringify(schema).replace(/</g, '\\u003c')}</script>}
+    </Helmet>
+  );
+}
 
-        fetchMetadata();
-        return () => { cancelled = true; };
-    }, [location.pathname, settings, seoEnabled]);
+export default function SEO({ children }) {
+  const { settings } = useSettings();
+  const seoEnabled = useFeature('seo');
+  const { pathname, search } = useLocation();
+  const preview = isReadOnlyStorefrontPreview || new URLSearchParams(search).get('previewMode') === '1';
+  const section = pathname.toLowerCase().split('/')[1];
+  const utilityTitle = Object.hasOwn(utilityPageTitles, section) ? utilityPageTitles[section] : '';
+  const utility = Boolean(utilityTitle);
+  const [resolved, setResolved] = useState(null);
+  const [enhanced, setEnhanced] = useState(null);
 
-    const metadata = resolved?.pathname === location.pathname ? resolved.data : null;
-    if (!seoEnabled || !metadata) return null;
-    // Utility pages own their specific titles (for example an order number).
-    // The server supplies their crawl restriction without replacing that title.
-    if (metadata.pageKind === 'utility') {
-        return <Helmet><meta name="robots" content="noindex, nofollow" /></Helmet>;
-    }
+  useEffect(() => {
+    if (!seoEnabled || preview || utility) return undefined;
+    const controller = new AbortController();
+    seoService.getMetadata(pathname, { signal: controller.signal }).then((data) => {
+      if (!controller.signal.aborted) setResolved({ pathname, settings, data });
+    });
+    return () => controller.abort();
+  }, [pathname, settings, seoEnabled, preview, utility]);
 
-    const title = formatSeoTitle(metadata.title || settings?.seo?.defaultTitle || getStoreName(settings), settings);
-
-    return (
-        <Helmet>
-            <title>{title}</title>
-            <script type="application/ld+json">{JSON.stringify(buildOrganizationJsonLd({ settings })).replace(/</g, '\\u003c')}</script>
-            {metadata.description && <meta name="description" content={metadata.description} />}
-            {metadata.keywords && <meta name="keywords" content={metadata.keywords} />}
-            {metadata.canonicalUrl && <link rel="canonical" href={metadata.canonicalUrl} />}
-
-            {/* Open Graph Tags */}
-            <meta property="og:title" content={title} />
-            {metadata.description && <meta property="og:description" content={metadata.description} />}
-            <meta property="og:type" content={metadata.type || 'website'} />
-            {metadata.canonicalUrl && <meta property="og:url" content={metadata.canonicalUrl} />}
-            {metadata.ogImage && <meta property="og:image" content={metadata.ogImage} />}
-            {metadata.siteName && <meta property="og:site_name" content={metadata.siteName} />}
-            <meta name="twitter:card" content="summary_large_image" />
-            <meta name="twitter:title" content={title} />
-            {metadata.description && <meta name="twitter:description" content={metadata.description} />}
-            {metadata.ogImage && <meta name="twitter:image" content={metadata.ogImage} />}
-            {metadata.twitterHandle && <meta name="twitter:site" content={metadata.twitterHandle} />}
-
-            {/* Rich Product Data */}
-            {metadata.type === 'product' && metadata.productData && (
-                <>
-                    {metadata.productData.price != null && <meta property="product:price:amount" content={metadata.productData.price} />}
-                    {metadata.productData.currency && <meta property="product:price:currency" content={metadata.productData.currency} />}
-                    {metadata.productData.availability && <meta property="product:availability" content={metadata.productData.availability} />}
-                </>
-            )}
-
-            {/* Robots */}
-            <meta name="robots" content={metadata.noIndex ? 'noindex, nofollow' : 'index, follow'} />
-        </Helmet>
-    );
-};
-
-export default SEO;
+  const metadata = seoEnabled && !preview && !utility && resolved?.pathname === pathname && resolved.settings === settings
+    ? resolved.data : null;
+  const pageSchema = enhanced?.metadata === metadata ? enhanced?.schema : null;
+  return (
+    <SeoContext.Provider value={{ metadata, seoEnabled, preview, utility, setEnhanced }}>
+      {utility && <Helmet><title>{formatSeoTitle(utilityTitle, settings)}</title></Helmet>}
+      {children}
+      {(preview || utility) && <Helmet><meta name="robots" content="noindex, nofollow" /></Helmet>}
+      {metadata && <ResolvedHead metadata={metadata} settings={settings} pageSchema={pageSchema} />}
+    </SeoContext.Provider>
+  );
+}

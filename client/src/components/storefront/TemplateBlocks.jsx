@@ -88,14 +88,14 @@ function ContactOffice({ props }) {
 }
 
 function Hero({ props, children }) {
-  const { title, text, image, alt, label, url, variant, tone, alignment, anchor } = props;
+  const { title, text, image, alt, imageTitle, label, url, variant, tone, alignment, anchor } = props;
   const src = getStorefrontHref(image);
   const href = getStorefrontHref(url);
   const split = variant === 'split' && src;
   const banner = (!variant || variant === 'banner') && src;
   if (props.coverStyle === 'editorial') return (
     <section className={['editorial-cover', banner && 'editorial-cover--image', props.bannerStyle && `editorial-cover--${props.bannerStyle}`].filter(Boolean).join(' ')} id={anchor || undefined}>
-      {banner && <img src={src} alt={alt || ''} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />}
+      {banner && <img src={src} alt={alt || ''} title={imageTitle || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />}
       <div className="editorial-container editorial-cover-content" style={{ textAlign: alignment }}>
         {title && <Typography component="h2" variant="h3">{title}</Typography>}
         <ContentText text={text} />
@@ -113,7 +113,7 @@ function Hero({ props, children }) {
       minHeight: { xs: 300, md: 440 }, ...surfaces[tone],
       ...(banner && { bgcolor: '#152521', color: '#fff' }),
     }}>
-      {banner && <Box component="img" src={src} alt={alt || ''} fetchPriority="high" onError={onImageError(PLACEHOLDER_PRODUCT)} sx={{
+      {banner && <Box component="img" src={src} alt={alt || ''} title={imageTitle || undefined} fetchPriority="high" onError={onImageError(PLACEHOLDER_PRODUCT)} sx={{
         position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: -2,
       }} />}
       {banner && <Box aria-hidden="true" sx={{ position: 'absolute', inset: 0, bgcolor: 'rgba(0,0,0,.57)', zIndex: -1 }} />}
@@ -125,7 +125,7 @@ function Hero({ props, children }) {
         {label && href && <TemplateLink href={href} button>{label}</TemplateLink>}
         {children}
       </Stack>
-      {!banner && src && <Box component="img" src={src} alt={alt || ''} onError={onImageError(PLACEHOLDER_PRODUCT)}
+      {!banner && src && <Box component="img" src={src} alt={alt || ''} title={imageTitle || undefined} onError={onImageError(PLACEHOLDER_PRODUCT)}
         sx={{ width: '100%', height: '100%', maxHeight: 540, objectFit: 'cover' }} />}
     </Box>
   );
@@ -295,7 +295,7 @@ function BackToTop({ props }) {
 }
 
 function StoryPhoto({ photo }) {
-  return <img src={photo.image} alt={photo.alt || ''} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />;
+  return <img src={photo.image} alt={photo.alt || ''} title={photo.imageTitle || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />;
 }
 
 function StoryOrbit({ photos, motion }) {
@@ -321,7 +321,7 @@ function StoryOrbit({ photos, motion }) {
 
 function FeatureStory({ props, blocks }) {
   const photos = [{ props }, ...blocks.filter(({ enabled }) => enabled !== false)]
-    .map(({ id, props: item }) => ({ id, image: getStorefrontHref(item?.image), alt: item?.alt }))
+    .map(({ id, props: item }) => ({ id, image: getStorefrontHref(item?.image), alt: item?.alt, imageTitle: item?.imageTitle }))
     .filter(({ image }) => image);
   const orbit = props.storyStyle === 'orbit';
   const staggered = props.storyStyle === 'staggered';
@@ -361,7 +361,7 @@ function Portrait({ props }) {
   if (!image) return null;
   return (
     <figure className="editorial-portrait" tabIndex={caption ? 0 : undefined}>
-      <img src={image} alt={props.alt || ''} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />
+      <img src={image} alt={props.alt || ''} title={props.imageTitle || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />
       {caption && <figcaption>
         {props.title && <Typography component="h3" variant="h6">{props.title}</Typography>}
         <ContentText text={props.text} />
@@ -439,7 +439,7 @@ const renderers = {
     const src = getStorefrontHref(props.image);
     const href = getStorefrontHref(props.url);
     if (!src) return null;
-    const image = <Box component="img" src={src} alt={props.alt || ''} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)}
+    const image = <Box component="img" src={src} alt={props.alt || ''} title={props.imageTitle || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)}
       sx={{ display: 'block', width: '100%', height: 'auto', maxWidth: imageWidths[props.imageSize], mx: props.imageSize && 'auto' }} />;
     return href ? <TemplateLink href={href}>{image}</TemplateLink> : image;
   },

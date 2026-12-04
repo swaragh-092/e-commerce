@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Card, CardMedia, Grid, Skeleton, Typography } from '@mui/material';
+import { getImageText } from '../../../utils/media';
 import { galleryService } from '../../../services/galleryService';
 
 const unwrap = (value) => value?.data ?? value;
@@ -27,7 +28,7 @@ export default function GalleryGridSection({ section = {}, mode = 'live' }) {
         const image = item.media || item.image || item;
         const src = image.url || image.src || image.thumbnailUrl;
         return <Grid item xs={6} sm={4} md={3} key={item.id || src || index}>
-          <Card elevation={0}><CardMedia component="img" image={src || ''} alt={image.alt || item.alt || ''}
+          <Card elevation={0}><CardMedia component="img" image={src || ''} {...getImageText(image, item.alt || '')}
             sx={{ aspectRatio: '1 / 1', objectFit: 'cover' }} /></Card>
         </Grid>;
       })}

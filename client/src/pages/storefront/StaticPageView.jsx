@@ -85,6 +85,7 @@ const StaticPageView = ({ slug: requestedSlug, canonicalize, notFound }) => {
       <PageSEO
         title={page.metaTitle || page.title}
         description={seoDescription}
+        keywords={page.metaKeywords}
         image={banner || undefined}
         url={path}
         type="page"

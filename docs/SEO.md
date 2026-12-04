@@ -2,6 +2,22 @@
 
 This document outlines the architecture, implementation, and management of the comprehensive SEO control system, with advanced controls for white-label environments.
 
+The shared storefront layout resolves metadata independently of the active React
+theme, Designer template, or per-record layout. The metadata API and crawler
+response use the same route and canonical rules. The Orbi HTML storefront uses
+the same entity metadata through its own Express entry point.
+
+Apply `20261204100000-add-page-meta-keywords.js` before deploying the updated
+server. The migration adds an optional Keywords field to CMS Pages. Product,
+category, and brand keywords also participate in the existing storefront search.
+Blog keywords participate in article search.
+
+The Media Library stores image titles separately from alt text and captions.
+Apply `20261204110000-add-media-title.js` before deploying this change.
+Product, article, tag, and gallery images use their linked library metadata.
+Designer image blocks copy the chosen asset's descriptive text into editable
+block fields.
+
 ---
 
 ## 1. Overview

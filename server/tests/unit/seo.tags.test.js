@@ -16,6 +16,8 @@ describe('entity schema overrides', () => {
     ['category', 'CollectionPage', '/category/seed'],
   ])('replaces the %s schema and retains the automatic breadcrumb', async (kind, type, path) => {
     vi.spyOn(featureGate, 'getResolvedFeature').mockResolvedValue(false);
+    const settings = require('../../src/modules/settings/settings.service');
+    vi.spyOn(settings, 'getFeatures').mockResolvedValue({ features: { pricing: false } });
     const base = { entity: { name: 'Seed', price: 20 }, kind, defaults, override: null };
     const custom = JSON.stringify({ '@type': type, name: 'Edited seed', description: '</script>', offers: { price: 20 } });
     const metadata = await seo.getMetadataByPath(path, { ...base, entity: { ...base.entity, schemaOverride: custom } });
@@ -90,7 +92,7 @@ describe('tag SEO', () => {
   });
   it('returns a real 404 and noindex for crawler requests to unavailable tags', async () => {
     vi.spyOn(seo, 'renderHtmlForPath').mockRejectedValue({ statusCode: 404 });
-    const res = { setHeader: vi.fn(), status: vi.fn().mockReturnThis(), send: vi.fn() };
+    const res = { vary: vi.fn(), setHeader: vi.fn(), status: vi.fn().mockReturnThis(), send: vi.fn() };
     const next = vi.fn();
     await crawlerPrerender({ method: 'GET', originalUrl: '/tags/internal', headers: { 'user-agent': 'Googlebot' }, query: {} }, res, next);
     expect(res.status).toHaveBeenCalledWith(404);

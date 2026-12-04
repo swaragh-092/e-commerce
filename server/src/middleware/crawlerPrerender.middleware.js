@@ -2,7 +2,7 @@
 
 const seoService = require('../modules/seo/seo.service');
 const logger = require('../utils/logger');
-const { isGalleryPath, normalizeSeoPath } = require('../modules/seo/seoPaths');
+const { normalizeSeoPath } = require('../modules/seo/seoPaths');
 
 // Known social media crawlers and search engine indexing bots
 const CRAWLER_USER_AGENTS = [
@@ -59,10 +59,7 @@ const crawlerPrerender = async (req, res, next) => {
 
   // Skip API routes, admin routes, static assets, uploads, and health endpoints
   if (
-    cleanPath.startsWith('/api') ||
-    cleanPath.startsWith('/uploads') ||
-    cleanPath.startsWith('/health') ||
-    cleanPath.startsWith('/admin') ||
+    /^\/(?:api|uploads|health|healthz|admin|assets)(?:\/|$)/.test(cleanPath) ||
     /\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|webp|json|map|xml|txt)$/i.test(cleanPath)
   ) {
     return next();
@@ -70,6 +67,7 @@ const crawlerPrerender = async (req, res, next) => {
 
   const userAgent = req.headers['user-agent'] || '';
   const forcePrerender = req.query.prerender === 'true' || req.query._escaped_fragment_ !== undefined;
+  res.vary('User-Agent');
 
   if (isCrawler(userAgent) || forcePrerender) {
     try {
@@ -78,7 +76,7 @@ const crawlerPrerender = async (req, res, next) => {
       res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
       return res.status(200).send(html);
     } catch (err) {
-      if (err.statusCode === 404 && (isGalleryPath(cleanPath) || /^\/(tags|products?|category|p|blogs|brands)\//.test(cleanPath))) {
+      if (err.statusCode === 404) {
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('X-Robots-Tag', 'noindex');

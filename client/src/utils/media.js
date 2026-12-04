@@ -55,6 +55,18 @@ export const getMediaUrl = (path, revision) => {
   return resolved;
 };
 
+const mediaText = (value) => typeof value === 'string' ? value.trim() : '';
+const meaningfulAlt = (value) => {
+  const alt = mediaText(value);
+  return /\.(?:avif|gif|heic|heif|ico|jpe?g|png|svg|tiff?|webp)$/i.test(alt) ||
+    /^product image$/i.test(alt) ? '' : alt;
+};
+
+export const getImageText = (image, fallback = '') => ({
+  alt: meaningfulAlt(image?.media?.alt) || meaningfulAlt(image?.alt) || fallback,
+  title: mediaText(image?.media?.title) || mediaText(image?.title) || undefined,
+});
+
 
 const canUseQueryOptimization = (url) => (
   url &&
@@ -115,5 +127,6 @@ export const onImageError = (placeholder = PLACEHOLDER_DEFAULT) => (e) => {
 
   img.dataset.lastFailedSrc = img.src;
   img.dataset.fallbackApplied = '1';
+  img.removeAttribute?.('title');
   img.src = placeholder;
 };

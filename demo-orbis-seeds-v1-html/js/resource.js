@@ -64,7 +64,10 @@
             $("#blog-summary").hide();
         }
 
-        $("#blog-main-image").attr("src", imageUrl).attr("alt", OrbiCatalog.imageAlt(post.featuredImage, title));
+        var featuredImage = $("#blog-main-image").attr("src", imageUrl).attr("alt", OrbiCatalog.imageAlt(post.featuredImage, title));
+        var imageTitle = OrbiCatalog.imageTitle(post.featuredImage);
+        if (imageTitle) featuredImage.attr("title", imageTitle);
+        else featuredImage.removeAttr("title");
         $("#blog-main-image-wrapper").show();
         $("#blog-content").html(content).show();
 
@@ -76,6 +79,8 @@
                 if (!item.media || !item.media.url) return;
                 var alt = OrbiCatalog.imageAlt(item, item.title || item.media.caption || title);
                 var image = $('<img>').attr({ src: mediaUrl, alt: alt, loading: 'lazy' });
+                var mediaTitle = OrbiCatalog.imageTitle(item.media);
+                if (mediaTitle) image.attr('title', mediaTitle);
                 $gallery.append($('<a>').attr({ href: mediaUrl, 'data-fancybox': 'blog-gallery' }).append(image));
             });
             $("#blog-gallery-wrapper").show();
@@ -188,7 +193,8 @@
             var cardHtml = "" +
                 '<a href="' + blogLink + '" class="blog-inner">' +
                 '  <div class="blog-image">' +
-                '    <img src="' + OrbiCatalog.escape(imageUrl) + '" alt="' + OrbiCatalog.escape(OrbiCatalog.imageAlt(post.featuredImage, post.title || 'Article image')) + '" loading="lazy">' +
+                '    <img src="' + OrbiCatalog.escape(imageUrl) + '" alt="' + OrbiCatalog.escape(OrbiCatalog.imageAlt(post.featuredImage, post.title || 'Article image')) + '"' +
+                    (OrbiCatalog.imageTitle(post.featuredImage) ? ' title="' + OrbiCatalog.escape(OrbiCatalog.imageTitle(post.featuredImage)) + '"' : '') + ' loading="lazy">' +
                 '  </div>' +
                 '  <div class="blog-content">' +
                 (categoryName ? '    <span class="blog-category-badge">' + OrbiCatalog.escape(categoryName) + '</span>' : '') +

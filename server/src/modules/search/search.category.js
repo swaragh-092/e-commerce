@@ -9,6 +9,7 @@ const buildCategorySearchSql = (valueSql, { exact = false } = {}) => `EXISTS (
     FROM "categories" AS "search_categories"
     WHERE LOWER("search_categories"."name") ${exact ? '=' : 'LIKE'} LOWER(${valueSql})
       OR LOWER("search_categories"."slug") ${exact ? '=' : 'LIKE'} LOWER(${valueSql})
+      ${exact ? '' : `OR "search_categories"."meta_keywords" ILIKE ${valueSql}`}
     UNION
     SELECT "search_child"."id"
     FROM "categories" AS "search_child"

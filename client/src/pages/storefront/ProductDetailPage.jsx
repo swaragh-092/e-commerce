@@ -47,12 +47,15 @@ import SectionRenderer from '../../components/storefront/sections/SectionRendere
 import { getPageSections } from '../../utils/designerSections';
 import { buildBreadcrumbJsonLd, buildProductJsonLd } from '../../utils/seo/buildStructuredData';
 import { parseSchemaOverride } from '../../utils/seo/schemaOverride';
+import { useStorefrontSeo } from '../../components/common/SeoContext';
+import { resolveCanonicalUrl } from '../../utils/seo/formatSeoTitle';
 import { getProductShareImage } from '../../utils/seo/productShareImage';
 import { getBadgeChipProps } from '../../utils/componentStyles';
 import StorefrontButton from '../../components/storefront/StorefrontButton';
 
 const ProductDetailPage = () => {
     const { slug } = useParams();
+    const seoMetadata = useStorefrontSeo()?.metadata;
     const location = useLocation();
     const [product, setProduct] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -251,6 +254,7 @@ const ProductDetailPage = () => {
     if (error || !product) {
         return (
             <Container maxWidth="sm" sx={{ py: { xs: 6, md: 10 } }}>
+                <PageSEO title="Product unavailable" type="noindex" />
                 <Alert severity="error" sx={{ mb: 3 }}>
                     {error || 'Product not found.'}
                 </Alert>
@@ -310,16 +314,10 @@ const ProductDetailPage = () => {
     const displaySku = selectedVariant?.sku || product.sku;
     const displayUnit = product.unit ? String(product.unit).trim() : '';
     const canonicalBaseUrl = settings?.seo?.canonicalBaseUrl;
-    const canonicalPath = `/products/${product.slug || slug}`;
-    const base = String(canonicalBaseUrl || '').trim() || window.location.origin;
-    let resolvedPageUrl = new URL(canonicalPath, window.location.origin).toString();
-    try {
-        resolvedPageUrl = new URL(canonicalPath, base).toString();
-    } catch (_) {
-        // Keep the browser-origin fallback when the configured canonical URL is invalid.
-    }
+    const canonicalPath = `/products/${encodeURIComponent(product.slug || slug)}`;
+    const resolvedPageUrl = seoMetadata?.canonicalUrl || resolveCanonicalUrl({ pathname: canonicalPath, settings });
 
-    const productJsonLd = buildProductJsonLd({
+    const productJsonLd = showPrice && buildProductJsonLd({
         product,
         selectedVariant,
         currentPrice,
@@ -342,7 +340,7 @@ const ProductDetailPage = () => {
     });
 
     const showBreadcrumbs = pp.showBreadcrumbs !== false;
-    const customSchema = parseSchemaOverride(product.schemaOverride, 'product');
+    const customSchema = showPrice ? parseSchemaOverride(product.schemaOverride, 'product') : null;
     const productStructuredData = [customSchema || productJsonLd, showBreadcrumbs ? breadcrumbStructuredData : null].filter(Boolean);
 
     const hasVariants = product.type === 'variable';
@@ -711,10 +709,12 @@ const ProductDetailPage = () => {
         <PageSEO
             title={product.metaTitle || product.name}
             description={product.metaDescription || product.shortDescription}
+            keywords={product.metaKeywords}
             image={getProductShareImage(product)}
             type="product"
             url={resolvedPageUrl}
             structuredData={productStructuredData}
+            enhancedProductSchema={productJsonLd}
         />
     );
 
@@ -734,6 +734,7 @@ const ProductDetailPage = () => {
         <ProductImages
             images={product.images}
             variantImages={selectedVariant?.images || []}
+            variantMedia={selectedVariant?.media}
             selectedVariantId={selectedVariant?.id}
             thumbnailAlignment={isGalleryTopLayout ? 'horizontal' : imageAlignment}
             productName={product.name}

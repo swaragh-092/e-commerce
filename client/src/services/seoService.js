@@ -5,6 +5,7 @@ export const getMetadata = async (path, { includeGeneratedSchema, signal } = {})
         const response = await api.get(`/seo/metadata`, { params: { path, includeGeneratedSchema }, signal });
         return response.data.data;
     } catch (error) {
+        if (error.response?.status === 404) return { title: 'Page not found', noIndex: true, type: 'website' };
         if (!signal?.aborted) console.error('Error fetching SEO metadata:', error);
         return null;
     }

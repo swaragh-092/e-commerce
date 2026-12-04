@@ -20,6 +20,7 @@
 const {
   Product,
   ProductImage,
+  Media,
   Brand,
   Category,
   Tag,
@@ -36,6 +37,7 @@ const PRODUCT_IMAGE_INCLUDE = {
   model: ProductImage,
   as: 'images',
   attributes: ['id', 'url', 'alt', 'isPrimary', 'sortOrder', 'mediaId'],
+  include: [{ model: Media, as: 'media', attributes: ['url', 'alt', 'title'], required: false }],
 };
 
 const BRAND_INCLUDE = {
@@ -101,6 +103,7 @@ const brandMatchSql = () => `EXISTS (
     AND (
       LOWER("search_brands"."name") LIKE LOWER($queryPattern)
       OR LOWER("search_brands"."slug") LIKE LOWER($queryPattern)
+      OR "search_brands"."meta_keywords" ILIKE $queryPattern
     )
 )`;
 
@@ -122,6 +125,7 @@ const productPartialMatchSql = () => `(
   OR ${buildVariantSkuMatchSql('$queryPattern')}
   OR LOWER(COALESCE("Product"."short_description", '')) LIKE LOWER($queryPattern)
   OR LOWER(COALESCE("Product"."description", '')) LIKE LOWER($queryPattern)
+  OR "Product"."meta_keywords" ILIKE $queryPattern
 )`;
 
 const buildRelevanceSql = (baseRelevanceSql, { includeBrands = true } = {}) => `(
@@ -306,6 +310,7 @@ const searchBrands = async (queryText, limit = 5) => {
           Sequelize.literal(`(
             LOWER(name) LIKE LOWER($queryPattern)
             OR LOWER(slug) LIKE LOWER($queryPattern)
+            OR meta_keywords ILIKE $queryPattern
             OR name % $queryText
             OR slug % $queryText
           )`),
@@ -337,6 +342,7 @@ const searchCategories = async (queryText, limit = 5, { populatedCategoryIds } =
     const nameMatch = Sequelize.literal(`(
       LOWER(name) LIKE LOWER($queryPattern)
       OR LOWER(slug) LIKE LOWER($queryPattern)
+      OR meta_keywords ILIKE $queryPattern
       OR name % $queryText
       OR slug % $queryText
     )`);

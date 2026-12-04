@@ -32,7 +32,7 @@ const sanitizePageContent = (html, { transformTags } = {}) => {
     allowedAttributes: {
       '*': ['class', 'id', 'style', 'data-*'],
       'a': ['href', 'target', 'rel'],
-      'img': ['src', 'alt', 'width', 'height'],
+      'img': ['src', 'alt', 'title', 'width', 'height'],
       'td': ['colspan', 'rowspan'],
       'th': ['colspan', 'rowspan'],
     },

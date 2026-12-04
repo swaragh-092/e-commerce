@@ -3,7 +3,7 @@ import { Box, Dialog, IconButton, Typography, useMediaQuery } from '@mui/materia
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import { onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { getImageText, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 
 const controlStyle = {
   color: '#fff',
@@ -105,7 +105,7 @@ export default function ProductImageViewer({ open, images, selectedUrl, onSelect
             key={image.url}
             component="img"
             src={image.url}
-            alt={image.alt || productName || 'Product image'}
+            {...getImageText(image, productName || 'Product image')}
             draggable={false}
             onError={onImageError(PLACEHOLDER_PRODUCT)}
             sx={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain' }}

@@ -3,7 +3,7 @@ import { Link, useMatch, useParams, useSearchParams } from 'react-router-dom';
 import PageSEO from '../../../../components/common/PageSEO';
 import { useFeature, useSettings } from '../../../../hooks/useSettings';
 import BlogService from '../../../../services/blogService';
-import { getMediaUrl, onImageError } from '../../../../utils/media';
+import { getImageText, getMediaUrl, onImageError } from '../../../../utils/media';
 
 function useJournalPosts({ limit, page = 1, category = '', enabled = true }) {
   const [state, setState] = useState(null);
@@ -29,7 +29,7 @@ function StoryCard({ post, basePath, compact, showDate, showAuthor }) {
   const url = basePath + '/' + encodeURIComponent(post.slug);
   return <Link className={compact ? 'journal-card' : 'journal-article-card'} to={url}>
     {image?.url && <div className="tst-journal-image">
-      <img src={getMediaUrl(image.url)} alt={image.alt || ''} loading="lazy" onError={onImageError()} />
+      <img src={getMediaUrl(image.url)} {...getImageText(image, post.title)} loading="lazy" onError={onImageError()} />
     </div>}
     <div className="journal-card-content">
       {post.categories?.[0]?.name && <span className="journal-category">{post.categories[0].name}</span>}

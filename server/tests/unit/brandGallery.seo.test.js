@@ -66,17 +66,19 @@ describe('Public SEO metadata', () => {
     expect(await seo.getMetadataByPath('/brands/brand')).toMatchObject({ title: meta.metaTitle, description: meta.metaDescription, keywords: meta.metaKeywords, ogImage: 'https://shop.test/uploads/share.jpg' });
   });
   it('resolves an album query without collapsing it to the gallery listing', async () => {
-    const find = vi.spyOn(db.Gallery, 'findOne').mockResolvedValue({ title: 'Album', ...meta });
+    const find = vi.spyOn(db.Gallery, 'findAll').mockResolvedValue([{ toJSON: () => ({ title: 'Album', ...meta }) }]);
     const data = await seo.getMetadataByPath('/demo-orbis-seeds-v1-html/gallery-detail.html?album=fresh-fruits&page=2');
     expect(find).toHaveBeenCalledWith(expect.objectContaining({ where: { slug: 'fresh-fruits', isActive: true, isShowcase: true } }));
     expect(data).toMatchObject({ title: meta.metaTitle, description: meta.metaDescription, schemaType: 'ImageGallery', canonicalUrl: 'https://shop.test/demo-orbis-seeds-v1-html/gallery-detail.html?album=fresh-fruits' });
   });
   it('keeps legacy album links canonical and uses fallbacks for empty SEO', async () => {
-    vi.spyOn(db.Gallery, 'findOne').mockResolvedValue({ title: 'Flowers', description: 'Flower photos', coverImage: { url: '/flowers.jpg' } });
+    vi.spyOn(db.Gallery, 'findAll').mockResolvedValue([{ toJSON: () => ({
+      title: 'Flowers', description: 'Flower photos', items: [{ media: { url: '/flowers.jpg' } }],
+    }) }]);
     expect(await seo.getMetadataByPath('/gallery.html?album=flowers')).toMatchObject({ title: 'Flowers', description: 'Flower photos', ogImage: 'https://shop.test/flowers.jpg', canonicalUrl: 'https://shop.test/gallery-detail.html?album=flowers' });
   });
   it('never exposes hidden albums or disabled galleries through metadata', async () => {
-    const find = vi.spyOn(db.Gallery, 'findOne').mockResolvedValue(null);
+    const find = vi.spyOn(db.Gallery, 'findAll').mockResolvedValue([]);
     await expect(seo.getMetadataByPath('/gallery-detail.html?album=hidden')).rejects.toMatchObject({ statusCode: 404 });
     gate.getResolvedFeature.mockResolvedValue(false);
     find.mockClear();

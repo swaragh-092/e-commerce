@@ -60,7 +60,8 @@
             var blogLink = "resource.html?slug=" + encodeURIComponent(post.slug || "");
             var cardHtml = "" +
                 '<a href="' + blogLink + '" class="blog-inner">' +
-                '  <div class="blog-image"><img src="' + OrbiCatalog.escape(imageUrl) + '" alt="' + OrbiCatalog.escape(OrbiCatalog.imageAlt(post.featuredImage, post.title || 'Article image')) + '" loading="lazy"></div>' +
+                '  <div class="blog-image"><img src="' + OrbiCatalog.escape(imageUrl) + '" alt="' + OrbiCatalog.escape(OrbiCatalog.imageAlt(post.featuredImage, post.title || 'Article image')) + '"' +
+                    (OrbiCatalog.imageTitle(post.featuredImage) ? ' title="' + OrbiCatalog.escape(OrbiCatalog.imageTitle(post.featuredImage)) + '"' : '') + ' loading="lazy"></div>' +
                 '  <div class="blog-content">' +
                 '    <span class="date">' + dateText + "</span>" +
                 "    <h2>" + OrbiCatalog.escape(post.title) + "</h2>" +

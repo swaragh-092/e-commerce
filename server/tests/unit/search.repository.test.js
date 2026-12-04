@@ -54,6 +54,17 @@ describe('search relevance', () => {
     expect(sql).toContain('THEN 9000 ELSE');
     expect(sql).toContain('THEN 1000 ELSE');
   });
+
+  it('matches saved catalog keywords using the escaped query pattern', async () => {
+    const findProducts = vi.spyOn(db.Product, 'findAndCountAll').mockResolvedValue({ rows: [], count: 4 });
+    await SearchRepository.searchProducts('earth_100%', 10, 0);
+    const [query] = findProducts.mock.calls[0];
+    expect(query.bind.queryPattern).toBe('%earth\\_100\\%%');
+    const sql = query.where[db.Sequelize.Op.and][0].val;
+    for (const alias of ['Product', 'search_categories', 'search_brands']) {
+      expect(sql).toContain(`"${alias}"."meta_keywords" ILIKE $queryPattern`);
+    }
+  });
 });
 
 describe('brand visibility', () => {

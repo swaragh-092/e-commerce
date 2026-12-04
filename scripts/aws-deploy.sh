@@ -226,6 +226,7 @@ chmod 600 .env server/.env 2>/dev/null || true
 server {
     listen 80;
     server_name _;
+    add_header Vary "User-Agent" always;
 
     # Detect social media crawlers and search engine indexing bots
     set \$is_crawler 0;
