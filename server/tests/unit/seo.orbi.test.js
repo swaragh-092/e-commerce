@@ -57,6 +57,17 @@ afterEach(() => {
 });
 
 describe('Orbi storefront SEO', () => {
+  it('keeps the storefront available with SEO disabled and preserves noindex for utility pages', async () => {
+    featureGate.getResolvedFeature.mockImplementation(async (feature) => feature !== 'seo');
+    const home = await get('/index.html');
+    expect(home.statusCode).toBe(200);
+    expect(home.body).not.toContain('application/ld+json');
+    expect(home.body).not.toContain('rel="canonical"');
+    const wishlist = await get('/wishlist.html');
+    expect(wishlist.headers['X-Robots-Tag']).toContain('noindex');
+    expect((await get('/robots.txt')).body).not.toContain('Sitemap:');
+  });
+
   it.each([
     '/index.html', '/about-orbis.html', '/product.html?cat=fruit', '/product.html?cat=vegetables',
     '/product.html?cat=flowers', '/research-and-development.html', '/partners.html', '/resources.html',
@@ -190,7 +201,7 @@ describe('Orbi storefront SEO', () => {
     db.BlogPost.findOne.mockResolvedValue({
       title: 'Growing tomatoes', metaTitle: 'Guide to growing tomatoes', summary: 'A growing guide',
       publishedAt: new Date('2026-06-01'), updatedAt: new Date('2026-06-02'),
-      featuredImage: { url: '/uploads/guide.jpg', alt: 'Seedlings in growing trays' },
+      featuredImage: { url: '/uploads/guide.jpg', alt: 'Seedlings in growing trays', title: 'Starter trays "in spring"' },
     });
     const res = await get('/resource.html?slug=growing-tomatoes');
     expect(res.body).toContain('href="https://seeds.test/store/resource.html?slug=growing-tomatoes"');
@@ -198,6 +209,7 @@ describe('Orbi storefront SEO', () => {
     expect(res.body).toContain('"headline":"Growing tomatoes"');
     expect(res.body).toContain('"dateModified":"2026-06-02T00:00:00.000Z"');
     expect(res.body).toContain('property="og:image:alt" content="Seedlings in growing trays"');
+    expect(res.body).toContain('alt="Seedlings in growing trays" title="Starter trays &quot;in spring&quot;"');
     expect(db.BlogPost.findOne.mock.calls[0][0].where.status).toBe('published');
   });
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import { useFeature } from '../../../hooks/useSettings';
 import { galleryService } from '../../../services/galleryService';
-import { getOptimizedMediaUrl } from '../../../utils/media';
+import { getImageText, getOptimizedMediaUrl } from '../../../utils/media';
 import { CanvasEditableText, SectionFrame } from './SectionFallback';
 
 const GallerySection = ({ frameProps }) => {
@@ -57,7 +57,7 @@ const GallerySection = ({ frameProps }) => {
             key={id}
             component="img"
             src={getOptimizedMediaUrl(media.url, { width: 640, quality: 80 })}
-            alt={media.alt || media.caption || ''}
+            {...getImageText(media, media.caption || '')}
             loading="lazy"
             decoding="async"
             sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 1 }}

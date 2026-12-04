@@ -214,7 +214,7 @@ const MediaPage = () => {
   const [transformingFile, setTransformingFile] = useState(null);
   const [savingImage, setSavingImage] = useState(false);
   const [editingFile, setEditingFile] = useState(null);
-  const [editFormData, setEditFormData] = useState({ alt: '', description: '', caption: '', originalName: '' });
+  const [editFormData, setEditFormData] = useState({ alt: '', title: '', description: '', caption: '', originalName: '' });
   const [savingEdit, setSavingEdit] = useState(false);
   const [manualCopyUrl, setManualCopyUrl] = useState('');
   const [activeLibrary, setActiveLibrary] = useState('files');
@@ -385,6 +385,7 @@ const MediaPage = () => {
     setEditingFile(file);
     setEditFormData({
       alt: file.alt || '',
+      title: file.title || '',
       description: file.description || '',
       caption: file.caption || '',
       originalName: file.originalName || file.filename || '',
@@ -581,7 +582,7 @@ const MediaPage = () => {
       >
         <TextField
           size="small"
-          placeholder="Search by name, alt text or caption"
+          placeholder="Search by name, alt text, title or caption"
           value={searchInput}
           onChange={(event) => setSearchInput(event.target.value)}
           disabled={batchDeleting}
@@ -1051,6 +1052,14 @@ const MediaPage = () => {
                 value={editFormData.alt}
                 onChange={(e) => setEditFormData({ ...editFormData, alt: e.target.value })}
                 helperText="Describe the purpose of the image. Important for SEO and accessibility."
+              />
+              <TextField
+                label="Image Title"
+                fullWidth
+                value={editFormData.title}
+                onChange={(e) => setEditFormData({ ...editFormData, title: e.target.value })}
+                inputProps={{ maxLength: 255 }}
+                helperText="Optional label shown on hover where this image appears."
               />
               <TextField
                 label="Caption"

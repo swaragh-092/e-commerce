@@ -55,6 +55,20 @@ describe('Media Library tabs', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('saves image titles independently of alt text and captions', async () => {
+    mediaService.update.mockResolvedValueOnce({});
+    render(<MediaPage />);
+    await screen.findByText('media-1.png');
+    fireEvent.click(screen.getByTestId('EditIcon').closest('button'));
+    fireEvent.change(screen.getByLabelText('Alt Text'), { target: { value: 'Flowers in a field' } });
+    fireEvent.change(screen.getByLabelText('Image Title'), { target: { value: 'Spring trial' } });
+    fireEvent.change(screen.getByLabelText('Caption'), { target: { value: 'Photographed in April' } });
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+    await waitFor(() => expect(mediaService.update).toHaveBeenCalledWith('media-1', expect.objectContaining({
+      alt: 'Flowers in a field', title: 'Spring trial', caption: 'Photographed in April',
+    })));
+  });
+
   it.each([
     [{ response: { data: { error: { message: 'This media file is still in use and cannot be deleted.' } } } }, 'This media file is still in use and cannot be deleted.'],
     [new Error('Network Error'), 'Failed to delete file.'],

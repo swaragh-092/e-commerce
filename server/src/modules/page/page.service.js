@@ -37,7 +37,8 @@ exports.getPages = async (filters, page, limit, isAdmin = false) => {
         if (filters.search) {
             where[Op.or] = [
                 { title: { [Op.iLike]: `%${filters.search}%` } },
-                { content: { [Op.iLike]: `%${filters.search}%` } }
+                { content: { [Op.iLike]: `%${filters.search}%` } },
+                { metaKeywords: { [Op.iLike]: `%${filters.search}%` } }
             ];
         }
     }

@@ -157,6 +157,7 @@ const PageEditPage = () => {
     linkPlacement: '',
     metaTitle: '',
     metaDescription: '',
+    metaKeywords: '',
     bannerUrl: '',
     status: 'draft',
     sortOrder: 0,
@@ -179,6 +180,7 @@ const PageEditPage = () => {
             linkPlacement: page.linkPlacement || '',
             metaTitle: page.metaTitle || '',
             metaDescription: page.metaDescription || '',
+            metaKeywords: page.metaKeywords || '',
             bannerUrl: page.bannerUrl || '',
             status: page.status || 'draft',
             sortOrder: page.sortOrder || 0,
@@ -424,6 +426,16 @@ const PageEditPage = () => {
               value={formData.metaDescription}
               onChange={handleInputChange}
               placeholder="Brief description for search engines (150–160 chars recommended)"
+              sx={{ mb: 2 }}
+            />
+            <TextField
+              fullWidth
+              label="Meta Keywords"
+              name="metaKeywords"
+              value={formData.metaKeywords}
+              onChange={handleInputChange}
+              inputProps={{ maxLength: 500 }}
+              helperText="Separate keywords with commas"
             />
           </Paper>
         </Grid>

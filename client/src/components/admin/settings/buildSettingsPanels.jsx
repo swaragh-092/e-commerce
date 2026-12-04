@@ -129,7 +129,7 @@ export default function buildSettingsPanels(ctx) {
             {field('seo.titleSuffix', 'Title Suffix', 'text', { helperText: 'Leave blank to append the configured store name.' })}
             {field('seo.defaultTitle', 'Default Home Title', 'text', { helperText: 'Title for the homepage if no override exists.' })}
             {field('seo.defaultDescription', 'Default Meta Description', 'text', { multiline: true, rows: 3 })}
-            {field('seo.defaultKeywords', 'Default Keywords (Internal)', 'text', { helperText: 'Separated by commas. Used for internal search fallback.' })}
+            {field('seo.defaultKeywords', 'Default Keywords', 'text', { helperText: 'Comma-separated fallback metadata for pages with no saved keywords.' })}
             {field('seo.canonicalBaseUrl', 'Canonical Base URL', 'text', { placeholder: 'https://example.com', helperText: 'Crucial for automatic canonical URL generation. Include https://' })}
             {imageField('seo.defaultOgImage', 'Default Social Share Image')}
             <Divider sx={{ my: 2 }} />

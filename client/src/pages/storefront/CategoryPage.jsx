@@ -250,6 +250,7 @@ const CategoryPage = () => {
     if (!loading && notFound) {
         return (
             <Container maxWidth="md" sx={{ py: 10, textAlign: 'center' }}>
+                <PageSEO title="Category not found" type="noindex" />
                 <Typography variant="h4" fontWeight={700} gutterBottom>Category Not Found</Typography>
                 <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
                     The category you're looking for doesn't exist or has been removed.
@@ -302,6 +303,7 @@ const CategoryPage = () => {
             <PageSEO
                 title={category?.metaTitle || pageTitle}
                 description={category?.metaDescription || category?.description}
+                keywords={category?.metaKeywords}
                 image={category?.ogImage || category?.bannerImage || category?.image}
                 url={categoryUrl}
                 type="collection"

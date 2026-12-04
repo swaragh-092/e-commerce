@@ -9,12 +9,10 @@ const categoryService = require('../category/category.service');
 const pageService = require('../page/page.service');
 const { sanitizePageContent } = require('../../middleware/sanitize.middleware');
 const featureGate = require('../../middleware/featureGate.middleware');
-const settings = require('../settings/settings.service');
 const galleries = require('../gallery/gallery.service');
 const { success, error } = require('../../utils/response');
 const logger = require('../../utils/logger');
 const AppError = require('../../utils/AppError');
-const { isBrandVisible } = require('../../utils/brandVisibility');
 const seo = require('./seo.service');
 const { pages, siteName, pagePath, resolve, resolveApprovedCopy } = require('../../../../demo-orbis-seeds-v1-html/js/seo-routes');
 
@@ -60,7 +58,10 @@ function mountOrbiStorefront(app) {
     if (override?.canonicalUrl) {
       try {
         const canonical = new URL(override.canonicalUrl, publicUrl.origin);
-        if (['http:', 'https:'].includes(canonical.protocol)) return canonical.href === absolute(relative);
+        canonical.hash = '';
+        if (['http:', 'https:'].includes(canonical.protocol) && !canonical.username && !canonical.password) {
+          return canonical.href === absolute(relative);
+        }
       } catch { /* Invalid overrides fall back to the storefront URL. */ }
     }
     return true;
@@ -175,14 +176,6 @@ function mountOrbiStorefront(app) {
       defaults, entity, kind: route.kind, noIndex,
       publicPath: canonical.pathname + canonical.search, override,
     });
-    if (data.productData) {
-      const { features } = await settings.getFeatures();
-      if (!isBrandVisible(features)) data.productData.brand = '';
-      if (features.pricing === false || features.showPrice === false) {
-        data.productData.price = null;
-        for (const variant of data.productData.variants) variant.price = null;
-      }
-    }
     if (data.canonicalUrl && collection) {
       const [name, href] = collection;
       data.breadcrumbs = [
@@ -218,6 +211,7 @@ function mountOrbiStorefront(app) {
     }
     const parsed = new URL(target, 'http://localhost');
     try {
+      if (!(await featureGate.getResolvedFeature('seo'))) return error(res, 'SEO is disabled', 403, 'FEATURE_DISABLED');
       const route = resolve(parsed.pathname.slice(1) || 'index.html', parsed.searchParams);
       const { data } = await getPageMetadata(route);
       if (!data || route.missing) return error(res, 'Page not found', 404, 'NOT_FOUND');
@@ -227,12 +221,19 @@ function mountOrbiStorefront(app) {
     }
   });
 
-  router.get('/robots.txt', (req, res) => {
-    res.type('text/plain').send('User-agent: *\nDisallow: /api/\nDisallow: /admin/\n\nSitemap: ' + absolute('sitemap.xml') + '\n');
+  router.get('/robots.txt', async (req, res, next) => {
+    try {
+      const enabled = await featureGate.getResolvedFeature('seo');
+      const sitemap = enabled ? '\nSitemap: ' + absolute('sitemap.xml') + '\n' : '';
+      res.type('text/plain').send('User-agent: *\nDisallow: /api/\nDisallow: /admin/\n' + sitemap);
+    } catch (err) {
+      next(err);
+    }
   });
 
   router.get('/sitemap.xml', async (req, res, next) => {
     try {
+      if (!(await featureGate.getResolvedFeature('seo'))) return res.sendStatus(404);
       const [blogsEnabled, galleriesEnabled] = await Promise.all([featureGate.getResolvedFeature('blogs'), featureGate.getResolvedFeature('gallery')]);
       const [products, categories, posts, albums, cmsPages, overrides] = await Promise.all([
         Product.findAll({ where: { status: 'published', isEnabled: true }, attributes: ['slug', 'updatedAt'] }),
@@ -285,7 +286,9 @@ function mountOrbiStorefront(app) {
       let data;
       let cms;
       let cmsLinks = '';
+      let seoEnabled = false;
       try {
+        seoEnabled = await featureGate.getResolvedFeature('seo');
         const result = await getPageMetadata(route);
         data = result.data;
         if (result.page) cms = cmsMarkup(result.page);
@@ -306,12 +309,13 @@ function mountOrbiStorefront(app) {
       }
       const html = await readFile(path.join(directory, status === 404 ? 'error.html' : route.file), 'utf8');
       const head = seo.buildHead(data);
-      const tags = head.tags.replace(/<(meta|link|script) /g, '<$1 data-orbi-seo ');
+      const tags = seoEnabled ? head.tags.replace(/<(meta|link|script) /g, '<$1 data-orbi-seo ')
+        : data.noIndex ? '<meta name="robots" content="noindex, nofollow">' : '';
       const rendered = status !== 503 ? '<meta name="orbi-seo-rendered" content="true">' : '';
       const boot = `<script>var API_URL=${JSON.stringify(apiOrigin + '/api/')};var APP_URL=${JSON.stringify(apiOrigin + '/')};</script>`;
-      const preview = status === 200 && !['general', 'page'].includes(route.kind)
+      const preview = seoEnabled && status === 200 && !['general', 'page'].includes(route.kind)
         ? `<noscript><section><h2>${escape(data.productData?.name || data.title)}</h2><p>${escape(data.description)}</p>
-          ${data.ogImage ? `<img src="${escape(data.ogImage)}" alt="${escape(data.ogImageAlt || data.title)}" style="max-width: min(100%, 320px)">` : ''}
+          ${data.ogImage ? `<img src="${escape(data.ogImage)}" alt="${escape(data.ogImageAlt || data.title)}"${data.ogImageTitle ? ` title="${escape(data.ogImageTitle)}"` : ''} style="max-width: min(100%, 320px)">` : ''}
           <p><a href="sitemap.html">Browse the Orbi Seeds site map</a></p></section></noscript>` : '';
       res.set('Cache-Control', 'no-store');
       // These legacy storefront templates use inline scripts and styles, unlike the API and React client.
@@ -323,7 +327,7 @@ function mountOrbiStorefront(app) {
       ].join('; '));
       if (data.noIndex) res.set('X-Robots-Tag', 'noindex, nofollow');
       res.status(status).type('html').send(html
-        .replace(/<!-- orbi-seo-start -->[\s\S]*?<!-- orbi-seo-end -->/, () => `<title>${escape(head.title)}</title>\n${tags}\n${rendered}\n${boot}`)
+        .replace(/<!-- orbi-seo-start -->[\s\S]*?<!-- orbi-seo-end -->/, () => `<title>${escape(seoEnabled ? head.title : fallback(route).title)}</title>\n${tags}\n${rendered}\n${boot}`)
         .replace('<!-- orbi-seo-preview -->', () => preview)
         .replace('<!-- orbi-cms-links -->', () => cmsLinks)
         .replace('<!-- orbi-cms-banner -->', () => cms?.banner || '')

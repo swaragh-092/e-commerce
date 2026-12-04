@@ -58,7 +58,7 @@ export function TemplatePanels({ variant, title, blocks, renderPanel }) {
 export function TemplateGallery({ props, blocks }) {
   const [selected, setSelected] = useState(null);
   const images = blocks.filter((block) => block.enabled !== false).map(({ id, props: image }) => ({
-    id, src: getStorefrontHref(image?.image), alt: image?.alt,
+    id, src: getStorefrontHref(image?.image), alt: image?.alt, title: image?.imageTitle || image?.title,
   })).filter(({ src }) => src);
   const index = images.findIndex(({ id }) => id === selected);
   const current = images[index];
@@ -71,9 +71,9 @@ export function TemplateGallery({ props, blocks }) {
       <Box className={mosaic ? 'editorial-gallery-mosaic' : undefined} sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: {
         xs: 'repeat(2, minmax(0, 1fr))', md: `repeat(${Number(props.columns) || 3}, minmax(0, 1fr))`,
       } }}>
-        {images.map(({ id, src, alt }, imageIndex) => (
+        {images.map(({ id, src, alt, title }, imageIndex) => (
           <Button key={id} aria-label={`View ${alt || `photo ${imageIndex + 1}`}`} onClick={() => setSelected(id)} sx={{ p: 0 }}>
-            <Box component="img" src={src} alt={alt || ''} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)}
+            <Box component="img" src={src} alt={alt || ''} title={title || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)}
               sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 1 }} />
           </Button>
         ))}
@@ -83,9 +83,9 @@ export function TemplateGallery({ props, blocks }) {
           if (event.key === 'ArrowLeft') change(-1);
           if (event.key === 'ArrowRight') change(1);
         }}>
-        <DialogTitle>{current.alt || `Photo ${index + 1}`}</DialogTitle>
+        <DialogTitle>{current.title || current.alt || `Photo ${index + 1}`}</DialogTitle>
         <DialogContent>
-          <Box component="img" src={current.src} alt={current.alt || ''} onError={onImageError(PLACEHOLDER_PRODUCT)}
+          <Box component="img" src={current.src} alt={current.alt || ''} title={current.title || undefined} onError={onImageError(PLACEHOLDER_PRODUCT)}
             sx={{ display: 'block', width: '100%', mx: 'auto', maxHeight: '70vh', objectFit: 'contain' }} />
         </DialogContent>
         <DialogActions>

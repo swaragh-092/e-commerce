@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Box, CardMedia, Grid } from '@mui/material';
 import OpenInFullRoundedIcon from '@mui/icons-material/OpenInFullRounded';
-import { getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { getImageText, getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import ProductImageViewer from './ProductImageViewer';
 
 function followImagePointer(event) {
@@ -17,7 +17,7 @@ function resetImageZoom(event) {
   event.currentTarget.removeAttribute('data-zooming');
 }
 
-const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnailAlignment = 'horizontal', productName, mediaFit = 'contain', wideGallery = false }) => {
+const ProductImages = ({ images, variantImages = [], variantMedia, selectedVariantId, thumbnailAlignment = 'horizontal', productName, mediaFit = 'contain', wideGallery = false }) => {
   const imageKey = (img) => img.id || img.mediaId || img.media?.id || img.url;
   const isVertical = thumbnailAlignment === 'vertical';
   const cover = mediaFit === 'cover';
@@ -33,7 +33,8 @@ const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnai
   const productLevelVariantImages = selectedVariantId
     ? productImages.filter((img) => img.variantId === selectedVariantId)
     : [];
-  const rawVariantImages = variantImages?.length ? variantImages : productLevelVariantImages;
+  const rawVariantImages = variantImages?.length ? variantImages : productLevelVariantImages.length
+    ? productLevelVariantImages : variantMedia?.url ? [variantMedia] : [];
   const selectedVariantImages = [...rawVariantImages]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
     .map((img) => ({ ...img, scope: 'variant', url: getMediaUrl(img.url || img.media?.url) || PLACEHOLDER_PRODUCT }));
@@ -52,6 +53,8 @@ const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnai
   const [viewerOpen, setViewerOpen] = useState(false);
   const canPreview = selectedImage !== PLACEHOLDER_PRODUCT && selectedImage !== failedImage;
   const displayedImage = canPreview ? selectedImage : PLACEHOLDER_PRODUCT;
+  const activeImage = canPreview ? sortedImages.find((image) => image.url === displayedImage) : null;
+  const fallbackAlt = productName || 'Product image';
   const viewerImages = sortedImages.filter(({ url }, index) => url !== PLACEHOLDER_PRODUCT && url !== failedImage
     && index === sortedImages.findIndex((image) => image.url === url));
 
@@ -117,7 +120,7 @@ const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnai
               <CardMedia
                 component="img"
                 image={img.url}
-                alt={`${productName || 'Product'} thumbnail${img.scope === 'variant' ? ' (variant)' : ''}`}
+                {...getImageText(img, fallbackAlt)}
                 loading="lazy"
                 decoding="async"
                 onError={onImageError(PLACEHOLDER_PRODUCT)}
@@ -177,7 +180,7 @@ const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnai
         <CardMedia
           component="img"
           image={displayedImage}
-          alt={productName || 'Product image'}
+          {...getImageText(activeImage, fallbackAlt)}
           loading="eager"
           fetchpriority="high"
           onError={canPreview ? () => setFailedImage(selectedImage) : undefined}
@@ -238,7 +241,7 @@ const ProductImages = ({ images, variantImages = [], selectedVariantId, thumbnai
                 <CardMedia
                   component="img"
                   image={img.url}
-                  alt={`${productName || 'Product'} thumbnail${img.scope === 'variant' ? ' (variant)' : ''}`}
+                  {...getImageText(img, fallbackAlt)}
                 loading="lazy"
                 decoding="async"
                   sx={{

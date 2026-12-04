@@ -9,14 +9,18 @@
         });
     };
     C.imageAlt = function (image, fallback) {
-        var mediaAlt = image && image.media && image.media.alt;
-        if (typeof mediaAlt === 'string' && mediaAlt.trim()) return mediaAlt.trim();
-        var imageAlt = typeof image?.alt === 'string' ? image.alt.trim() : '';
-        // Older product records copied the upload's filename into the alt field.
-        if (imageAlt && !/\.(?:avif|gif|heic|heif|ico|jpe?g|png|svg|tiff?|webp)$/i.test(imageAlt) && !/^product image$/i.test(imageAlt)) {
-            return imageAlt;
-        }
-        return (fallback || '').trim();
+        // Older records used the upload filename or a generic placeholder as alt text.
+        var values = [image?.media?.alt, image?.alt].map(function (alt) {
+            return typeof alt === 'string' ? alt.trim() : '';
+        });
+        return values.find(function (alt) {
+            return alt && !/\.(?:avif|gif|heic|heif|ico|jpe?g|png|svg|tiff?|webp)$/i.test(alt) && !/^product image$/i.test(alt);
+        }) || (fallback || '').trim();
+    };
+    C.imageTitle = function (image) {
+        return [image?.media?.title, image?.title].find(function (title) {
+            return typeof title === 'string' && title.trim();
+        })?.trim() || '';
     };
     C.imageUrl = function (url) {
         if (typeof url !== 'string' || !url.trim()) return 'images/orbi-seeds-logo.png';
@@ -110,6 +114,7 @@
             id: String(product.id), name: product.name || 'Product', type: product.type,
             variantId: variant ? variant.id : null, variantLabel: variantLabel, sku: (variant && variant.sku) || product.sku || '',
             image: C.imageUrl(image && (image.url || image.media.url)),
+            imageTitle: C.imageTitle(image),
             imageAlt: C.imageAlt(image, (product.name || 'Product') + (variantLabel ? ' — ' + variantLabel : '')),
             slug: product.slug || '', categorySlug: (product.categories && product.categories[0] && product.categories[0].slug) || (product.category && product.category.slug) || '',
             unit: product.unit || (unitRow && (unitRow.customValue || C.valueLabel(unitRow.value, unitRow.attribute))) || '', quantity: 1
@@ -280,6 +285,8 @@
             var line = C.line(product, variant);
             image.src = line.image;
             image.alt = line.imageAlt;
+            if (line.imageTitle) image.title = line.imageTitle;
+            else image.removeAttribute('title');
             if (variable && !variants.length) status.textContent = 'No options are currently available for this product.';
             else if (!ready) status.textContent = requestedVariant && !preselected ? 'The saved option is no longer available. Choose another option.' : '';
             else {

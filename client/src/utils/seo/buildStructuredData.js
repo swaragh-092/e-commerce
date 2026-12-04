@@ -98,7 +98,7 @@ const getReviews = (visibleReviews) => (Array.isArray(visibleReviews) ? visibleR
     const firstName = cleanText(review?.User?.firstName || review?.user?.firstName);
     const lastName = cleanText(review?.User?.lastName || review?.user?.lastName);
     const authorName = [firstName, lastName].filter(Boolean).join(' ');
-    if (!authorName || rating < 1 || rating > 5 || (!body && !title)) return null;
+    if (!authorName || !Number.isFinite(rating) || rating < 1 || rating > 5 || (!body && !title)) return null;
     const createdAt = review?.createdAt ? new Date(review.createdAt) : null;
     return {
       '@type': 'Review',

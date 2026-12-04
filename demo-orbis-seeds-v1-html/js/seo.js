@@ -49,7 +49,9 @@
         const image = mediaUrl(entity && (entity.ogImage || (mainImage && mainImage.url) || entity.bannerImage || entity.bannerUrl || entity.image))
             || (product && product.image !== 'images/orbi-seeds-logo.png' ? new URL(product.image, storefront).href : '')
             || (pageImage ? new URL('images/' + pageImage, storefront).href : '');
-        const imageAlt = (entity && !entity.ogImage && ((mainImage && mainImage.alt) || (product && product.imageAlt))) || name || routes.siteName;
+        const imageAlt = (image === mediaUrl(mainImage?.url) && mainImage?.alt?.trim())
+            || (product && image === new URL(product.image, storefront).href && product.imageAlt)
+            || name || routes.siteName;
         const type = route.kind === 'blog' && entity ? 'article' : route.kind === 'product' && entity ? 'product' : 'website';
         const schemaType = { product: 'Product', blog: 'BlogPosting', category: 'CollectionPage', gallery: 'ImageGallery' }[entity && route.kind] || pageType || 'WebPage';
         let publicPath = route.publicPath;
@@ -60,7 +62,7 @@
         }
         const canonical = new URL(publicPath, storefront).href;
         const tags = [];
-        const noIndex = route.noIndex || (route.kind === 'page' && !entity);
+        const noIndex = route.noIndex || (route.kind !== 'general' && !entity);
         function meta(attribute, key, content) {
             if (!content) return;
             const element = document.createElement('meta');

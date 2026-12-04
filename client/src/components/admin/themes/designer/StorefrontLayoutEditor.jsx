@@ -18,7 +18,7 @@ import { PRODUCT_LAYOUT_OPTIONS } from '../../../../utils/designRegistry';
 import { createDesignBlock, createEmptyDesign, findBlock, getLayoutBlockLabel, getStorefrontHref, isDesignPageSlug, PAGE_BANNER_SELECTION, registry } from '../../../../utils/storefrontDesign';
 
 const humanize = (value) => value.replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
-const contentFields = new Set(['title', 'text', 'label', 'linkPrefix', 'url', 'image', 'alt', 'caption', 'part', 'address', 'email', 'phone', 'contactLinks', 'socialIcon', 'statValue', 'menuSource', 'footerPageGroup']);
+const contentFields = new Set(['title', 'text', 'label', 'linkPrefix', 'url', 'image', 'alt', 'imageTitle', 'caption', 'part', 'address', 'email', 'phone', 'contactLinks', 'socialIcon', 'statValue', 'menuSource', 'footerPageGroup']);
 const builtInLayoutBlocks = new Set(['native-header', 'native-announcement', 'native-footer', 'page-content']);
 
 function copyLayoutBlock(block, keepAnchors = false) {
@@ -88,7 +88,7 @@ export function LayoutField({ definition, value, onChange, choices, imagePreview
       {showAddress && input}
       {libraryOpen && <MediaPicker open title="Choose storefront image" onClose={() => setLibraryOpen(false)}
         onSelect={([media]) => {
-          if (media?.url) onChange(media.url);
+          if (media?.url) onChange(media.url, undefined, media);
           setLibraryOpen(false);
         }} />}
     </Stack>
@@ -157,8 +157,15 @@ function BlockLevel({ blocks, onChange, document, area, activePart, onMakePatter
     return (
       <BlockInspector key={id} block={block} region={area} document={document} fields={fields} choices={parts}
         childrenEditor={children} insertRequest={insertRequest}
-        onFieldChange={(key, value, session) => {
+        onFieldChange={(key, value, session, media) => {
           const next = { ...props };
+          if (key === 'image' && media) {
+            for (const [field, text] of [['alt', media.alt], ['imageTitle', media.title]]) {
+              if (!spec.fields.includes(field)) continue;
+              if (text?.trim()) next[field] = text.trim().slice(0, registry.fields[field].max);
+              else delete next[field];
+            }
+          }
           if (value) next[key] = value;
           else delete next[key];
           edit({ props: next }, session);
@@ -318,7 +325,7 @@ export function BlockInspector({ block, region, document, fields = [], choices, 
       required: key === 'part',
     }}
     value={block.props?.[key]} choices={key === 'part' ? choices : undefined}
-    onChange={(value, session) => onFieldChange(key, value, session)} />;
+    onChange={(value, session, media) => onFieldChange(key, value, session, media)} />;
 
   return (
     <Stack spacing={1.5}>

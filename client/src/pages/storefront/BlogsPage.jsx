@@ -21,7 +21,7 @@ import { Link as RouterLink, useMatch, useSearchParams } from 'react-router-dom'
 import PageSEO from '../../components/common/PageSEO';
 import EditorialPageBanner, { usePageContentDesign } from '../../components/storefront/EditorialPageBanner';
 import BlogService from '../../services/blogService';
-import { getMediaUrl } from '../../utils/media';
+import { getImageText, getMediaUrl } from '../../utils/media';
 import { useSettings } from '../../hooks/useSettings';
 
 const formatDate = (value) => {
@@ -186,12 +186,15 @@ const BlogsPage = () => {
                   }}
                 >
                   <Box
+                    {...(post.featuredImage?.url && {
+                      component: 'img', src: getMediaUrl(post.featuredImage.url), loading: 'lazy',
+                      ...getImageText(post.featuredImage, post.title),
+                    })}
                     sx={{
                       height: isListLayout ? { xs: 220, md: '100%' } : isMasonryLayout ? 280 : 220,
                       minHeight: isListLayout ? { md: 260 } : undefined,
-                      background: post.featuredImage?.url
-                        ? `url(${getMediaUrl(post.featuredImage.url)}) center/cover no-repeat`
-                        : 'linear-gradient(135deg, #d8ecef 0%, #f1dfc3 100%)',
+                      display: 'block', width: '100%', objectFit: 'cover',
+                      background: 'linear-gradient(135deg, #d8ecef 0%, #f1dfc3 100%)',
                     }}
                   />
                   <CardContent sx={{ p: 3, display: 'flex', flexDirection: 'column', height: isListLayout ? '100%' : isMasonryLayout ? 'auto' : 'calc(100% - 220px)' }}>

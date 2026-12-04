@@ -107,7 +107,7 @@ export function ProductCard({ product, listing = false, bottle = false }) {
   return <article className={listing ? 'decant-card-item' : `product-card${bottle ? ' bottle-card' : ''}`}>
     <div className="tst-card-media">
       <Link className={listing ? 'decant-card-thumb' : 'product-thumb'} to={info.href}>
-        <img src={info.image} alt={product.name} loading="lazy" />
+        <img src={info.image} {...info.imageText} loading="lazy" />
       </Link>
       <div className="tst-card-actions">
         {enableWishlist && <button type="button" className={listing ? 'decant-wishlist-toggle' : 'btn-wishlist'}
@@ -143,7 +143,7 @@ export function QuickView({ product, onClose, bottle }) {
     <div className="quickview-box">
       <button className="modal-close-btn" type="button" aria-label="Close quick view" onClick={onClose}>×</button>
       <div className="quickview-grid">
-        <div className="quickview-img-col"><div className="quickview-img-wrap"><img src={info.image} alt={product.name} /></div></div>
+        <div className="quickview-img-col"><div className="quickview-img-wrap"><img src={info.image} {...info.imageText} /></div></div>
         <div className="quickview-info-col">
           <span className="qv-brand">{info.brand}</span>
           <h3 className="qv-title">{product.name}</h3>

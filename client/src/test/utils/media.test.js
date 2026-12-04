@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  getImageText,
   getMediaUrl,
   PLACEHOLDER_PRODUCT,
   PLACEHOLDER_CATEGORY,
@@ -9,6 +10,14 @@ import {
 } from '../../utils/media';
 
 describe('media utils and placeholder defaults', () => {
+  it('prefers saved image text and filters filename and blank alt values', () => {
+    expect(getImageText({ alt: 'Merchant alt', media: { alt: '  View of the dial ', title: ' Side view ' } }, 'Watch'))
+      .toEqual({ alt: 'View of the dial', title: 'Side view' });
+    expect(getImageText({ alt: 'Merchant alt', media: { alt: 'filename.png', title: '   ' } }, 'Watch'))
+      .toEqual({ alt: 'Merchant alt', title: undefined });
+    expect(getImageText({ alt: 'Product image' }, 'Watch')).toEqual({ alt: 'Watch', title: undefined });
+    expect(getImageText(null)).toEqual({ alt: '', title: undefined });
+  });
   it('defines correct placeholder defaults for products, categories, and brands', () => {
     expect(PLACEHOLDER_PRODUCT).toBe('/product-placeholder.svg');
     expect(PLACEHOLDER_CATEGORY).toBe('/category-placeholder.svg');

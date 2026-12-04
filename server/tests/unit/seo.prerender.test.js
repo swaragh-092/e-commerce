@@ -142,7 +142,7 @@ describe('SEO Pre-rendering & Crawler Support', () => {
         headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36' },
         query: {},
       };
-      const res = { setHeader: vi.fn(), status: vi.fn().mockReturnThis(), send: vi.fn() };
+      const res = { vary: vi.fn(), setHeader: vi.fn(), status: vi.fn().mockReturnThis(), send: vi.fn() };
       const next = vi.fn();
 
       await crawlerPrerender(req, res, next);
@@ -173,6 +173,7 @@ describe('SEO Pre-rendering & Crawler Support', () => {
         query: {},
       };
       const res = {
+        vary: vi.fn(),
         setHeader: vi.fn(),
         status: vi.fn().mockReturnThis(),
         send: vi.fn(),

@@ -17,7 +17,7 @@ import PageSEO from '../../components/common/PageSEO';
 import EditorialPageBanner, { usePageContentDesign } from '../../components/storefront/EditorialPageBanner';
 import { TemplateGallery } from '../../components/storefront/TemplateContentBlocks';
 import BlogService from '../../services/blogService';
-import { getMediaUrl } from '../../utils/media';
+import { getImageText, getMediaUrl } from '../../utils/media';
 import { useSettings } from '../../hooks/useSettings';
 
 const formatDate = (value) => {
@@ -74,6 +74,7 @@ const BlogDetailPage = () => {
   if (!loading && !post) {
     return (
       <Container maxWidth="md" sx={{ py: 10, textAlign: 'center' }}>
+        <PageSEO title="Article not found" type="noindex" />
         <Typography variant="h4" component="h1" fontWeight={800} gutterBottom>
           {resources ? 'Resource not found' : 'Blog post not found'}
         </Typography>
@@ -100,6 +101,8 @@ const BlogDetailPage = () => {
       <PageSEO
         title={post?.metaTitle || post?.title || 'Blog'}
         description={seoDescription}
+        keywords={post?.metaKeywords}
+        url={post?.slug ? `/blogs/${encodeURIComponent(post.slug)}` : undefined}
         image={heroImage || undefined}
         type="article"
         articlePublishedTime={post?.publishedAt}
@@ -149,11 +152,16 @@ const BlogDetailPage = () => {
                 p: { xs: 3, md: 6 },
                 display: 'flex',
                 alignItems: 'flex-end',
-                background: `linear-gradient(to top, rgba(0,0,0,0.72), rgba(0,0,0,0.16)), url(${heroImage}) center/cover no-repeat`,
+                position: 'relative',
+                overflow: 'hidden',
                 color: '#fff',
               }}
             >
-              <Box sx={{ maxWidth: 880 }}>
+              <Box component="img" src={heroImage} {...getImageText(post.featuredImage, post.title)}
+                sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+              <Box aria-hidden="true" sx={{ position: 'absolute', inset: 0,
+                background: 'linear-gradient(to top, rgba(0,0,0,0.72), rgba(0,0,0,0.16))' }} />
+              <Box sx={{ position: 'relative', maxWidth: 880 }}>
                 <Typography variant="h2" component={editorial ? 'h2' : 'h1'} fontWeight={900} sx={{ mb: 2, lineHeight: 1.05 }}>
                   {post.title}
                 </Typography>
@@ -191,11 +199,12 @@ const BlogDetailPage = () => {
 
               {heroImage ? (
                 <Box
+                  component="img" src={heroImage} {...getImageText(post.featuredImage, post.title)}
                   sx={{
                     height: { xs: 260, md: 480 },
                     borderRadius: 4,
                     mb: 5,
-                    background: `url(${heroImage}) center/cover no-repeat`,
+                    display: 'block', width: '100%', objectFit: 'cover',
                     border: '1px solid',
                     borderColor: 'divider',
                   }}
@@ -230,7 +239,7 @@ const BlogDetailPage = () => {
 
           {post.gallery?.items?.length ? (editorial ? (
             <Box sx={{ mt: 6 }}><TemplateGallery props={{ title: post.gallery.title || 'Gallery', columns: '3' }}
-              blocks={post.gallery.items.map(({ id, media }) => ({ id, props: { image: getMediaUrl(media?.url), alt: media?.alt || media?.caption || post.title } }))} /></Box>
+              blocks={post.gallery.items.map(({ id, media }) => ({ id, props: { image: getMediaUrl(media?.url), ...getImageText(media, media?.caption || post.title) } }))} /></Box>
           ) : (
             <Box sx={{ mt: 6 }}>
               <Typography variant="h5" component="h2" fontWeight={700} sx={{ mb: 2.5 }}>
@@ -257,7 +266,7 @@ const BlogDetailPage = () => {
                     <Box
                       component="img"
                       src={getMediaUrl(item.media?.url)}
-                      alt={item.media?.alt || item.media?.caption || post.title}
+                      {...getImageText(item.media, item.media?.caption || post.title)}
                       sx={{ width: '100%', height: 240, objectFit: 'cover', display: 'block' }}
                     />
                     {item.media?.caption ? (

@@ -457,7 +457,8 @@ function renderProducts(products, contentContainer, listContainer, requestedProd
         const metadata = ' data-id="' + esc(product.id) + '" data-name="' + esc(product.name) + '" data-image="' + esc(finalImageUrl) + '" data-slug="' + esc(productSlug) + '" data-category="' + esc(categorySlug) + '" data-unit="' + esc(productUnit) + '"';
         productDiv.innerHTML =
             '<div class="products">' +
-            '<div class="products-left"><img src="' + esc(finalImageUrl) + '" alt="' + esc(productLine.imageAlt) + '" loading="lazy"></div>' +
+            '<div class="products-left"><img src="' + esc(finalImageUrl) + '" alt="' + esc(productLine.imageAlt) + '"' +
+                (productLine.imageTitle ? ' title="' + esc(productLine.imageTitle) + '"' : '') + ' loading="lazy"></div>' +
             '<div class="products-right">' +
             '<button type="button" class="wishlist-heart-btn"' + metadata + ' aria-label="Add to wishlist" aria-pressed="false" title="Add to wishlist">&#9825;</button>' +
             '<h3><a href="products.html?slug=' + encodeURIComponent(productSlug) + '">' + esc(product.name) + '</a></h3>' + attributesHtml +

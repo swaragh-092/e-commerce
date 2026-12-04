@@ -20,8 +20,13 @@ const tagService = require('../product/tag.service');
 const { isGalleryPath, normalizeSeoPath } = require('./seoPaths');
 const { isDesignPageSlug, registry: designRegistry } = require('../settings/storefrontDesign');
 const { parseSchemaOverride } = require('./schemaOverride');
-const { buildFeatures } = require('../../config/modes');
 const featureGate = require('../../middleware/featureGate.middleware');
+const settingsService = require('../settings/settings.service');
+const galleryService = require('../gallery/gallery.service');
+const { getCategoryAncestors } = require('../category/category.service');
+const { getPopulatedCategoryIds } = require('../category/category.visibility');
+const utilityPageTitles = require('../../../../shared/storefront-noindex.json');
+const { isBrandVisible } = require('../../utils/brandVisibility');
 const { getEffectivePrice, getVariantUnitPrice, isSaleActive, resolveSaleLabel } = require('../product/product.pricing');
 const AppError = require('../../utils/AppError');
 
@@ -37,8 +42,8 @@ const cmsPagePath = (slug, design) => isCmsPageSlug(slug) && !Object.hasOwn(desi
 const publicSeoFields = (override) => {
   const data = typeof override?.toJSON === 'function' ? override.toJSON() : override;
   return Object.fromEntries(['metaTitle', 'metaDescription', 'metaKeywords', 'ogImage', 'canonicalUrl', 'noIndex']
-    .filter((key) => data?.[key] != null && data[key] !== '')
-    .map((key) => [key, data[key]]));
+    .filter((key) => data?.[key] != null && (typeof data[key] !== 'string' || data[key].trim()))
+    .map((key) => [key, typeof data[key] === 'string' ? data[key].trim() : data[key]]));
 };
 
 function escapeHtml(string) {
@@ -85,6 +90,18 @@ const toAbsoluteUrl = (baseUrl, pathname) => {
   }
 };
 
+function resolveWebUrl(value, baseUrl, { stripFragment = false } = {}) {
+  if (!value?.trim()) return '';
+  try {
+    const url = new URL(value, baseUrl);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
+    if (stripFragment) url.hash = '';
+    return url.href;
+  } catch (_) {
+    return '';
+  }
+}
+
 async function getPublishedDesign() {
   const row = await Setting.findOne({ where: { group: designRegistry.group, key: designRegistry.key } });
   return row?.value?.schemaVersion === designRegistry.version ? row.value : null;
@@ -111,38 +128,29 @@ class SeoService {
   async generateSitemap() {
     const defaults = await this._getGlobalDefaults();
     const clientUrl = getPublicBaseUrl(defaults);
-    const featureRows = await Setting.findAll({ where: { group: 'features' } });
-    const modeRow = await Setting.findOne({ where: { group: 'general', key: 'mode' } });
-    const databaseFeatures = Object.fromEntries(featureRows.map((row) => [row.key, row.value === true || row.value === 'true']));
-    const features = buildFeatures(databaseFeatures, modeRow?.value || 'ecommerce');
+    const { features, visibility } = await settingsService.getFeatures();
     const products = await Product.findAll({
       where: { status: 'published', isEnabled: true },
       attributes: ['slug', 'updatedAt']
     });
 
-    const categories = await Category.findAll({
-      attributes: ['slug', 'updatedAt'],
-      include: [{
-        model: Product,
-        as: 'products',
-        attributes: [],
-        through: { attributes: [] },
-        where: { status: 'published', isEnabled: true },
-        required: true,
-      }],
-      distinct: true,
-    });
-    const overrides = await SeoOverride.findAll({ attributes: ['path', 'updatedAt', 'noIndex'] });
-    const overridePaths = new Set(overrides.map((item) => item.path));
-    const noIndexPaths = new Set(overrides.filter((item) => item.noIndex).map((item) => item.path));
+    const categories = await Category.findAll({ attributes: ['id', 'parentId', 'slug', 'updatedAt'], raw: true });
+    const populatedCategoryIds = categories.length ? await getPopulatedCategoryIds(categories) : new Set();
+    const overrides = await SeoOverride.findAll({ attributes: ['path', 'noIndex', 'canonicalUrl'] });
+    const overridesByPath = new Map(overrides.map((item) => [item.path, item]));
+    const seen = new Set();
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
     xml += `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
 
     // Static pages
-    const addUrl = (pathname, updatedAt = null, changefreq = 'weekly', priority = '0.5') => {
-      if (noIndexPaths.has(pathname)) return;
-      xml += `  <url>\n    <loc>${xmlEscape(toAbsoluteUrl(clientUrl, pathname))}</loc>\n`;
+    const addUrl = (pathname, updatedAt = null, changefreq = 'weekly', priority = '0.5', alias) => {
+      const override = overridesByPath.get(pathname) || overridesByPath.get(alias);
+      const url = toAbsoluteUrl(clientUrl, pathname);
+      const canonical = resolveWebUrl(override?.canonicalUrl, clientUrl, { stripFragment: true });
+      if (seen.has(url) || override?.noIndex || (canonical && canonical !== url)) return;
+      seen.add(url);
+      xml += `  <url>\n    <loc>${xmlEscape(url)}</loc>\n`;
       if (updatedAt) {
         const date = new Date(updatedAt);
         if (!Number.isNaN(date.getTime())) xml += `    <lastmod>${date.toISOString()}</lastmod>\n`;
@@ -151,17 +159,28 @@ class SeoService {
     };
     addUrl('/', null, 'daily', '1.0');
     addUrl('/products', null, 'daily', '0.8');
-    if (features.blogs) addUrl('/blogs', null, 'weekly', '0.6');
+    if (features.blogs) addUrl('/blogs', null, 'weekly', '0.6', '/resources');
     if (features.brands) addUrl('/brands', null, 'weekly', '0.6');
+    if (features.gallery) {
+      addUrl('/gallery');
+      const albums = await Gallery.findAll({
+        where: { isActive: true, isShowcase: true }, attributes: ['slug', 'updatedAt'],
+      });
+      for (const album of albums) addUrl(`/gallery/${encodeURIComponent(album.slug)}`, album.updatedAt);
+    }
+    if (visibility?.storefront?.pricing) addUrl('/sale');
 
     // Categories
     for (const category of categories) {
-      addUrl(`/category/${encodeURIComponent(category.slug)}`, category.updatedAt, 'weekly', '0.7');
+      if (populatedCategoryIds.has(category.id)) {
+        addUrl(`/category/${encodeURIComponent(category.slug)}`, category.updatedAt, 'weekly', '0.7');
+      }
     }
 
     // Products
     for (const product of products) {
-      addUrl(`/products/${encodeURIComponent(product.slug)}`, product.updatedAt, 'weekly', '0.6');
+      const slug = encodeURIComponent(product.slug);
+      addUrl(`/products/${slug}`, product.updatedAt, 'weekly', '0.6', `/product/${slug}`);
     }
 
     const tags = await tagService.getPublicTags();
@@ -179,8 +198,7 @@ class SeoService {
       const design = await getPublishedDesign();
       for (const page of pages) {
         const pathname = cmsPagePath(page.slug, design);
-        if (!overridePaths.has(pathname) && noIndexPaths.has(legacyCmsPagePath(page.slug))) continue;
-        addUrl(pathname, page.updatedAt, 'monthly', '0.4');
+        addUrl(pathname, page.updatedAt, 'monthly', '0.4', legacyCmsPagePath(page.slug));
       }
       for (const slug of Object.keys(design?.pages || {}).filter(isDesignPageSlug)) addUrl(`/${slug}`, null, 'monthly', '0.4');
     }
@@ -189,7 +207,10 @@ class SeoService {
       where: { status: 'published', publishedAt: { [Op.lte]: new Date() } },
       attributes: ['slug', 'updatedAt', 'publishedAt'],
     }) : [];
-    for (const post of blogPosts) addUrl(`/blogs/${encodeURIComponent(post.slug)}`, post.updatedAt || post.publishedAt, 'monthly', '0.5');
+    for (const post of blogPosts) {
+      const slug = encodeURIComponent(post.slug);
+      addUrl(`/blogs/${slug}`, post.updatedAt || post.publishedAt, 'monthly', '0.5', `/resources/${slug}`);
+    }
 
     const brands = features.brands ? await Brand.findAll({
       where: { isActive: true },
@@ -218,17 +239,19 @@ class SeoService {
     robots += `Allow: /\n`;
     robots += `Disallow: /admin\n`;
     robots += `Disallow: /api\n`;
-    robots += `Disallow: /cart\n`;
-    robots += `Disallow: /checkout\n`;
-    robots += `\nSitemap: ${clientUrl}/sitemap.xml\n`;
+    if (await featureGate.getResolvedFeature('seo')) robots += `\nSitemap: ${clientUrl}/sitemap.xml\n`;
     return robots;
   }
 
   async getMetadataByPath(urlPath, context = {}) {
-    if (typeof urlPath !== 'string' || !urlPath.startsWith('/') || urlPath.startsWith('//')) {
+    if (typeof urlPath !== 'string' || !urlPath.startsWith('/') || urlPath.startsWith('//') || urlPath.includes('\\')) {
       throw new AppError('VALIDATION_ERROR', 400, 'A local page path is required.');
     }
     urlPath = normalizeSeoPath(urlPath);
+    const section = urlPath.toLowerCase().split('/')[1];
+    if (!context.entity && Object.hasOwn(utilityPageTitles, section)) {
+      return this._formatMetadata({ metaTitle: utilityPageTitles[section], noIndex: true }, 'utility', urlPath);
+    }
     // Validate public visibility before resolving overrides for tag URLs.
     let tag = null;
     if (urlPath.startsWith('/tags/')) {
@@ -248,32 +271,34 @@ class SeoService {
       ...(typeof entity.toJSON === 'function' ? entity.toJSON() : entity), ...publicSeoFields(seoOverride),
       ...(context.noIndex && { noIndex: true }),
     }, type, context.publicPath ?? pathname, context.defaults || defaults);
-    const formatCmsPage = async (page, slug, design) => {
-      const pathname = cmsPagePath(slug, design);
-      const alternate = urlPath === pathname ? legacyCmsPagePath(slug) : pathname;
+    const formatAlias = async (entity, kind, pathname, alias, defaults = null) => {
+      const alternate = urlPath === pathname ? alias : pathname;
       const alternateOverride = context.override === undefined && alternate !== urlPath && (urlPath !== pathname || !override)
         ? await SeoOverride.findOne({ where: { path: alternate } }) : null;
-      return formatEntity(page, 'page', pathname, null, alternateOverride || override);
+      return formatEntity(entity, kind, pathname, defaults, alternateOverride || override);
     };
+    const formatCmsPage = (page, slug, design) =>
+      formatAlias(page, 'page', cmsPagePath(slug, design), legacyCmsPagePath(slug));
 
     if (context.entity) return formatEntity(context.entity, context.kind, urlPath);
 
     if (tag) return formatEntity(tag, 'tag', `/tags/${encodeURIComponent(tag.slug)}`);
 
     const galleryUrl = new URL(urlPath, 'http://localhost');
-    const galleryMatch = galleryUrl.pathname.match(/^\/gallery(?:\/([a-z0-9-]+))?$/);
+    const galleryMatch = galleryUrl.pathname.match(/^\/gallery(?:\/([^/]+))?$/);
     if (galleryMatch || isGalleryPath(galleryUrl.pathname)) {
       if (!(await featureGate.getResolvedFeature('gallery'))) throw new AppError('NOT_FOUND', 404, 'Gallery not found.');
-      const slug = galleryMatch ? galleryMatch[1] : galleryUrl.searchParams.get('album');
-      if (slug) {
-        const gallery = await Gallery.findOne({
-          where: { slug, isActive: true, isShowcase: true },
-          include: [{ model: Media, as: 'coverImage', attributes: ['url'], required: false }],
-        });
-        if (!gallery) throw new AppError('NOT_FOUND', 404, 'Gallery not found.');
-        return formatEntity(gallery, 'gallery', urlPath);
+      let slug = galleryMatch ? galleryMatch[1] : galleryUrl.searchParams.get('album');
+      if (galleryMatch && slug) {
+        try { slug = decodeURIComponent(slug); }
+        catch (_) { throw new AppError('NOT_FOUND', 404, 'Gallery not found.'); }
       }
-      return formatEntity({ metaTitle: 'Gallery', metaDescription: 'Browse our photo galleries.' }, 'general', urlPath);
+      if (slug) {
+        const [gallery] = await galleryService.listPublic(slug);
+        if (!gallery) throw new AppError('NOT_FOUND', 404, 'Gallery not found.');
+        return formatEntity(gallery, 'gallery', galleryMatch ? `/gallery/${encodeURIComponent(slug)}` : urlPath);
+      }
+      return formatEntity({ metaTitle: 'Gallery', metaDescription: 'Browse our photo galleries.', schemaType: 'CollectionPage' }, 'general', urlPath);
     }
 
     // 2. Resolve public content metadata used by crawlers before the app loads.
@@ -299,13 +324,13 @@ class SeoService {
             as: 'images',
             where: { variantId: null },
             attributes: ['url', 'alt', 'isPrimary', 'sortOrder'],
-            include: [{ model: Media, as: 'media', attributes: ['url', 'alt'], required: false }],
+            include: [{ model: Media, as: 'media', attributes: ['url', 'alt', 'title'], required: false }],
             required: false,
           },
           {
             model: ProductVariant,
             as: 'variants',
-            attributes: ['sku', 'price', 'stockQty', 'reservedQty', 'isActive'],
+            attributes: ['id', 'sku', 'price', 'stockQty', 'reservedQty', 'isActive'],
             where: { isActive: true },
             required: false,
           },
@@ -318,7 +343,7 @@ class SeoService {
         ],
       });
       if (product) {
-        return formatEntity(product, 'product', `/products/${encodeURIComponent(slug)}`);
+        return formatAlias(product, 'product', `/products/${encodeURIComponent(slug)}`, `/product/${encodeURIComponent(slug)}`);
       }
       throw new AppError('NOT_FOUND', 404, 'Product not found.');
     }
@@ -332,7 +357,21 @@ class SeoService {
       }
       const category = await Category.findOne({ where: { slug } });
       if (category) {
-        return formatEntity(category, 'category', `/category/${encodeURIComponent(slug)}`);
+        const metadata = await formatEntity(category, 'category', `/category/${encodeURIComponent(slug)}`);
+        if (metadata.canonicalUrl && category.parentId) {
+          const ancestors = await getCategoryAncestors(category.id);
+          if (ancestors.length > 1) {
+            const baseUrl = metadata.siteOrigin;
+            metadata.breadcrumbs = [
+              { name: 'Home', item: toAbsoluteUrl(baseUrl, '/') },
+              ...ancestors.slice(0, -1).map((parent) => ({
+                name: parent.name, item: toAbsoluteUrl(baseUrl, `/category/${encodeURIComponent(parent.slug)}`),
+              })),
+              { name: category.name, item: metadata.canonicalUrl },
+            ];
+          }
+        }
+        return metadata;
       }
       throw new AppError('NOT_FOUND', 404, 'Category not found.');
     }
@@ -343,9 +382,9 @@ class SeoService {
       try { slug = decodeURIComponent(blogMatch[1]); } catch (_) { slug = blogMatch[1]; }
       const post = await BlogPost.findOne({
         where: { slug, status: 'published', publishedAt: { [Op.lte]: new Date() } },
-        include: [{ model: Media, as: 'featuredImage', attributes: ['url', 'alt'], required: false }],
+        include: [{ model: Media, as: 'featuredImage', attributes: ['url', 'alt', 'title'], required: false }],
       });
-      if (post) return formatEntity(post, 'blog', `/blogs/${encodeURIComponent(slug)}`);
+      if (post) return formatAlias(post, 'blog', `/blogs/${encodeURIComponent(slug)}`, `/resources/${encodeURIComponent(slug)}`);
       throw new AppError('NOT_FOUND', 404, 'Blog post not found.');
     }
 
@@ -373,6 +412,10 @@ class SeoService {
     if (urlPath === '/brands' && !(await featureGate.getResolvedFeature('brands'))) {
       throw new AppError('NOT_FOUND', 404, 'Brand page not found.');
     }
+    if (urlPath === '/sale') {
+      const { visibility } = await settingsService.getFeatures();
+      if (!visibility?.storefront?.pricing) throw new AppError('NOT_FOUND', 404, 'Sale page not found.');
+    }
 
     const designSlug = urlPath.slice(1);
     if ((isDesignPageSlug(designSlug) || isCmsPageSlug(designSlug)) && await featureGate.getResolvedFeature('pages')) {
@@ -392,37 +435,30 @@ class SeoService {
       '/blogs': { title: 'Blogs', description: 'Read the latest stories, updates, and guides from our store.', path: '/blogs' },
       '/resources': { title: 'Resources', description: 'Read the latest stories, updates, and guides from our store.', path: '/blogs' },
       '/brands': { title: 'Brands', description: 'Browse brands available in our store', path: '/brands' },
+      '/sale': { title: 'Current Sales & Offers', description: 'Browse products on sale.', path: '/sale' },
     }[urlPath];
     if (listingMetadata) {
-      return formatEntity({
+      const entity = {
         metaTitle: listingMetadata.title,
         metaDescription: listingMetadata.description || defaults.description,
         metaKeywords: defaults.keywords,
-      }, 'general', listingMetadata.path, defaults);
-    }
-
-    if (/^\/(search|cart|checkout|wishlist|account|profile|orders|payment|login|register|forgot-password|reset-password|verify-email)(?:\/|$)|^\/newsletter\/(confirm|unsubscribe)(?:\/|$)/.test(urlPath)) {
-      return this._formatMetadata({
-        metaTitle: 'Private or utility page',
-        metaDescription: defaults.description,
-        noIndex: true,
-      }, 'utility', urlPath);
+        ...((urlPath !== '/') && { schemaType: 'CollectionPage' }),
+      };
+      return listingMetadata.path === '/blogs'
+        ? formatAlias(entity, 'general', '/blogs', '/resources', defaults)
+        : formatEntity(entity, 'general', listingMetadata.path, defaults);
     }
 
     // Unknown SPA routes render the not-found view; keep crawler metadata out
     // of the index instead of presenting the store homepage as a soft 404.
-    return this._formatMetadata({
-      metaTitle: 'Page not found',
-      metaDescription: 'The requested page could not be found.',
-      noIndex: true,
-    }, 'general', urlPath);
+    throw new AppError('NOT_FOUND', 404, 'Page not found.');
   }
 
   async _formatMetadata(entity, type = 'general', urlPath = '', defaults = null) {
     defaults = defaults || await this._getGlobalDefaults();
     const baseUrl = getPublicBaseUrl(defaults);
 
-    let description = entity.metaDescription;
+    let description = entity.metaDescription?.trim();
     if (!description && type === 'product') {
       description = stripHtml(entity.shortDescription || entity.description || '');
       if (description.length > 160) {
@@ -447,60 +483,54 @@ class SeoService {
       description = type === 'tag' ? `Browse products tagged ${entity.name}.` : defaults.description;
     }
 
-    let ogImage = entity.ogImage;
+    const mediaBaseUrl = defaults.mediaBaseUrl || baseUrl;
+    let ogImage = resolveWebUrl(entity.ogImage, mediaBaseUrl);
     let ogImageAlt;
-    if (!ogImage && type === 'product' && Array.isArray(entity.images) && entity.images.length > 0) {
+    let ogImageTitle;
+    let image;
+    if (type === 'product' && Array.isArray(entity.images)) {
       const images = entity.images
         .filter((image) => !image.variantId && (image.url || image.media?.url))
         .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-      const primary = images.find((img) => img.isPrimary) || images[0];
-      ogImage = primary?.url || primary?.media?.url;
-      const imageAlt = primary?.alt?.trim() || '';
-      const isFilenameOrPlaceholder = /\.(?:avif|gif|heic|heif|ico|jpe?g|png|svg|tiff?|webp)$/i.test(imageAlt) || /^product image$/i.test(imageAlt);
-      ogImageAlt = primary?.media?.alt?.trim() || (isFilenameOrPlaceholder ? '' : imageAlt) || entity.name;
+      image = ogImage ? images.find((item) => resolveWebUrl(item.url || item.media?.url, mediaBaseUrl) === ogImage)
+        : images.find((item) => item.isPrimary) || images[0];
+    } else if (type === 'blog') {
+      image = entity.featuredImage;
+    } else if (type === 'gallery') {
+      image = entity.coverImage;
+    } else if (type === 'tag') {
+      image = entity.image;
+    }
+    const imageUrl = resolveWebUrl(image?.url || image?.media?.url, mediaBaseUrl);
+    if (imageUrl && (!ogImage || ogImage === imageUrl)) {
+      ogImage = imageUrl;
+      ogImageAlt = [image.media?.alt, image.alt].map((alt) => alt?.trim()).find((alt) => alt &&
+        !/\.(?:avif|gif|heic|heif|ico|jpe?g|png|svg|tiff?|webp)$/i.test(alt) && !/^product image$/i.test(alt))
+        || entity.name || entity.title;
+      ogImageTitle = image.media?.title?.trim() || image.title?.trim();
     } else if (!ogImage && type === 'category') {
       ogImage = entity.bannerImage || entity.image || null;
-    } else if (!ogImage && type === 'blog') {
-      ogImage = entity.featuredImage?.url || null;
-      ogImageAlt = entity.featuredImage?.alt?.trim();
-    } else if (!ogImage && type === 'gallery') {
-      ogImage = entity.coverImage?.url;
-      ogImageAlt = entity.coverImage?.alt?.trim();
     } else if (!ogImage && type === 'brand') {
       ogImage = entity.image || null;
     } else if (!ogImage && type === 'page') {
       ogImage = entity.bannerUrl || null;
     }
+    ogImage = resolveWebUrl(ogImage, mediaBaseUrl);
     if (!ogImage) {
-      ogImage = defaults.ogImage;
+      ogImage = resolveWebUrl(defaults.ogImage, mediaBaseUrl);
       ogImageAlt = defaults.ogImageAlt;
     }
 
-    if (ogImage) {
-      try {
-        const imageUrl = new URL(ogImage, defaults.mediaBaseUrl || baseUrl);
-        ogImage = ['http:', 'https:'].includes(imageUrl.protocol) ? imageUrl.href : '';
-      } catch (_) {
-        ogImage = '';
-      }
-    }
-
-    let canonicalUrl = entity.canonicalUrl;
-    if (canonicalUrl) {
-      try {
-        const parsed = new URL(canonicalUrl, `${baseUrl}/`);
-        canonicalUrl = ['http:', 'https:'].includes(parsed.protocol) ? parsed.toString() : '';
-      }
-      catch (_) { canonicalUrl = ''; }
-    }
+    let canonicalUrl = resolveWebUrl(entity.canonicalUrl, baseUrl, { stripFragment: true });
     if (!canonicalUrl && urlPath) canonicalUrl = toAbsoluteUrl(baseUrl, urlPath);
 
     const metadata = {
-      title: entity.metaTitle || (type === 'category' ? entity.customHeading || entity.name : (['product', 'category', 'tag', 'blog', 'page', 'brand', 'gallery'].includes(type) ? entity.name || entity.title : defaults.title)),
+      title: entity.metaTitle?.trim() || (type === 'category' ? entity.customHeading || entity.name : (entity.name || entity.title || defaults.title)),
       description,
-      keywords: entity.metaKeywords || defaults.keywords,
+      keywords: entity.metaKeywords?.trim() || defaults.keywords,
       ogImage: ogImage || '',
       ogImageAlt: ogImageAlt || '',
+      ogImageTitle: ogImageTitle || '',
       canonicalUrl: entity.noIndex ? '' : (canonicalUrl || baseUrl),
       noIndex: entity.noIndex || false,
       siteName: defaults.siteName,
@@ -508,6 +538,7 @@ class SeoService {
       titleSuffix: defaults.titleSuffix,
       titleTemplate: defaults.titleTemplate,
       canonicalBaseUrl: defaults.canonicalBaseUrl,
+      siteOrigin: baseUrl,
       type: type === 'product' ? 'product' : (type === 'blog' ? 'article' : 'website'),
       path: urlPath,
       pageKind: type,
@@ -522,7 +553,10 @@ class SeoService {
       ...(type === 'blog' && { articleTitle: entity.title, publishedAt: entity.publishedAt, modifiedAt: entity.updatedAt }),
     };
 
+    let includePricing = false;
     if (type === 'product') {
+      const { features, visibility } = await settingsService.getFeatures();
+      includePricing = features.pricing === true && features.showPrice === true && visibility?.storefront?.pricing !== false;
       const variants = Array.isArray(entity.variants) ? entity.variants.filter((variant) => variant.isActive !== false) : [];
       const pricedEntity = { ...entity, saleLabelResolved: entity.saleLabelResolved || resolveSaleLabel(entity.saleLabel, defaults.saleLabels || []) };
       const available = variants.length
@@ -530,7 +564,7 @@ class SeoService {
         : Number(entity.quantity || 0) - Number(entity.reservedQty || 0) > 0;
       const hasProductPrice = entity.price != null || isSaleActive(pricedEntity);
       const priceFor = (variant) => {
-        if (variant?.price == null && !hasProductPrice) return null;
+        if (!includePricing || (variant?.price == null && !hasProductPrice)) return null;
         const price = variant ? getVariantUnitPrice(pricedEntity, variant) : getEffectivePrice(pricedEntity);
         return Number.isFinite(price) ? price : null;
       };
@@ -541,8 +575,10 @@ class SeoService {
         currency: defaults.currency || 'INR',
         sku: entity.sku || '',
         name: entity.name || '',
-        brand: entity.brand?.name || '',
+        brand: isBrandVisible(features) ? entity.brand?.name || '' : '',
+        groupId: entity.sku || entity.id || '',
         variants: variants.map((variant) => ({
+          key: variant.sku || variant.id,
           sku: variant.sku || '',
           price: priceFor(variant),
           availability: Number(variant.stockQty || 0) - Number(variant.reservedQty || 0) > 0 ? 'in stock' : 'out of stock',
@@ -551,12 +587,10 @@ class SeoService {
     }
 
     if (entity.schemaOverride && !metadata.noIndex) {
-      const includePricing = type === 'product' &&
-        await featureGate.getResolvedFeature('pricing') &&
-        await featureGate.getResolvedFeature('showPrice');
       metadata.schemaOverride = parseSchemaOverride(entity.schemaOverride, type, { includePricing });
     }
 
+    metadata.formattedTitle = formatPageTitle(metadata.title, metadata);
     return metadata;
   }
 
@@ -668,15 +702,24 @@ class SeoService {
           '@id': `${metadata.canonicalUrl}#product-group`,
           name: metadata.productData.name || rawTitle,
           description: metadata.description,
-          ...(metadata.productData.sku ? { productGroupID: metadata.productData.sku } : {}),
+          ...(metadata.productData.groupId ? { productGroupID: metadata.productData.groupId } : {}),
           ...(metadata.productData.brand ? { brand: { '@type': 'Brand', name: metadata.productData.brand } } : {}),
           ...(metadata.ogImage ? { image: [metadata.ogImage] } : {}),
-          hasVariant: variants.map((variant) => ({
-            '@type': 'Product',
-            name: metadata.productData.name || rawTitle,
-            ...(variant.sku ? { sku: variant.sku } : {}),
-            offers: offer(variant),
-          })),
+          hasVariant: variants.map((variant) => {
+            const url = metadata.canonicalUrl ? new URL(metadata.canonicalUrl) : null;
+            if (variant.key) url?.searchParams.set('variant', variant.key);
+            const variantUrl = url?.href;
+            const variantOffer = offer(variant);
+            return {
+              '@type': 'Product',
+              ...(variant.key && variantUrl && { '@id': `${variantUrl}#product`, url: variantUrl }),
+              name: metadata.productData.name || rawTitle,
+              ...(variant.sku && { sku: variant.sku }),
+              ...(metadata.productData.groupId && { inProductGroupWithID: metadata.productData.groupId }),
+              ...(metadata.ogImage && { image: [metadata.ogImage] }),
+              offers: variantOffer && { ...variantOffer, url: variantUrl },
+            };
+          }),
         };
       }
     } else if (metadata.schemaType === 'CollectionPage') {
@@ -705,6 +748,51 @@ class SeoService {
       };
     }
     return pageSchema;
+  }
+
+  buildSchemaGraph(metadata) {
+    if (metadata.noIndex) return null;
+    const rawTitle = metadata.title || metadata.siteName || 'Store';
+    const pageSchema = this.buildPageSchema(metadata);
+    const siteUrl = metadata.siteUrl || metadata.siteOrigin || getPublicBaseUrl(metadata);
+    const websiteSchema = {
+      '@type': 'WebSite',
+      '@id': `${siteUrl}#website`,
+      name: metadata.siteName,
+      url: siteUrl,
+    };
+    const organizationSchema = {
+      '@type': metadata.organizationType || 'OnlineStore',
+      '@id': `${siteUrl}#organization`,
+      name: metadata.siteName,
+      url: siteUrl,
+    };
+    const schemaGraphItems = [websiteSchema, organizationSchema, metadata.schemaOverride || pageSchema];
+    const pathSegments = metadata.path?.split('/').filter(Boolean) || [];
+    const collectionCrumb = {
+      products: { name: 'Products', path: '/products' },
+      product: { name: 'Products', path: '/products' },
+      tags: { name: 'Products', path: '/products' },
+      blogs: { name: 'Blogs', path: '/blogs' },
+      gallery: { name: 'Gallery', path: '/gallery' },
+      brands: { name: 'Brands', path: '/brands' },
+    }[pathSegments[0]];
+    if (metadata.breadcrumbs?.length && metadata.canonicalUrl) {
+      schemaGraphItems.push({
+        '@type': 'BreadcrumbList',
+        itemListElement: metadata.breadcrumbs.map((crumb, index) => ({ '@type': 'ListItem', position: index + 1, ...crumb })),
+      });
+    } else if (!metadata.siteUrl && pathSegments.length > 1 && metadata.canonicalUrl) {
+      const baseUrl = metadata.siteOrigin || getPublicBaseUrl(metadata);
+      const crumbs = [{ name: 'Home', item: `${baseUrl}/` }];
+      if (collectionCrumb) crumbs.push({ name: collectionCrumb.name, item: `${baseUrl}${collectionCrumb.path}` });
+      crumbs.push({ name: rawTitle, item: metadata.canonicalUrl });
+      schemaGraphItems.push({
+        '@type': 'BreadcrumbList',
+        itemListElement: crumbs.map((crumb, index) => ({ '@type': 'ListItem', position: index + 1, ...crumb })),
+      });
+    }
+    return { '@context': 'https://schema.org', '@graph': schemaGraphItems };
   }
 
   buildHead(metadata) {
@@ -764,54 +852,16 @@ class SeoService {
       }
     }
 
-    const pageSchema = this.buildPageSchema(metadata);
-    const siteUrl = metadata.siteUrl || getPublicBaseUrl(metadata);
-    const websiteSchema = {
-      '@type': 'WebSite',
-      '@id': `${siteUrl}#website`,
-      name: metadata.siteName,
-      url: siteUrl,
-    };
-    const organizationSchema = {
-      '@type': metadata.organizationType || 'OnlineStore',
-      '@id': `${siteUrl}#organization`,
-      name: metadata.siteName,
-      url: siteUrl,
-    };
-    const schemaGraphItems = [websiteSchema, organizationSchema, metadata.schemaOverride || pageSchema];
-    const pathSegments = metadata.path?.split('/').filter(Boolean) || [];
-    const collectionCrumb = {
-      products: { name: 'Products', path: '/products' },
-      product: { name: 'Products', path: '/products' },
-      tags: { name: 'Products', path: '/products' },
-      blogs: { name: 'Blogs', path: '/blogs' },
-      brands: { name: 'Brands', path: '/brands' },
-    }[pathSegments[0]];
-    if (metadata.breadcrumbs?.length && metadata.canonicalUrl) {
-      schemaGraphItems.push({
-        '@type': 'BreadcrumbList',
-        itemListElement: metadata.breadcrumbs.map((crumb, index) => ({ '@type': 'ListItem', position: index + 1, ...crumb })),
-      });
-    } else if (!metadata.siteUrl && pathSegments.length > 1 && metadata.canonicalUrl) {
-      const baseUrl = getPublicBaseUrl(metadata);
-      const crumbs = [{ name: 'Home', item: `${baseUrl}/` }];
-      if (collectionCrumb) crumbs.push({ name: collectionCrumb.name, item: `${baseUrl}${collectionCrumb.path}` });
-      crumbs.push({ name: rawTitle, item: metadata.canonicalUrl });
-      schemaGraphItems.push({
-        '@type': 'BreadcrumbList',
-        itemListElement: crumbs.map((crumb, index) => ({ '@type': 'ListItem', position: index + 1, ...crumb })),
-      });
-    }
-    const schemaGraph = { '@context': 'https://schema.org', '@graph': schemaGraphItems };
-    if (!metadata.noIndex) tags.push(`<script type="application/ld+json">${JSON.stringify(schemaGraph).replace(/</g, '\\u003c')}</script>`);
+    const schemaGraph = this.buildSchemaGraph(metadata);
+    if (schemaGraph) tags.push(`<script type="application/ld+json">${JSON.stringify(schemaGraph).replace(/</g, '\\u003c')}</script>`);
 
     return { title: fullTitle, tags: tags.join('\n    ') };
   }
 
-  injectMetadataIntoHtml(metadata, template = null) {
+  injectMetadataIntoHtml(metadata, template = null, { managed = false } = {}) {
     const rawTitle = metadata.title || metadata.siteName || 'Store';
     const { title: fullTitle, tags } = this.buildHead(metadata);
-    const injectedMeta = '\n    ' + tags + '\n  ';
+    const injectedMeta = '\n    ' + (managed ? tags.replace(/<(meta|link|script) /g, '<$1 data-rh="true" ') : tags) + '\n  ';
     let html = template || this.getHtmlTemplate();
 
     // Replace or insert <title>
@@ -828,10 +878,11 @@ class SeoService {
     html = html.replace(/<\/head>/i, () => `${injectedMeta}</head>`);
 
     // Add semantic noscript preview inside #root for crawlers that don't execute JS
-    const noscriptContent = `<noscript><div style="padding:20px;font-family:sans-serif;"><h1>${escapeHtml(fullTitle)}</h1><p>${escapeHtml(metadata.description)}</p>${metadata.ogImage ? `<p><img src="${escapeHtml(metadata.ogImage)}" alt="${escapeHtml(metadata.ogImageAlt || rawTitle)}" style="max-width:320px;" /></p>` : ''}${metadata.productData ? `<p>Price: ${escapeHtml(metadata.productData.currency)} ${escapeHtml(metadata.productData.price)} &middot; Status: ${escapeHtml(metadata.productData.availability)}</p>` : ''}</div></noscript>`;
+    const imageTitle = metadata.ogImageTitle ? ` title="${escapeHtml(metadata.ogImageTitle)}"` : '';
+    const noscriptContent = `<noscript><div style="padding:20px;font-family:sans-serif;"><h1>${escapeHtml(fullTitle)}</h1><p>${escapeHtml(metadata.description)}</p>${metadata.ogImage ? `<p><img src="${escapeHtml(metadata.ogImage)}" alt="${escapeHtml(metadata.ogImageAlt || rawTitle)}"${imageTitle} style="max-width:320px;" /></p>` : ''}${!metadata.noIndex && metadata.productData?.price != null ? `<p>Price: ${escapeHtml(metadata.productData.currency)} ${escapeHtml(metadata.productData.price)} &middot; Status: ${escapeHtml(metadata.productData.availability)}</p>` : ''}</div></noscript>`;
 
     if (html.includes('<div id="root"></div>')) {
-      html = html.replace('<div id="root"></div>', `<div id="root">${noscriptContent}</div>`);
+      html = html.replace('<div id="root"></div>', () => `<div id="root">${noscriptContent}</div>`);
     } else {
       const rootPos = html.indexOf('id="root"');
       if (rootPos !== -1) {
@@ -857,7 +908,8 @@ class SeoService {
       cleanPath = '/';
     }
     const metadata = await this.getMetadataByPath(cleanPath);
-    return this.injectMetadataIntoHtml(metadata);
+    if (!metadata.noIndex && !(await featureGate.getResolvedFeature('seo'))) return this.getHtmlTemplate();
+    return this.injectMetadataIntoHtml(metadata, null, { managed: true });
   }
 }
 
