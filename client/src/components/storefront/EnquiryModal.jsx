@@ -21,22 +21,32 @@ import { getCampaignAttribution } from '../../utils/campaignAttribution';
 
 const EnquiryModal = ({ open, onClose, product, cartItems, onSubmitted }) => {
   const location = useLocation();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const loginRequired = useFeature('requireLoginForEnquiry');
   const showLoginPrompt = loginRequired && !isAuthenticated;
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    message: '',
-    quantity: 1,
-  });
+  const signedInUser = isAuthenticated ? user : null;
+  const accountId = signedInUser?.id ?? null;
+  const [draft, setDraft] = useState({ accountId, fields: {} });
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const timerRef = useRef(null);
   const submittingRef = useRef(false);
   const variantLabel = getVariantOptionLabel(product?.selectedVariant);
+
+  // Clear the previous shopper's draft before displaying the form for another account.
+  if (draft.accountId !== accountId) setDraft({ accountId, fields: {} });
+
+  const profileEmail = signedInUser?.email?.trim() || '';
+  const profilePhone = signedInUser?.profile?.phone?.trim() || '';
+  const formData = {
+    name: [signedInUser?.firstName?.trim(), signedInUser?.lastName?.trim()].filter(Boolean).join(' '),
+    email: profileEmail.endsWith('@phone.local') ? '' : profileEmail,
+    phone: /^\d{10,12}$/.test(profilePhone) ? profilePhone : '',
+    message: '',
+    quantity: 1,
+    ...draft.fields,
+  };
 
   useEffect(() => {
     return () => {
@@ -46,9 +56,9 @@ const EnquiryModal = ({ open, onClose, product, cartItems, onSubmitted }) => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ 
-      ...prev, 
-      [name]: name === 'quantity' ? parseInt(value, 10) || 0 : value 
+    setDraft((current) => ({
+      accountId: current.accountId,
+      fields: { ...current.fields, [name]: name === 'quantity' ? parseInt(value, 10) || 0 : value },
     }));
   };
 
@@ -79,7 +89,7 @@ const EnquiryModal = ({ open, onClose, product, cartItems, onSubmitted }) => {
       timerRef.current = setTimeout(() => {
         onClose();
         setSuccessMsg('');
-        setFormData({ name: '', email: '', phone: '', message: '', quantity: 1 });
+        setDraft((current) => current.accountId === accountId ? { accountId, fields: {} } : current);
       }, 3000);
     } catch (err) {
       setErrorMsg(getApiErrorMessage(err, 'Failed to submit enquiry. Please try again.'));

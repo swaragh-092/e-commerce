@@ -15,6 +15,9 @@ vi.mock('../../../context/NotificationContext', () => ({ useNotification: () => 
 
 const product = { id: 'product-1', name: 'Marigold', selectedVariant: { id: 'variant-1' } };
 const productPath = '/products/marigold?variant=variant-1#details';
+const shopper = {
+  id: 'customer-1', firstName: 'Test', lastName: 'Customer', email: 'account@example.com', profile: { phone: '9840012345' },
+};
 const login = vi.fn();
 const verifyTwoFactor = vi.fn();
 const finalizeAuthenticatedSession = vi.fn();
@@ -29,9 +32,9 @@ const ProductEnquiry = () => {
   );
 };
 
-const view = ({ required, signedIn = false, initialPath = productPath }) => render(
+const enquiryView = ({ required, signedIn = false, user, initialPath = productPath }) => (
   <MemoryRouter initialEntries={[initialPath]}>
-    <AuthContext.Provider value={{ isAuthenticated: signedIn, login, verifyTwoFactor, finalizeAuthenticatedSession }}>
+    <AuthContext.Provider value={{ isAuthenticated: signedIn, user, login, verifyTwoFactor, finalizeAuthenticatedSession }}>
       <SettingsContext.Provider value={{ settings: {}, features: { requireLoginForEnquiry: required } }}>
         <Routes>
           <Route path="/products/marigold" element={<ProductEnquiry />} />
@@ -40,8 +43,9 @@ const view = ({ required, signedIn = false, initialPath = productPath }) => rend
         </Routes>
       </SettingsContext.Provider>
     </AuthContext.Provider>
-  </MemoryRouter>,
+  </MemoryRouter>
 );
+const view = (options) => render(enquiryView(options));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -82,7 +86,7 @@ describe('Enquiry sign-in prompt', () => {
 
   it.each([[true, true], [false, false]])('allows an editable reply email with required=%s and signedIn=%s', async (required, signedIn) => {
     api.post.mockResolvedValue({});
-    view({ required, signedIn });
+    view({ required, signedIn, user: signedIn ? shopper : undefined });
     fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Test Customer' } });
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'purchasing@example.com' } });
     fireEvent.change(screen.getByLabelText(/message/i), { target: { value: 'Please send details.' } });
@@ -91,5 +95,44 @@ describe('Enquiry sign-in prompt', () => {
       email: 'purchasing@example.com', productId: product.id, variantId: product.selectedVariant.id,
     })));
     expect(await screen.findByText(/submitted successfully/i)).toBeInTheDocument();
+  });
+});
+
+describe('Enquiry contact details', () => {
+  it.each([true, false])('prefills a signed-in shopper’s contact details with login required=%s', async (required) => {
+    api.post.mockResolvedValue({});
+    view({ required, signedIn: true, user: shopper });
+    expect(screen.getByRole('textbox', { name: /^name/i })).toHaveValue('Test Customer');
+    expect(screen.getByRole('textbox', { name: /^email/i })).toHaveValue('account@example.com');
+    expect(screen.getByRole('textbox', { name: /^phone/i })).toHaveValue('9840012345');
+    fireEvent.change(screen.getByRole('textbox', { name: /^message/i }), { target: { value: 'Please send details.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/enquiries', expect.objectContaining({
+      name: 'Test Customer', email: 'account@example.com', phone: '9840012345', message: 'Please send details.',
+    })));
+  });
+
+  it('keeps edited contact details during a profile refresh and clears the draft on sign-out', () => {
+    const { rerender } = view({ required: false, signedIn: true, user: shopper });
+    fireEvent.change(screen.getByRole('textbox', { name: /^email/i }), { target: { value: 'purchasing@example.com' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /^phone/i }), { target: { value: '' } });
+    rerender(enquiryView({ required: false, signedIn: true, user: { ...shopper, firstName: 'Updated' } }));
+    expect(screen.getByRole('textbox', { name: /^name/i })).toHaveValue('Updated Customer');
+    expect(screen.getByRole('textbox', { name: /^email/i })).toHaveValue('purchasing@example.com');
+    expect(screen.getByRole('textbox', { name: /^phone/i })).toHaveValue('');
+
+    rerender(enquiryView({ required: false, signedIn: false, user: shopper }));
+    expect(screen.getByRole('textbox', { name: /^name/i })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /^email/i })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /^phone/i })).toHaveValue('');
+  });
+
+  it('leaves the reply email and optional phone blank when saved values are unusable', () => {
+    view({ required: true, signedIn: true, user: {
+      ...shopper, lastName: '', email: '1234567890123@phone.local', profile: { phone: '1234567890123' },
+    } });
+    expect(screen.getByRole('textbox', { name: /^name/i })).toHaveValue('Test');
+    expect(screen.getByRole('textbox', { name: /^email/i })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /^phone/i })).toHaveValue('');
   });
 });
