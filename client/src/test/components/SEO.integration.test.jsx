@@ -54,6 +54,38 @@ afterEach(() => {
 });
 
 describe('resolved SEO metadata across storefront navigation', () => {
+  it('updates the catalogue head when the category changes on the same path', async () => {
+    function Catalogue() {
+      const navigate = useNavigate();
+      return <>
+        <PageSEO title="Products" />
+        <button onClick={() => navigate('/products?category=vegetables&sort=newest')}>Sort</button>
+        <button onClick={() => navigate('/products?category=fruit')}>Fruit</button>
+        <button onClick={() => navigate('/products')}>All products</button>
+      </>;
+    }
+    seoService.getMetadata.mockImplementation(async (path) => ({
+      '/products?category=vegetables': {
+        title: 'Vegetable Seeds', description: 'Explore vegetable seeds', canonicalUrl: 'https://shop.test/category/vegetables',
+      },
+      '/products?category=fruit': { title: 'Fruit Seeds', canonicalUrl: 'https://shop.test/category/fruit' },
+      '/products': { title: 'Products', canonicalUrl: 'https://shop.test/products' },
+    })[path]);
+    renderSeo('/products?utm_source=nav&category=vegetables', <Catalogue />);
+    await waitFor(() => expect(document.title).toBe('Vegetable Seeds | Shop'));
+    expect(canonical().href).toBe('https://shop.test/category/vegetables');
+    expect(document.querySelector('meta[name="description"]').content).toBe('Explore vegetable seeds');
+
+    fireEvent.click(screen.getByText('Sort'));
+    expect(seoService.getMetadata).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByText('Fruit'));
+    await waitFor(() => expect(document.title).toBe('Fruit Seeds | Shop'));
+    expect(canonical().href).toBe('https://shop.test/category/fruit');
+    fireEvent.click(screen.getByText('All products'));
+    await waitFor(() => expect(canonical()?.href).toBe('https://shop.test/products'));
+    expect(document.title).toBe('Products | Shop');
+  });
+
   it('honors noindex without retaining a fallback canonical or structured data', async () => {
     let resolveNext;
     seoService.getMetadata.mockResolvedValueOnce({ ...resolvedProduct, noIndex: true })

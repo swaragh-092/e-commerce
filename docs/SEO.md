@@ -78,11 +78,14 @@ location / {
 }
 
 location @storefront_seo {
-    rewrite ^(.*)$ /api/seo/prerender?path=$1? break;
+    rewrite ^ /api/seo/prerender? break;
     proxy_pass http://server:5000;
     proxy_set_header Host $host;
+    proxy_set_header X-Storefront-Request-URI $request_uri;
 }
 ```
+Set `proxy_set_header X-Storefront-Request-URI "";` in the public `/api/` location so only the crawler proxy supplies the original URI. Update the active server configuration when deploying to a host that manages Nginx separately from the application release.
+
 *   **Human visitors**: Served static assets and SPA `index.html` from disk at maximum speed.
 *   **Social & Search bots**: Seamlessly served live, pre-rendered HTML with full meta tags and images.
 
@@ -129,7 +132,7 @@ The `SeoService.getMetadataByPath(urlPath)` method implements the resolution log
 1.  **Check Overrides**: Query `SeoOverride` where `path = urlPath`.
 2.  **Check Entity**:
     *   If path matches `/product/:slug`, fetch SEO fields from `Product`.
-    *   If path matches `/category/:slug`, fetch SEO fields from `Category`.
+    *   `/category/:slug` and `/products?category=:slug` use the same category metadata. The default canonical is `/category/:slug`. The canonical path's SEO override takes precedence over an override saved on the filtered catalogue URL.
 3.  **Merge Defaults**: Any missing fields are filled using global defaults from `Settings`.
 4.  **Automatic Canonical**: The system automatically generates a canonical URL as `BASE_URL + urlPath` unless a manual override is provided.
 5.  **Dynamic OG Tags**: For products, the engine automatically includes:

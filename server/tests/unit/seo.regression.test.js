@@ -123,6 +123,61 @@ describe('SEO regression coverage', () => {
       expect(seo.buildSchemaGraph(metadata)).toBeNull();
     }
   });
+  it('uses saved category metadata for catalogue filters and the canonical category URL', async () => {
+    db.Category.findOne.mockResolvedValue({
+      name: 'Vegetables', metaTitle: 'Vegetable Seeds', metaDescription: 'Explore our vegetable seeds',
+      metaKeywords: 'vegetable seeds', ogImage: '/uploads/vegetables.png',
+      schemaOverride: '{"@type":"CollectionPage","name":"Vegetable seed collection"}',
+    });
+    const path = '/products/?sort=newest&category=veget%61bles&utm_source=menu';
+    const metadata = await seo.getMetadataByPath(path);
+    expect(metadata).toEqual(await seo.getMetadataByPath('/category/vegetables'));
+    expect(db.Category.findOne).toHaveBeenCalledWith({ where: { slug: 'vegetables' } });
+    expect(metadata).toMatchObject({
+      pageKind: 'category', title: 'Vegetable Seeds', description: 'Explore our vegetable seeds',
+      keywords: 'vegetable seeds', ogImage: 'https://shop.test/uploads/vegetables.png',
+      canonicalUrl: 'https://shop.test/category/vegetables',
+    });
+    expect(seo.buildSchemaGraph(metadata)['@graph']).toContainEqual({
+      '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Vegetable seed collection',
+    });
+    expect(await seo.getMetadataByPath('/products?sort=newest')).toMatchObject({ title: 'Products', pageKind: 'general' });
+  });
+  it('applies category URL overrides consistently across the category and catalogue URLs', async () => {
+    const alias = '/products?category=vegetables';
+    const canonical = '/category/vegetables';
+    db.Category.findOne.mockResolvedValue({ name: 'Vegetables', description: 'Our vegetables' });
+    db.SeoOverride.findOne.mockImplementation(async ({ where }) => where.path === alias
+      ? { metaDescription: 'Catalogue override', noIndex: true } : null);
+    for (const path of [alias, canonical]) {
+      expect(await seo.getMetadataByPath(path)).toMatchObject({
+        title: 'Vegetables', description: 'Catalogue override', noIndex: true, canonicalUrl: '',
+      });
+    }
+    db.Category.findAll.mockResolvedValueOnce([{ id: 'vegetables', slug: 'vegetables' }])
+      .mockResolvedValueOnce([{ id: 'vegetables' }]);
+    db.SeoOverride.findAll.mockResolvedValue([{ path: alias, noIndex: true }]);
+    expect(await seo.generateSitemap()).not.toContain(`https://shop.test${canonical}</loc>`);
+
+    db.SeoOverride.findOne.mockImplementation(async ({ where }) => where.path === canonical
+      ? { metaTitle: 'Category override' } : { metaTitle: 'Catalogue override' });
+    expect(await seo.getMetadataByPath(alias)).toMatchObject({ title: 'Category override', canonicalUrl: `https://shop.test${canonical}` });
+    db.Category.findOne.mockResolvedValue(null);
+    await expect(seo.getMetadataByPath(alias)).rejects.toMatchObject({ statusCode: 404 });
+  });
+  it('renders the category head for crawler requests forwarded by Nginx', async () => {
+    db.Category.findOne.mockResolvedValue({ name: 'Vegetables', metaTitle: 'Vegetable Seeds', metaDescription: 'Explore our vegetable seeds' });
+    vi.spyOn(seo, 'getHtmlTemplate').mockReturnValue(template);
+    const res = { setHeader: vi.fn(), status: vi.fn().mockReturnThis(), send: vi.fn() };
+    await controller.prerender({
+      query: {}, headers: { 'x-storefront-request-uri': '/products?utm_source=share&category=vegetables' },
+    }, res, vi.fn());
+    expect(res.status).toHaveBeenCalledWith(200);
+    const html = res.send.mock.calls[0][0];
+    expect(html).toContain('<title>Vegetable Seeds | Shop</title>');
+    expect(html).toContain('rel="canonical" href="https://shop.test/category/vegetables"');
+    expect(html).toContain('property="og:description" content="Explore our vegetable seeds"');
+  });
   it.each(['/enquiry-list', '/thank-you?reference=1', '/gift-cards', '/verify-email-change', '/oauth/callback'])(
     'keeps %s out of the index even if an operator adds an override',
     async (path) => {
