@@ -57,7 +57,7 @@ class SeoController {
 
   async prerender(req, res, next) {
     try {
-      const rawTarget = req.query.path || req.query.url || req.path || '/';
+      const rawTarget = req.query.path || req.query.url || req.headers?.['x-storefront-request-uri'] || req.path || '/';
       let cleanTarget = '/';
       try {
         const parsed = new URL(String(rawTarget), 'http://localhost');

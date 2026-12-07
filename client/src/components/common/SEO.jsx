@@ -61,7 +61,10 @@ export default function SEO({ children }) {
   const { settings } = useSettings();
   const seoEnabled = useFeature('seo');
   const { pathname, search } = useLocation();
-  const preview = isReadOnlyStorefrontPreview || new URLSearchParams(search).get('previewMode') === '1';
+  const params = new URLSearchParams(search);
+  const preview = isReadOnlyStorefrontPreview || params.get('previewMode') === '1';
+  const category = /^\/products\/?$/.test(pathname) && params.get('category');
+  const seoPath = category ? `/products?category=${encodeURIComponent(category)}` : pathname;
   const section = pathname.toLowerCase().split('/')[1];
   const utilityTitle = Object.hasOwn(utilityPageTitles, section) ? utilityPageTitles[section] : '';
   const utility = Boolean(utilityTitle);
@@ -71,13 +74,13 @@ export default function SEO({ children }) {
   useEffect(() => {
     if (!seoEnabled || preview || utility) return undefined;
     const controller = new AbortController();
-    seoService.getMetadata(pathname, { signal: controller.signal }).then((data) => {
-      if (!controller.signal.aborted) setResolved({ pathname, settings, data });
+    seoService.getMetadata(seoPath, { signal: controller.signal }).then((data) => {
+      if (!controller.signal.aborted) setResolved({ seoPath, settings, data });
     });
     return () => controller.abort();
-  }, [pathname, settings, seoEnabled, preview, utility]);
+  }, [seoPath, settings, seoEnabled, preview, utility]);
 
-  const metadata = seoEnabled && !preview && !utility && resolved?.pathname === pathname && resolved.settings === settings
+  const metadata = seoEnabled && !preview && !utility && resolved?.seoPath === seoPath && resolved.settings === settings
     ? resolved.data : null;
   const pageSchema = enhanced?.metadata === metadata ? enhanced?.schema : null;
   return (

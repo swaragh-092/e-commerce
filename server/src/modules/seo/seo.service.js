@@ -17,7 +17,7 @@ const {
   Media,
 } = require('../index');
 const tagService = require('../product/tag.service');
-const { isGalleryPath, normalizeSeoPath } = require('./seoPaths');
+const { isGalleryPath, categoryCataloguePath, normalizeSeoPath } = require('./seoPaths');
 const { isDesignPageSlug, registry: designRegistry } = require('../settings/storefrontDesign');
 const { parseSchemaOverride } = require('./schemaOverride');
 const featureGate = require('../../middleware/featureGate.middleware');
@@ -173,7 +173,7 @@ class SeoService {
     // Categories
     for (const category of categories) {
       if (populatedCategoryIds.has(category.id)) {
-        addUrl(`/category/${encodeURIComponent(category.slug)}`, category.updatedAt, 'weekly', '0.7');
+        addUrl(`/category/${encodeURIComponent(category.slug)}`, category.updatedAt, 'weekly', '0.7', categoryCataloguePath(category.slug));
       }
     }
 
@@ -284,11 +284,11 @@ class SeoService {
 
     if (tag) return formatEntity(tag, 'tag', `/tags/${encodeURIComponent(tag.slug)}`);
 
-    const galleryUrl = new URL(urlPath, 'http://localhost');
-    const galleryMatch = galleryUrl.pathname.match(/^\/gallery(?:\/([^/]+))?$/);
-    if (galleryMatch || isGalleryPath(galleryUrl.pathname)) {
+    const url = new URL(urlPath, 'http://localhost');
+    const galleryMatch = url.pathname.match(/^\/gallery(?:\/([^/]+))?$/);
+    if (galleryMatch || isGalleryPath(url.pathname)) {
       if (!(await featureGate.getResolvedFeature('gallery'))) throw new AppError('NOT_FOUND', 404, 'Gallery not found.');
-      let slug = galleryMatch ? galleryMatch[1] : galleryUrl.searchParams.get('album');
+      let slug = galleryMatch ? galleryMatch[1] : url.searchParams.get('album');
       if (galleryMatch && slug) {
         try { slug = decodeURIComponent(slug); }
         catch (_) { throw new AppError('NOT_FOUND', 404, 'Gallery not found.'); }
@@ -304,7 +304,8 @@ class SeoService {
     // 2. Resolve public content metadata used by crawlers before the app loads.
     // Extract slug from common patterns: /products/slug or the legacy /product/slug
     const productMatch = urlPath.match(/^\/products?\/([^/]+)$/);
-    const categoryMatch = urlPath.match(/^\/category\/([^/]+)$/);
+    const categorySlugParam = url.pathname === '/products' && url.searchParams.get('category');
+    const categoryMatch = url.pathname.match(/^\/category\/([^/]+)$/);
     const blogMatch = urlPath.match(/^\/(?:blogs|resources)\/([^/]+)$/);
     const pageMatch = urlPath.match(/^\/p\/([^/]+)$/);
     const brandMatch = urlPath.match(/^\/brands\/([^/]+)$/);
@@ -348,16 +349,14 @@ class SeoService {
       throw new AppError('NOT_FOUND', 404, 'Product not found.');
     }
 
-    if (categoryMatch) {
-      let slug = categoryMatch[1];
-      try {
-        slug = decodeURIComponent(slug);
-      } catch (e) {
-        // Fallback to raw slug if decoding fails
+    if (categorySlugParam || categoryMatch) {
+      let slug = categorySlugParam || categoryMatch[1];
+      if (categoryMatch) {
+        try { slug = decodeURIComponent(slug); } catch (_) { /* Keep the raw path segment. */ }
       }
       const category = await Category.findOne({ where: { slug } });
       if (category) {
-        const metadata = await formatEntity(category, 'category', `/category/${encodeURIComponent(slug)}`);
+        const metadata = await formatAlias(category, 'category', `/category/${encodeURIComponent(slug)}`, categoryCataloguePath(slug));
         if (metadata.canonicalUrl && category.parentId) {
           const ancestors = await getCategoryAncestors(category.id);
           if (ancestors.length > 1) {
