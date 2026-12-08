@@ -34,16 +34,17 @@ const updateStatusSchema = Joi.object({
   status: Joi.string().valid('active', 'inactive', 'banned').required()
 });
 
+const addressPhone = Joi.string().trim().pattern(/^\d{10,15}$/).messages({
+  'any.required': 'Phone number is required',
+  'string.empty': 'Phone number is required',
+  'string.base': 'Phone number must be between 10 and 15 digits and contain only numbers',
+  'string.pattern.base': 'Phone number must be between 10 and 15 digits and contain only numbers'
+});
+
 const createAddressSchema = Joi.object({
   label: Joi.string().max(50).optional().allow(null, ''),
   fullName: Joi.string().max(255).required(),
-  phone: Joi.string()
-    .regex(/^\d{10,15}$/)
-    .optional()
-    .allow(null, '')
-    .messages({
-      'string.pattern.base': 'Phone number must be between 10 and 15 digits and contain only numbers'
-    }),
+  phone: addressPhone.empty(null).required(),
   addressLine1: Joi.string().max(255).required(),
   addressLine2: Joi.string().max(255).optional().allow(null, ''),
   city: Joi.string().max(100).required(),
@@ -64,13 +65,7 @@ const createAddressSchema = Joi.object({
 const updateAddressSchema = Joi.object({
   label: Joi.string().max(50).optional().allow(null, ''),
   fullName: Joi.string().max(255).optional(),
-  phone: Joi.string()
-    .regex(/^\d{10,15}$/)
-    .optional()
-    .allow(null, '')
-    .messages({
-      'string.pattern.base': 'Phone number must be between 10 and 15 digits and contain only numbers'
-    }),
+  phone: addressPhone,
   addressLine1: Joi.string().max(255).optional(),
   addressLine2: Joi.string().max(255).optional().allow(null, ''),
   city: Joi.string().max(100).optional(),

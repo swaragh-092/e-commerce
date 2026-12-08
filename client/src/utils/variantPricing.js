@@ -107,6 +107,23 @@ const getCanonicalVariantPricing = (product, variant, referenceDate) => {
   };
 };
 
+export const getListingVariantPricing = (product) => {
+  const active = (product.variants ?? []).filter((variant) => variant && variant.isActive !== false);
+  const inStock = active.filter((variant) => Number(variant.stockQty ?? 0) > Number(variant.reservedQty ?? 0));
+  const variants = inStock.length > 0 ? inStock : active;
+  if (variants.length === 0) return null;
+
+  const prices = variants.map((variant) => getVariantUnitPrice(product, variant));
+  const price = Math.min(...prices);
+  const varies = prices.some((amount) => amount !== price);
+  const regularPrices = variants.map((variant) => getVariantRegularPrice(product, variant));
+  const regularPrice = regularPrices[0];
+  const compareAt = !varies && regularPrice > price && regularPrices.every((amount) => amount === regularPrice)
+    ? regularPrice
+    : null;
+  return { price, varies, compareAt };
+};
+
 export const getVariantRegularPrice = (product, variant, referenceDate) => {
   const { regularPrice } = getCanonicalVariantPricing(product, variant, referenceDate);
   return Number(regularPrice.toFixed(2));

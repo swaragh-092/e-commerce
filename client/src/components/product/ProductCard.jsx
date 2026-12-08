@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { useCurrency, useSettings, useFeature, useFeatureVisible, useComponentStyles } from '../../hooks/useSettings';
 import { getDiscountPercent, getSaleTimingMessage, isEndingSoon } from '../../utils/pricing';
+import { getListingVariantPricing } from '../../utils/variantPricing';
 import { resolveRadius, resolveShadow } from '../../utils/styleMaps';
 import WishlistButton from '../common/WishlistButton';
 import ShareButton from '../common/ShareButton';
@@ -65,13 +66,19 @@ const ProductCard = React.memo(({ product, fromCategory, compact = false }) => {
   const isEditorial = cardVariant === 'editorial';
   const primaryImage =
     getMediaUrl(product.images?.find((i) => i.isPrimary)?.url || product.images?.[0]?.url || '') || PLACEHOLDER_PRODUCT;
-  const displayPrice = product.effectivePrice ?? product.salePrice ?? product.price;
+  const variantPricing = getListingVariantPricing(product);
+  const displayPrice = variantPricing?.price ?? product.effectivePrice ?? product.salePrice ?? product.price;
+  const priceText = `${variantPricing?.varies ? 'From ' : ''}${formatPrice(displayPrice)}`;
   // Quick-add always adds the base product with no variant, so gate it on the
   // product-level stock the same way ProductDetailPage gates its no-variant path.
   const quickAddStockAvailable = getAvailableStock(product, 'quantity') > 0;
-  const hasSale = product.isSaleActive ?? (product.salePrice && parseFloat(product.salePrice) < parseFloat(product.price));
+  const hasSale = variantPricing
+    ? variantPricing.compareAt !== null
+    : product.isSaleActive ?? (product.salePrice && parseFloat(product.salePrice) < parseFloat(product.price));
   const isScheduledSale = product.saleStatus === 'scheduled';
-  const discountPercent = product.discountPercent || getDiscountPercent(product);
+  const discountPercent = variantPricing
+    ? (hasSale ? Math.round(100 * (variantPricing.compareAt - displayPrice) / variantPricing.compareAt) : 0)
+    : product.discountPercent || getDiscountPercent(product);
   const saleTiming = sales.showSaleTiming !== false ? getSaleTimingMessage(product) : null;
   const resolvedLabel = product.saleLabelResolved;
   const showLabelSetting = sales.showSaleLabel !== false;
@@ -366,18 +373,18 @@ const ProductCard = React.memo(({ product, fromCategory, compact = false }) => {
             {hasSale ? (
               <>
                 <Typography variant={effectiveCompact ? 'body2' : 'subtitle1'} color="primary" sx={{ fontWeight: productCardStyle.priceStyle === 'regular' ? 700 : 900, lineHeight: 1.2 }}>
-                  {formatPrice(displayPrice)}
+                  {priceText}
                 </Typography>
                 {product.price != null && <Typography
                   variant="body2"
                   color="text.secondary"
                   sx={{ textDecoration: 'line-through' }}
                 >
-                  {formatPrice(product.price)}
+                  {formatPrice(variantPricing?.compareAt ?? product.price)}
                 </Typography>}
               </>
             ) : (
-              <Typography variant={effectiveCompact ? 'body2' : 'subtitle1'} sx={{ fontWeight: productCardStyle.priceStyle === 'regular' ? 700 : 900, lineHeight: 1.2 }}>{formatPrice(displayPrice)}</Typography>
+              <Typography variant={effectiveCompact ? 'body2' : 'subtitle1'} sx={{ fontWeight: productCardStyle.priceStyle === 'regular' ? 700 : 900, lineHeight: 1.2 }}>{priceText}</Typography>
             )}
             {product?.unit && (
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, lineHeight: 1 }}>
