@@ -7,11 +7,13 @@ import { getProducts } from '../../../services/productService';
 const settings = vi.hoisted(() => ({ catalog: { showFilters: false }, seo: { canonicalBaseUrl: 'https://shop.example.test' } }));
 vi.mock('../../../services/tagService', () => ({ getPublicTag: vi.fn() }));
 vi.mock('../../../services/productService', () => ({ getProducts: vi.fn() }));
-vi.mock('../../../services/categoryService', () => ({ getCategoryTree: vi.fn().mockResolvedValue({ data: [] }) }));
+vi.mock('../../../services/categoryService', () => ({
+  getCategories: vi.fn().mockResolvedValue({ data: [] }),
+  getCategoryTree: vi.fn().mockResolvedValue({ data: [] }),
+}));
 vi.mock('../../../components/common/PageSEO', () => ({ default: ({ title, description, url, type, structuredData }) => <div data-testid="seo" data-title={title} data-description={description} data-url={url} data-type={type} data-schemas={JSON.stringify(structuredData)} /> }));
 vi.mock('../../../components/product/ProductGrid', () => ({ default: ({ hasActiveFilters, onClearFilters }) => <button onClick={onClearFilters}>Clear filters {String(hasActiveFilters)}</button> }));
 vi.mock('../../../components/product/ProductFilters', () => ({ default: () => null }));
-vi.mock('../../../components/layout/StorefrontSidebarMenu', () => ({ default: () => null }));
 vi.mock('../../../hooks/useSettings', () => ({ useSettings: () => ({ settings }), useFeature: () => true, useFeatureVisible: () => true }));
 const tag = { id: 'tag-1', name: 'Summer Planting', slug: 'summer-planting', description: 'Products for warm weather.' };
 const mount = (url = '/tags/summer-planting') => render(<MemoryRouter initialEntries={[url]}><Link to="/tags/spring">Spring tag</Link><Routes><Route path="/tags/:slug" element={<TagPage />} /></Routes></MemoryRouter>);
@@ -25,7 +27,7 @@ describe('storefront tag landing pages', () => {
   it('shows the optional tag image beside the collection heading', async () => {
     getPublicTag.mockResolvedValue({ data: { ...tag, image: { url: '/uploads/summer.jpg', alt: 'Summer garden' } } });
     mount();
-    expect(await screen.findByRole('img', { name: 'Summer garden' })).toHaveAttribute('src', '/uploads/summer.jpg');
+    expect(await screen.findByRole('img', { name: 'Summer garden' })).toHaveAttribute('src', '/uploads/summer.jpg?mediaVersion=editable1');
     expect(screen.getByRole('heading', { level: 1, name: 'Summer Planting' })).toBeInTheDocument();
   });
 

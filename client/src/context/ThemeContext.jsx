@@ -1,13 +1,21 @@
+import { createThemeConfig, getReactTheme, themeAppearance, themeConfigKey, themeGroup } from '../storefront/themes/registry';
 import platformFeatures from '../../../shared/platform-features.json';
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ThemeProvider, createTheme, CssBaseline, Box, CircularProgress } from '@mui/material';
-import settingsService from '../services/settingsService';
+import { getFeatures, getPublicSettings } from '../services/storefrontSettingsService';
 import { DEFAULT_STORE_NAME } from '../utils/store';
 import { buildCriticalThemeCss, buildStorefrontCssVariables, buildStorefrontTheme } from '../utils/theme';
 import { resolveDesignTokens } from '../utils/designTokens';
-import { buildAdminTheme } from '../theme/adminTheme';
 import { getPreviewStorageKey } from '../utils/previewStorage';
+import { getStorefrontDesign } from '../utils/storefrontDesign';
+
+function storefrontVisualSettings(settings) {
+  const reactTheme = getReactTheme(settings);
+  if (!reactTheme?.components.visualSettings) return getStorefrontDesign(settings)?.styles;
+  const config = createThemeConfig(reactTheme, settings?.[themeGroup]?.[themeConfigKey(reactTheme.id)]);
+  return themeAppearance(reactTheme, config.settings, 'visualSettings');
+}
 
 export const SettingsContext = createContext(null);
 // Separate context for components that ONLY need the resolved design tokens
@@ -47,12 +55,12 @@ export const DEFAULT_FALLBACK_FEATURES = {
   ...Object.fromEntries(platformFeatures.optional.map((feature) => [feature.key, feature.defaults.ecommerce])),
 };
 
-export const SettingsProvider = ({ children }) => {
+export const SettingsProvider = ({ children, admin }) => {
   const [previewMode] = useState(isPreviewMode);
   const previewSettingsRef = useRef(null);
 
   const location = useLocation();
-  const isAdminRoute = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+  const isAdminRoute = Boolean(admin) && (location.pathname === '/admin' || location.pathname.startsWith('/admin/'));
   const useAdminSettings = isAdminRoute && location.pathname.replace(/\/+$/, '') !== '/admin/login';
   const [settings, setSettings] = useState(null);
   const [mode, setMode] = useState('ecommerce');           // APP_MODE from server
@@ -61,7 +69,15 @@ export const SettingsProvider = ({ children }) => {
   const [visibility, setVisibility] = useState(null);     // Tier 1 admin/storefront visibility
   const [loading, setLoading] = useState(true);
 
-  const t = settings?.theme || {};
+  const effectiveSettings = useMemo(() => {
+    const styles = !isAdminRoute && storefrontVisualSettings(settings);
+    if (!styles || !Object.keys(styles).length) return settings;
+    return {
+      ...settings,
+      theme: { ...settings.theme, ...Object.fromEntries(Object.entries(styles).filter(([, value]) => value !== '')) },
+    };
+  }, [isAdminRoute, settings]);
+  const t = effectiveSettings?.theme || {};
 
   useEffect(() => {
     localStorage.removeItem('adminDarkMode');
@@ -81,20 +97,20 @@ export const SettingsProvider = ({ children }) => {
         const raw = localStorage.getItem(getPreviewStorageKey(session));
         data = raw ? JSON.parse(raw) : {};
       } else if (!useAdminSettings) {
-        data = await settingsService.getPublicSettings();
+        data = await getPublicSettings();
       } else {
         try {
-          data = await settingsService.getAllSettings();
+          data = await admin.getSettings();
         } catch (settingsError) {
           const status = settingsError?.response?.status;
           if (status !== 401 && status !== 403) throw settingsError;
-          data = await settingsService.getPublicSettings();
+          data = await getPublicSettings();
         }
       }
 
       const [, featureData] = await Promise.all([
         Promise.resolve(data),
-        settingsService.getFeatures(),
+        getFeatures(),
       ]);
 
       setSettings(previewMode ? previewSettingsRef.current || data : data);
@@ -148,7 +164,7 @@ export const SettingsProvider = ({ children }) => {
       setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewMode, useAdminSettings]);
+  }, [previewMode, useAdminSettings, admin]);
 
   const applyDocumentSettings = (data) => {
     // Page title
@@ -175,18 +191,21 @@ export const SettingsProvider = ({ children }) => {
 
     // Google Fonts — load only the weights actually used by the theme so we
     // don't request 7 weight files per family. See issue M4.
-    if (data?.theme?.fontFamily || data?.theme?.headingFont) {
+    const fontSettings = { ...data?.theme, ...storefrontVisualSettings(data) };
+    if (fontSettings.fontFamily || fontSettings.headingFont) {
       const fonts = new Set();
-      if (data.theme.fontFamily) fonts.add(data.theme.fontFamily);
-      if (data.theme.headingFont && data.theme.headingFont !== data.theme.fontFamily) {
-        fonts.add(data.theme.headingFont);
-      }
-      const bodyWeight = parseInt(data.theme.bodyWeight, 10) || 400;
-      const headingWeight = parseInt(data.theme.headingWeight, 10) || 700;
-      const weightSet = new Set([bodyWeight, headingWeight, 400, 700]);
-      const weightStr = [...weightSet].sort((a, b) => a - b).join(';');
+      if (fontSettings.fontFamily) fonts.add(fontSettings.fontFamily);
+      if (fontSettings.headingFont) fonts.add(fontSettings.headingFont);
+      const bodyWeight = parseInt(fontSettings.bodyWeight, 10) || 400;
+      const headingWeight = parseInt(fontSettings.headingWeight, 10) || 700;
       const families = [...fonts]
-        .map((f) => `family=${f.replace(/\s+/g, '+')}:wght@${weightStr}`)
+        .map((font) => {
+          const weights = new Set([400, 700]);
+          if (font === fontSettings.fontFamily) weights.add(bodyWeight);
+          if (font === (fontSettings.headingFont || fontSettings.fontFamily)) weights.add(headingWeight);
+          const range = [...weights].sort((a, b) => a - b).join(';');
+          return `family=${font.replace(/\s+/g, '+')}:wght@${range}`;
+        })
         .join('&');
       const linkId = 'google-font-link';
       let link = document.getElementById(linkId);
@@ -210,8 +229,8 @@ export const SettingsProvider = ({ children }) => {
 
   const storefrontTokens = useMemo(() => resolveDesignTokens(t, 'light'), [t]);
   const themeConfig = useMemo(
-    () => (isAdminRoute ? buildAdminTheme(settings?.admin) : createTheme(buildStorefrontTheme(t, 'light'))),
-    [isAdminRoute, settings?.admin, t]
+    () => (isAdminRoute ? admin.buildTheme(settings?.admin) : createTheme(buildStorefrontTheme(t, 'light'))),
+    [isAdminRoute, admin, settings?.admin, t]
   );
   // Resolved design tokens — used by DesignTokensContext subscribers.
   // Admin routes deliberately receive the stable admin theme, never merchant
@@ -258,7 +277,7 @@ export const SettingsProvider = ({ children }) => {
   // untouched by payments/shipping/etc. writes.
   const value = useMemo(
     () => ({
-      settings,
+      settings: effectiveSettings,
       mode,        // 'ecommerce' | 'catalog'
       features: previewFeatures, // fully resolved feature map — use useFeature() to read individual flags
       visibility: previewVisibility, // Tier 1 presentation switches — use useFeatureVisible()
@@ -266,7 +285,7 @@ export const SettingsProvider = ({ children }) => {
       loading,
       refreshSettings: fetchSettings,
     }),
-    [settings, mode, previewFeatures, previewVisibility, lockedKeys, loading, fetchSettings]
+    [effectiveSettings, mode, previewFeatures, previewVisibility, lockedKeys, loading, fetchSettings]
   );
 
   // Expose resolved storefront design tokens as CSS custom properties for custom CSS and widgets.
@@ -375,7 +394,7 @@ export const SettingsProvider = ({ children }) => {
 
   // Inject custom Head & Body scripts from admin settings
   useEffect(() => {
-    if (isAdminRoute) return undefined;
+    if (isAdminRoute || previewMode) return undefined;
     const headScripts = settings?.advanced?.headScripts;
     const bodyScripts = settings?.advanced?.bodyScripts;
 
@@ -426,7 +445,7 @@ export const SettingsProvider = ({ children }) => {
       document.head.querySelectorAll('.admin-head-script').forEach(el => el.remove());
       document.body.querySelectorAll('.admin-body-script').forEach(el => el.remove());
     };
-  }, [isAdminRoute, settings?.advanced?.headScripts, settings?.advanced?.bodyScripts]);
+  }, [isAdminRoute, previewMode, settings?.advanced?.headScripts, settings?.advanced?.bodyScripts]);
 
   return (
     <SettingsContext.Provider value={value}>

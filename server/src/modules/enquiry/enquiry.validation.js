@@ -74,6 +74,9 @@ const replyEnquirySchema = Joi.object({
 });
 
 const queryEnquiriesSchema = Joi.object({
+  id: Joi.string().uuid(),
+  excludeId: Joi.string().uuid(),
+  submittedByUserId: Joi.string().uuid(),
   status: Joi.string().valid('pending', 'responded', 'closed', 'closed_converted', 'closed_lost').allow(''),
   search: Joi.string().trim().allow(''),
   sortBy: Joi.string().valid('createdAt', 'name', 'email', 'status', 'subject').default('createdAt'),
@@ -82,9 +85,15 @@ const queryEnquiriesSchema = Joi.object({
   limit: Joi.number().integer().min(1).max(100).default(20),
 });
 
+const myEnquiriesQuerySchema = Joi.object({
+  page: Joi.number().integer().min(1).default(1),
+  limit: Joi.number().integer().min(1).max(25).default(10),
+});
+
 module.exports = {
   createEnquirySchema,
   updateEnquiryStatusSchema,
   replyEnquirySchema,
   queryEnquiriesSchema,
+  myEnquiriesQuerySchema,
 };

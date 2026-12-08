@@ -4,11 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ProductListPage from '../../../pages/storefront/ProductListPage';
 import { getProducts } from '../../../services/productService';
 vi.mock('../../../services/productService', () => ({ getProducts: vi.fn() }));
-vi.mock('../../../services/categoryService', () => ({ getCategoryTree: vi.fn().mockResolvedValue({ data: [] }) }));
+vi.mock('../../../services/categoryService', () => ({
+  getCategories: vi.fn().mockResolvedValue({ data: [] }),
+  getCategoryTree: vi.fn().mockResolvedValue({ data: [] }),
+}));
 vi.mock('../../../components/common/PageSEO', () => ({ default: () => null }));
 vi.mock('../../../components/product/ProductGrid', () => ({ default: ({ hasActiveFilters, onClearFilters }) => <button onClick={onClearFilters}>Clear filters {String(hasActiveFilters)}</button> }));
 vi.mock('../../../components/product/ProductFilters', () => ({ default: () => null }));
-vi.mock('../../../components/layout/StorefrontSidebarMenu', () => ({ default: () => null }));
 const state = vi.hoisted(() => ({ settings: { catalog: { showFilters: false } } }));
 vi.mock('../../../hooks/useSettings', () => ({ useSettings: () => ({ settings: state.settings }), useFeature: () => true, useFeatureVisible: () => true }));
 const mount = () => render(<MemoryRouter initialEntries={['/products?tags=summer&category=seeds']}><ProductListPage /></MemoryRouter>);

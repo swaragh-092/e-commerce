@@ -1,5 +1,6 @@
 'use strict';
 
+const { auditLog } = require('../audit/audit.middleware');
 const router = require('express').Router();
 const { validate } = require('../../middleware/validate.middleware');
 const { 
@@ -145,8 +146,8 @@ router.post('/2fa/enrollment/enable', twoFactorLimiter,
   twoFactorController.enrollmentEnable);
 router.post('/2fa/setup', authenticate, twoFactorLimiter, twoFactorController.setup);
 router.post('/2fa/enable', authenticate, twoFactorLimiter, validate(totpCodeSchema), twoFactorController.enable);
-router.post('/2fa/disable', authenticate, twoFactorLimiter, validate(disableTwoFactorSchema), twoFactorController.disable);
-router.post('/2fa/backup-codes', authenticate, twoFactorLimiter, validate(totpCodeSchema), twoFactorController.regenerateBackupCodes);
+router.post('/2fa/disable', authenticate, twoFactorLimiter, validate(disableTwoFactorSchema), auditLog('User', { action: 'STATUS_CHANGE', entityId: (req) => req.user.id, changes: () => ({ operation: 'disable_mfa' }) }), twoFactorController.disable);
+router.post('/2fa/backup-codes', authenticate, twoFactorLimiter, validate(totpCodeSchema), auditLog('User', { action: 'STATUS_CHANGE', entityId: (req) => req.user.id, changes: () => ({ operation: 'regenerate_backup_codes' }) }), twoFactorController.regenerateBackupCodes);
 
 // Phone OTP routes
 router.post('/otp/send', otpSendLimiter, validate(otpSendSchema), otpController.sendOtp);

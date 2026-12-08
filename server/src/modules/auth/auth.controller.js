@@ -67,7 +67,7 @@ const refresh = async (req, res, next) => {
 const logout = async (req, res, next) => {
   try {
     const refreshToken = getRefreshToken(req);
-    if (refreshToken) await AuthService.logout(refreshToken, req.user?.id);
+    if (refreshToken) await AuthService.logout(refreshToken, req.user?.id, { ipAddress: req.ip, userAgent: req.headers?.['user-agent'] });
     await require('./rememberedDevice').revoke(req.cookies?.remembered_device);
     await require('./rememberedDevice').revoke(req.cookies?.trusted_device);
     clearRememberedDeviceCookie(res);

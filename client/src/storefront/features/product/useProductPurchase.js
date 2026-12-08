@@ -1,0 +1,120 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useCart } from '../../../hooks/useCart';
+import { addEnquiryLine } from '../../../services/enquiryList';
+import { getVariantOptionLabel } from '../../../utils/variantOptions';
+import { getVariantUnitPrice } from '../../../utils/variantPricing';
+import { getAvailableStock } from './availableStock';
+
+export function useProductPurchase(product) {
+    const location = useLocation();
+    const navigate = useNavigate();
+    const { addItem } = useCart();
+    const [pendingAction, setPendingAction] = useState(null);
+    const [cartMsg, setCartMsg] = useState(null);
+    const [qty, setQty] = useState(1);
+    const hasVariants = product?.type === 'variable';
+
+    const activeVariants = useMemo(
+        () => (product?.type === 'variable' && Array.isArray(product?.variants) ? product.variants.filter((variant) => variant?.isActive !== false) : []),
+        [product]
+    );
+    const requestedVariant = new URLSearchParams(location.search).get('variant');
+    const selectedVariant = activeVariants.find(({ id, sku }) => requestedVariant === String(id) || requestedVariant === String(sku || ''))
+        || activeVariants.find((variant) => getAvailableStock(variant, 'stockQty') > 0)
+        || activeVariants[0] || null;
+
+    useEffect(() => {
+        setQty(1);
+    }, [product?.id, selectedVariant?.id]);
+
+    const maxStock = selectedVariant
+        ? getAvailableStock(selectedVariant, 'stockQty')
+        : product?.type === 'variable'
+            ? activeVariants.reduce((total, variant) => total + getAvailableStock(variant, 'stockQty'), 0)
+            : getAvailableStock(product, 'quantity');
+    const stockAvailable = maxStock > 0;
+
+    const handleVariantSelect = (variant) => {
+        const variantKey = variant?.sku || variant?.id;
+        if (!variantKey) return;
+        const params = new URLSearchParams(location.search);
+        params.set('variant', String(variantKey));
+        navigate({ pathname: location.pathname, search: `?${params.toString()}` }, { replace: true, state: location.state });
+    };
+
+    const handleAddToCart = async () => {
+        if (hasVariants && !selectedVariant) {
+            setCartMsg({ type: 'error', text: 'Please select an option before adding to cart.' });
+            return;
+        }
+        setPendingAction('cart');
+        setCartMsg(null);
+        try {
+            await addItem(product.id, Math.min(qty, maxStock), selectedVariant?.id || null);
+            setCartMsg({ type: 'success', text: 'Added to cart!' });
+        } catch (err) {
+            setCartMsg({ type: 'error', text: err?.response?.data?.error?.message || err?.response?.data?.message || 'Failed to add to cart' });
+            return;
+        } finally {
+            setPendingAction(null);
+        }
+    };
+
+    const handleBuyNow = async () => {
+        if (!stockAvailable) {
+            return;
+        }
+        if (hasVariants && !selectedVariant) {
+            setCartMsg({ type: 'error', text: 'Please select an option before checkout.' });
+            return;
+        }
+
+        navigate('/checkout', {
+            state: {
+                fromBuyNow: true,
+                buyNowItem: {
+                    productId: product.id,
+                    variantId: selectedVariant?.id || null,
+                    quantity: Math.min(qty, maxStock),
+                    requiresShipping: product.requiresShipping,
+                    product: {
+                        id: product.id,
+                        name: product.name,
+                        slug: product.slug,
+                        price: product.price,
+                        salePrice: product.salePrice,
+                        effectivePrice: product.effectivePrice,
+                        saleStartAt: product.saleStartAt,
+                        saleEndAt: product.saleEndAt,
+                        images: product.images,
+                        requiresShipping: product.requiresShipping,
+                    },
+                    variant: selectedVariant
+                        ? {
+                            ...selectedVariant,
+                            unitPrice: getVariantUnitPrice(product, selectedVariant),
+                            optionLabel: getVariantOptionLabel(selectedVariant),
+                            stockQty: Number(selectedVariant.stockQty || 0),
+                        }
+                        : null,
+                },
+            },
+        });
+    };
+
+    const handleAddToEnquiry = () => {
+        try {
+            addEnquiryLine(product, selectedVariant, qty);
+            setCartMsg({ type: 'success', text: 'Added to your enquiry list.' });
+        } catch (error) {
+            setCartMsg({ type: 'error', text: error?.name === 'Error' ? error.message : 'This browser could not save the enquiry list.' });
+        }
+    };
+
+    return {
+        activeVariants, selectedVariant, stockAvailable, maxStock, qty, setQty,
+        pendingAction, cartMsg, setCartMsg, handleVariantSelect, handleAddToCart,
+        handleBuyNow, handleAddToEnquiry,
+    };
+}

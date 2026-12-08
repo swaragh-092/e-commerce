@@ -1,3 +1,5 @@
+export const catalogueMenuPageSize = 20;
+
 // Ignore stale pages so concurrent desktop/mobile requests cannot revert progress.
 export const appendMenuChildren = (menu, menuId, parentId, page) => {
   if (!menu || menu.id !== menuId) return menu;

@@ -1,4 +1,5 @@
 'use strict';
+const { auditLog } = require('../audit/audit.middleware');
 
 const router = require('express').Router();
 const Joi = require('joi');
@@ -47,7 +48,7 @@ router.post('/admin/issue', ...admin(PERMISSIONS.GIFT_CARDS_ISSUE), featureGate(
         id, amount: amount.required(), recipientEmail: email.required(),
         message: Joi.string().trim().max(500).allow('').default(''),
         reason: Joi.string().trim().min(3).max(250).required(),
-    })), endpoint((req) => service.issueManually({ ...req.validated, actor: req.user.id })));
+    })), endpoint((req) => service.issueManually({ ...req.validated, actor: req.user.id }, { ipAddress: req.ip, userAgent: req.get('user-agent') })));
 
 router.get('/policy', endpoint(async () => {
     const [policy, availability] = await Promise.all([
@@ -93,7 +94,7 @@ router.put('/admin/policy', ...admin(PERMISSIONS.GIFT_CARDS_MANAGE), validate(Jo
     enabled: Joi.boolean().required(), minimum: amount.required(),
     maximum: amount.min(Joi.ref('minimum')).required(),
     validityDays: Joi.number().integer().min(1).max(36500).allow(null).required(),
-})), endpoint((req) => service.one(`UPDATE gift_card_policy SET enabled = $enabled, minimum = $minimum,
+})), auditLog('GiftCardPolicy', { entityId: () => '1', changes: (req) => req.validated }), endpoint((req) => service.one(`UPDATE gift_card_policy SET enabled = $enabled, minimum = $minimum,
     maximum = $maximum, validity_days = $validityDays WHERE id = 1 RETURNING *`, req.validated)));
 router.get('/admin/health', ...admin(PERMISSIONS.GIFT_CARDS_READ), endpoint(() => service.one(`SELECT
     (SELECT count(*)::int FROM gift_card_purchases p WHERE captured_at IS NOT NULL AND NOT EXISTS
@@ -127,13 +128,13 @@ router.post('/recipient', limit, validate(purchaseAccess.keys({ recipientEmail: 
     endpoint((req) => service.changeDelivery(req.validated)));
 router.post('/admin/delivery', ...admin(PERMISSIONS.GIFT_CARDS_MANAGE), validate(Joi.object({
     id, recipientEmail: email, reason: Joi.string().trim().min(3).max(250).required(),
-})), endpoint((req) => service.changeDelivery({ ...req.validated, actor: req.user.id })));
+})), auditLog('GiftCardPurchase', { action: 'UPDATE', entityId: (req) => req.validated.id, changes: () => ({ operation: 'change_delivery' }) }), endpoint((req) => service.changeDelivery({ ...req.validated, actor: req.user.id })));
 router.post('/admin/refund', ...admin(PERMISSIONS.GIFT_CARDS_REFUND), validate(Joi.object({
     id, reason: Joi.string().trim().min(3).max(250).required(),
-})), endpoint((req) => service.refundPurchase({ ...req.validated, actor: req.user.id })));
+})), auditLog('GiftCardPurchase', { action: 'STATUS_CHANGE', entityId: (req) => req.validated.id, changes: () => ({ operation: 'refund_requested' }) }), endpoint((req) => service.refundPurchase({ ...req.validated, actor: req.user.id })));
 router.post('/admin/suspension', ...admin(PERMISSIONS.GIFT_CARDS_MANAGE), validate(Joi.object({
     id, suspended: Joi.boolean().required(), reason: Joi.string().trim().min(3).max(250).required(),
-})), endpoint(async (req) => {
+})), auditLog('GiftCard', { action: 'STATUS_CHANGE', entityId: (req) => req.validated.id, changes: (req) => ({ suspended: req.validated.suspended }) }), endpoint(async (req) => {
     const { sequelize } = require('../index');
     return sequelize.transaction(async (transaction) => {
         const card = await service.one('UPDATE gift_cards SET suspended = $suspended WHERE id = $id AND NOT revoked RETURNING id',

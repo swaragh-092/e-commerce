@@ -15,9 +15,23 @@ exports.createEnquiry = async (req, res, next) => {
   }
 };
 
+exports.getMyEnquiries = async (req, res, next) => {
+  try {
+    const { page, limit } = req.query;
+    const { rows, count } = await enquiryService.getMyEnquiries(req.user.id, { page, limit });
+    res.set('Cache-Control', 'private, no-store');
+    return paginated(res, rows, count, page, limit, 'Enquiries retrieved successfully');
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.getEnquiries = async (req, res, next) => {
   try {
     const filters = {
+      id: req.query.id,
+      excludeId: req.query.excludeId,
+      submittedByUserId: req.query.submittedByUserId,
       status: req.query.status,
       search: req.query.search,
       sortBy: req.query.sortBy,
@@ -51,7 +65,7 @@ exports.updateStatus = async (req, res, next) => {
       throw new AppError('VALIDATION_ERROR', 400, 'Status is required');
     }
 
-    const enquiry = await enquiryService.updateStatus(id, status, req.user?.id);
+    const enquiry = await enquiryService.updateStatus(id, status, req.user?.id, { ipAddress: req.ip, userAgent: req.get('user-agent') });
     return success(res, { enquiry }, 'Enquiry status updated');
   } catch (err) {
     next(err);
@@ -69,7 +83,7 @@ exports.replyEnquiry = async (req, res, next) => {
       throw new AppError('VALIDATION_ERROR', 400, 'Reply message is required');
     }
 
-    const enquiry = await enquiryService.replyToEnquiry(id, trimmedReply, adminUserId);
+    const enquiry = await enquiryService.replyToEnquiry(id, trimmedReply, adminUserId, { ipAddress: req.ip, userAgent: req.get('user-agent') });
     return success(res, { enquiry }, 'Reply sent successfully');
   } catch (err) {
     next(err);

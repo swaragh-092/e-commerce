@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import {
   Box,
   Button,
@@ -26,6 +26,8 @@ import { useNotification } from '../../context/NotificationContext';
 import { useAuth } from '../../hooks/useAuth';
 import { PERMISSIONS } from '../../utils/permissions';
 import { getApiErrorMessage } from '../../utils/apiErrors';
+import { SettingsContext } from '../../context/ThemeContext';
+import { getCmsPagePath, getStorefrontDesign } from '../../utils/storefrontDesign';
 
 const PagesManagePage = () => {
   const [pages, setPages] = useState([]);
@@ -37,6 +39,7 @@ const PagesManagePage = () => {
   const navigate = useNavigate();
   const { notify } = useNotification();
   const { hasPermission } = useAuth();
+  const designPages = getStorefrontDesign(useContext(SettingsContext)?.settings)?.pages;
   const canManagePages = hasPermission(PERMISSIONS.PAGES_MANAGE);
 
   const fetchPages = async () => {
@@ -134,7 +137,7 @@ const PagesManagePage = () => {
       renderCell: (params) => (
         <Box>
           <Tooltip title="View Storefront">
-            <IconButton onClick={() => window.open(`/p/${params.row.slug}`, '_blank')}>
+            <IconButton onClick={() => window.open(getCmsPagePath(params.row.slug, designPages), '_blank')}>
               <ViewIcon />
             </IconButton>
           </Tooltip>

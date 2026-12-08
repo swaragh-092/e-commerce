@@ -20,13 +20,14 @@
 const {
   Product,
   ProductImage,
+  Media,
   Brand,
   Category,
   Tag,
   Sequelize,
 } = require('../index');
 const logger = require('../../utils/logger');
-const { buildSearchPattern } = require('./search.utils');
+const { buildSearchPattern, buildVariantSkuMatchSql } = require('./search.utils');
 const { buildCategorySearchSql } = require('./search.category');
 const { getCategoryAndDescendantIds } = require('../category/category.service');
 
@@ -36,6 +37,7 @@ const PRODUCT_IMAGE_INCLUDE = {
   model: ProductImage,
   as: 'images',
   attributes: ['id', 'url', 'alt', 'isPrimary', 'sortOrder', 'mediaId'],
+  include: [{ model: Media, as: 'media', attributes: ['url', 'alt', 'title'], required: false }],
 };
 
 const BRAND_INCLUDE = {
@@ -101,6 +103,7 @@ const brandMatchSql = () => `EXISTS (
     AND (
       LOWER("search_brands"."name") LIKE LOWER($queryPattern)
       OR LOWER("search_brands"."slug") LIKE LOWER($queryPattern)
+      OR "search_brands"."meta_keywords" ILIKE $queryPattern
     )
 )`;
 
@@ -119,8 +122,10 @@ const tagMatchSql = () => `EXISTS (
 const productPartialMatchSql = () => `(
   LOWER(COALESCE("Product"."name", '')) LIKE LOWER($queryPattern)
   OR LOWER(COALESCE("Product"."sku", '')) LIKE LOWER($queryPattern)
+  OR ${buildVariantSkuMatchSql('$queryPattern')}
   OR LOWER(COALESCE("Product"."short_description", '')) LIKE LOWER($queryPattern)
   OR LOWER(COALESCE("Product"."description", '')) LIKE LOWER($queryPattern)
+  OR "Product"."meta_keywords" ILIKE $queryPattern
 )`;
 
 const buildRelevanceSql = (baseRelevanceSql, { includeBrands = true } = {}) => `(
@@ -221,6 +226,19 @@ const searchProducts = async (queryText, limit, offset, { includeBrands = true, 
     if (!selected) return { rows: [], count: 0 };
     categoryIds = await getCategoryAndDescendantIds(selected.id);
   }
+  // A code-shaped query can identify a single product or an active variant.
+  // Prefer that result to fuzzy neighbors that share a long SKU prefix.
+  if (/^[a-z\d._/-]+$/i.test(queryText) && /[\d._/-]/.test(queryText)) {
+    const exactSku = Sequelize.literal(`(
+      LOWER("Product"."sku") = LOWER($queryText)
+      OR ${buildVariantSkuMatchSql('$queryText', { exact: true })}
+    )`);
+    const exact = await Product.unscoped().findAndCountAll(baseQueryOptions(
+      queryText, limit, offset, [Sequelize.literal('1'), 'relevance'],
+      { ...PUBLISHED_WHERE, [Op.and]: [exactSku] }, { includeBrands, categoryIds },
+    ));
+    if (exact.count > 0) return exact;
+  }
   const ftsResults = await Product.unscoped().findAndCountAll(
     baseQueryOptions(
       queryText,
@@ -233,7 +251,7 @@ const searchProducts = async (queryText, limit, offset, { includeBrands = true, 
   );
 
   // Fast path: FTS returned enough results — no fallback needed
-  if (ftsResults.rows.length > TRIGRAM_FALLBACK_THRESHOLD) {
+  if (ftsResults.count > TRIGRAM_FALLBACK_THRESHOLD) {
     return { rows: ftsResults.rows, count: ftsResults.count };
   }
 
@@ -292,6 +310,7 @@ const searchBrands = async (queryText, limit = 5) => {
           Sequelize.literal(`(
             LOWER(name) LIKE LOWER($queryPattern)
             OR LOWER(slug) LIKE LOWER($queryPattern)
+            OR meta_keywords ILIKE $queryPattern
             OR name % $queryText
             OR slug % $queryText
           )`),
@@ -323,6 +342,7 @@ const searchCategories = async (queryText, limit = 5, { populatedCategoryIds } =
     const nameMatch = Sequelize.literal(`(
       LOWER(name) LIKE LOWER($queryPattern)
       OR LOWER(slug) LIKE LOWER($queryPattern)
+      OR meta_keywords ILIKE $queryPattern
       OR name % $queryText
       OR slug % $queryText
     )`);

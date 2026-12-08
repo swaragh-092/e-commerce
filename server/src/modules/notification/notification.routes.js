@@ -1,4 +1,5 @@
 'use strict';
+const { auditLog } = require('../audit/audit.middleware');
 
 const router = require('express').Router();
 const { authenticate } = require('../../middleware/auth.middleware');
@@ -16,6 +17,7 @@ const {
 
 // All notification endpoints require authentication
 router.use(authenticate);
+router.use(require('./adminAlerts.routes'));
 
 const rulesController = require('./notificationRules.controller');
 const readNotifications = authorizeAnyPermission(PERMISSIONS.SETTINGS_READ, PERMISSIONS.NOTIFICATIONS_MANAGE);
@@ -73,6 +75,7 @@ router.get(
 router.put(
   '/templates/:name',
   authorizePermissions(PERMISSIONS.NOTIFICATIONS_MANAGE),
+  auditLog('NotificationTemplate', { action: 'UPDATE', entityId: (req) => req.params.name, changes: () => ({ operation: 'edit' }) }),
   updateTemplate
 );
 router.post(
@@ -83,6 +86,7 @@ router.post(
 router.post(
   '/templates/:name/reset',
   authorizePermissions(PERMISSIONS.NOTIFICATIONS_MANAGE),
+  auditLog('NotificationTemplate', { action: 'UPDATE', entityId: (req) => req.params.name, changes: () => ({ operation: 'reset' }) }),
   resetTemplate
 );
 

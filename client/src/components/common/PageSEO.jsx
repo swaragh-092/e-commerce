@@ -1,23 +1,43 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useSettings } from '../../hooks/useSettings';
 import { useLocation } from 'react-router-dom';
 import { formatSeoTitle, getSeoSiteName, resolveCanonicalUrl } from '../../utils/seo/formatSeoTitle';
 import { getMediaUrl } from '../../utils/media';
+import { useStorefrontSeo } from './SeoContext';
 
-const PageSEO = ({ title, description, keywords, image, url, type = 'website', structuredData, articlePublishedTime }) => {
+const PageSEO = ({ title, description, keywords, image, url, type = 'website', structuredData, articlePublishedTime, enhancedProductSchema }) => {
   const { settings } = useSettings();
   const location = useLocation();
+  const { metadata, seoEnabled, preview, utility, setEnhanced } = useStorefrontSeo() || {};
   const siteName = getSeoSiteName(settings);
   const fullTitle = formatSeoTitle(title || siteName, settings);
+  const enrichment = metadata?.productData?.price != null && !metadata.noIndex && !metadata.schemaOverride && enhancedProductSchema
+    ? JSON.stringify(enhancedProductSchema) : '';
+  useEffect(() => {
+    if (!enrichment) return undefined;
+    const entry = { metadata, schema: JSON.parse(enrichment) };
+    setEnhanced(entry);
+    return () => setEnhanced((current) => current === entry ? null : current);
+  }, [enrichment, metadata, setEnhanced]);
+
+  if (metadata) return null;
+  if (seoEnabled === false || preview || utility) {
+    return <Helmet>
+      <title>{fullTitle}</title>
+      {type === 'noindex' && <meta name="robots" content="noindex, nofollow" />}
+    </Helmet>;
+  }
   const canonicalUrl = type === 'noindex' ? null : resolveCanonicalUrl({ url, pathname: location.pathname, settings });
   const imageUrl = (() => {
     if (!image) return '';
     const base = resolveCanonicalUrl({ pathname: '/', settings });
-    try { return new URL(getMediaUrl(image), base).toString(); }
-    catch (_) { return getMediaUrl(image); }
+    try {
+      const url = new URL(getMediaUrl(image), base);
+      return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
+    } catch (_) { return ''; }
   })();
-  const schemas = [...(Array.isArray(structuredData) ? structuredData : [structuredData])].filter(Boolean);
+  const schemas = type === 'noindex' ? [] : [...(Array.isArray(structuredData) ? structuredData : [structuredData])].filter(Boolean);
   if (type === 'article' && title && canonicalUrl) {
     schemas.push({
       '@context': 'https://schema.org',
@@ -43,6 +63,11 @@ const PageSEO = ({ title, description, keywords, image, url, type = 'website', s
       name: title,
       ...(description ? { description } : {}),
       url: canonicalUrl,
+    });
+  } else if (type === 'gallery' && title && canonicalUrl) {
+    schemas.push({
+      '@context': 'https://schema.org', '@type': 'ImageGallery',
+      name: title, url: canonicalUrl, ...(description && { description }), ...(imageUrl && { image: imageUrl }),
     });
   }
   const openGraphType = ['article', 'product'].includes(type) ? type : 'website';

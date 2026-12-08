@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link as RouterLink, Navigate, useLocation, useParams } from 'react-router-dom';
 import {
   Box,
   Container,
@@ -12,33 +12,34 @@ import {
 import PageService from '../../services/pageService';
 import { getMediaUrl } from '../../utils/media';
 import PageSEO from '../../components/common/PageSEO';
+import EditorialPageBanner, { useContentPageCover } from '../../components/storefront/EditorialPageBanner';
 import DOMPurify from 'dompurify';
+import { useSettings } from '../../hooks/useSettings';
+import { findBlock, getCmsPagePath, getShellPart, getStorefrontDesign } from '../../utils/storefrontDesign';
 
-const StaticPageView = () => {
-  const { slug } = useParams();
-  const [page, setPage] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+const StaticPageView = ({ slug: requestedSlug, canonicalize, notFound }) => {
+  const { slug: routeSlug } = useParams();
+  const slug = requestedSlug ?? routeSlug;
+  const location = useLocation();
+  const { settings } = useSettings();
+  const design = getStorefrontDesign(settings);
+  const header = getShellPart(design, 'header');
+  const usesEditorial = findBlock(header?.blocks, 'native-header', design)?.props?.headerLayout === 'editorial';
+  const [result, setResult] = useState(null);
+  const { image: banner, editorial, ThemeBanner } = useContentPageCover(getMediaUrl(result?.page?.bannerUrl), usesEditorial);
 
   useEffect(() => {
-    const fetchPage = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const response = await PageService.getPageBySlug(slug);
-        setPage(response.data);
-      } catch (err) {
-        console.error('Error fetching page:', err);
-        setError('Page not found');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchPage();
+    let current = true;
+    PageService.getPageBySlug(slug)
+      .then(({ data }) => { if (current) setResult({ slug, page: data }); })
+      .catch((error) => {
+        if (current) setResult({ slug, unavailable: error.response?.status !== 404 });
+      });
     window.scrollTo(0, 0);
+    return () => { current = false; };
   }, [slug]);
 
-  if (loading) {
+  if (result?.slug !== slug) {
     return (
       <Box display="flex" justifyContent="center" alignItems="center" minHeight="50vh">
         <CircularProgress />
@@ -46,14 +47,17 @@ const StaticPageView = () => {
     );
   }
 
-  if (error || !page) {
+  const { page, unavailable } = result;
+  if (!page) {
+    if (notFound && !unavailable) return notFound;
     return (
       <Container sx={{ py: 10, textAlign: 'center' }}>
+        <PageSEO title={unavailable ? 'Page unavailable' : 'Page not found'} type="noindex" />
         <Typography variant="h4" gutterBottom>
-          404 - Page Not Found
+          {unavailable ? 'Page unavailable' : '404 - Page Not Found'}
         </Typography>
         <Typography color="text.secondary">
-          The page you are looking for does not exist or has been moved.
+          {unavailable ? 'Please try again in a moment.' : 'The page you are looking for does not exist or has been moved.'}
         </Typography>
         <Link href="/" sx={{ mt: 2, display: 'inline-block' }}>
           Back to Home
@@ -62,25 +66,42 @@ const StaticPageView = () => {
     );
   }
 
+  const path = getCmsPagePath(page.slug || slug, design?.pages);
+  if (canonicalize && location.pathname !== path) {
+    return <Navigate replace to={{ pathname: path, search: location.search, hash: location.hash }} />;
+  }
+
   const pageDescription = DOMPurify.sanitize(page.content || '', { ALLOWED_TAGS: [], ALLOWED_ATTR: [] }).replace(/\s+/g, ' ').trim();
   const seoDescription = page.metaDescription || (pageDescription.length > 160 ? `${pageDescription.slice(0, 157)}...` : pageDescription) || page.title;
+  const breadcrumbs = (
+    <Breadcrumbs aria-label="Breadcrumb" sx={{ mb: 2, color: 'inherit', overflowWrap: 'anywhere' }}>
+      <Link component={RouterLink} to="/" underline="hover" color="inherit">Home</Link>
+      <Typography variant="body2" color="inherit" aria-current="page">{page.title}</Typography>
+    </Breadcrumbs>
+  );
 
   return (
-    <Box>
+    <Box component="article" className={editorial ? 'editorial-page editorial-page--cms' : undefined}>
       <PageSEO
         title={page.metaTitle || page.title}
         description={seoDescription}
-        image={page.bannerUrl ? getMediaUrl(page.bannerUrl) : undefined}
+        keywords={page.metaKeywords}
+        image={banner || undefined}
+        url={path}
         type="page"
       />
 
-      {/* Banner Section */}
-      {page.bannerUrl ? (
+      {ThemeBanner ? (
+        <ThemeBanner title={page.title} image={banner} />
+      ) : editorial ? (
+        <EditorialPageBanner title={page.title} image={banner} />
+      ) : banner ? (
         <Box
+          component="header"
           sx={{
-            height: { xs: '200px', md: '350px' },
+            minHeight: { xs: 200, md: 350 },
             position: 'relative',
-            backgroundImage: `url(${getMediaUrl(page.bannerUrl)})`,
+            backgroundImage: `url("${banner}")`,
             backgroundSize: 'cover',
             backgroundPosition: 'center',
             display: 'flex',
@@ -97,18 +118,16 @@ const StaticPageView = () => {
             },
           }}
         >
-          <Container sx={{ position: 'relative', zIndex: 1, color: 'white' }}>
-            <Typography variant="h2" component="h1" fontWeight={700}>
-                {page.title}
+          <Container sx={{ position: 'relative', zIndex: 1, color: 'white', py: 3 }}>
+            {breadcrumbs}
+            <Typography variant="h2" component="h1" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>
+              {page.title}
             </Typography>
           </Container>
         </Box>
       ) : (
-        <Container sx={{ mt: 4 }}>
-          <Breadcrumbs sx={{ mb: 2 }}>
-            <Link href="/" underline="hover" color="inherit">Home</Link>
-            <Typography color="text.primary">{page.title}</Typography>
-          </Breadcrumbs>
+        <Container component="header" sx={{ mt: 4 }}>
+          {breadcrumbs}
           <Typography variant="h3" component="h1" fontWeight={700} gutterBottom>
             {page.title}
           </Typography>

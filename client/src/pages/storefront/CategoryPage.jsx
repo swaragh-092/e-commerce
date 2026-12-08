@@ -1,3 +1,6 @@
+import ReactThemeView, { getThemeConfig } from '../../storefront/themes/ReactThemeView';
+import { getReactTheme } from '../../storefront/themes/registry';
+import { StorefrontTemplate } from '../../components/storefront/TemplateBlocks';
 import React, { useState, useEffect } from 'react';
 import {
     Box, Breadcrumbs, Container, Grid, Link as MuiLink,
@@ -10,7 +13,6 @@ import { Link as RouterLink, useParams, useSearchParams, useNavigate } from 'rea
 
 import ProductGrid from '../../components/product/ProductGrid';
 import ProductFilters from '../../components/product/ProductFilters';
-import StorefrontSidebarMenu from '../../components/layout/StorefrontSidebarMenu';
 import CategorySection from '../../components/storefront/sections/CategorySection';
 import PageSEO from '../../components/common/PageSEO';
 import { useSettings, useFeature, useFeatureVisible } from '../../hooks/useSettings';
@@ -248,6 +250,7 @@ const CategoryPage = () => {
     if (!loading && notFound) {
         return (
             <Container maxWidth="md" sx={{ py: 10, textAlign: 'center' }}>
+                <PageSEO title="Category not found" type="noindex" />
                 <Typography variant="h4" fontWeight={700} gutterBottom>Category Not Found</Typography>
                 <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
                     The category you're looking for doesn't exist or has been removed.
@@ -290,12 +293,17 @@ const CategoryPage = () => {
 
     const hasActiveFilters = Boolean(filters.brand || filters.minPrice || filters.maxPrice);
     const customSchema = parseSchemaOverride(category?.schemaOverride, 'category');
+    const reactTheme = getReactTheme(settings);
+    const ThemeCategoryHeader = reactTheme?.components.CategoryHeader;
+    const nativeCategoryHeader = <CategoryHeader category={category} layout={categoryHeaderLayout} fallbackTitle={categoryFallbackTitle} />;
 
     return (
+        <StorefrontTemplate page="category" recordId={category?.id}>
         <Container maxWidth={isCompact ? 'lg' : 'xl'} sx={{ py: 4 }}>
             <PageSEO
                 title={category?.metaTitle || pageTitle}
                 description={category?.metaDescription || category?.description}
+                keywords={category?.metaKeywords}
                 image={category?.ogImage || category?.bannerImage || category?.image}
                 url={categoryUrl}
                 type="collection"
@@ -303,13 +311,11 @@ const CategoryPage = () => {
             />
 
             {/* ── Category header ─────────────────────────────────── */}
-            {loading ? <BannerSkeleton /> : (
-                <CategoryHeader
-                    category={category}
-                    layout={categoryHeaderLayout}
-                    fallbackTitle={categoryFallbackTitle}
-                />
-            )}
+            {loading ? <BannerSkeleton /> : ThemeCategoryHeader ? (
+                <ReactThemeView theme={reactTheme} View={ThemeCategoryHeader}
+                    configuration={getThemeConfig(reactTheme, settings)} fallback={nativeCategoryHeader}
+                    collection={{ name: pageTitle, description: category?.description, image: getMediaUrl(category?.bannerImage || category?.image) }} />
+            ) : nativeCategoryHeader}
 
             {/* ── Breadcrumbs ─────────────────────────────────────── */}
             {showBreadcrumbs && (
@@ -424,7 +430,6 @@ const CategoryPage = () => {
                         lg={2.5}
                         sx={{ position: 'sticky', top: 24, alignSelf: 'flex-start', height: 'fit-content' }}
                     >
-                        <StorefrontSidebarMenu />
                         <ProductFilters
                             filters={filters}
                             onFilterChange={handleFilterChange}
@@ -468,7 +473,6 @@ const CategoryPage = () => {
             {/* ── Mobile filter drawer ──────────────────────────────── */}
             <Drawer anchor="left" open={mobileFilterOpen} onClose={() => setMobileFilterOpen(false)}>
                 <Box sx={{ width: { xs: '85vw', sm: 320 }, maxWidth: 380, p: 3 }}>
-                    <StorefrontSidebarMenu onNavigate={() => setMobileFilterOpen(false)} />
                     <ProductFilters
                         filters={filters}
                         onFilterChange={(f) => { handleFilterChange(f); setMobileFilterOpen(false); }}
@@ -479,6 +483,7 @@ const CategoryPage = () => {
                 </Box>
             </Drawer>
         </Container>
+        </StorefrontTemplate>
     );
 };
 

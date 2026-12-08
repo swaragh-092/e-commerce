@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect, useCallback } from 'react';
 import cartService from '../services/cartService';
 import { useFeature } from '../hooks/useSettings';
+import { isReadOnlyStorefrontPreview } from '../utils/previewStorage';
 
 export const CartContext = createContext(null);
 
@@ -13,6 +14,7 @@ export const CartProvider = ({ children }) => {
   const cartCount = cart?.items?.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
 
   const fetchCart = useCallback(async () => {
+    if (isReadOnlyStorefrontPreview) return;
     setLoading(true);
     setError('');
     try {

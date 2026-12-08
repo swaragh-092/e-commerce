@@ -11,9 +11,26 @@ describe('real storefront inspector', () => {
     const keys = screen.getAllByTitle('Storefront design preview').map((frame) =>
       `storePreviewTheme:${new URL(frame.src).searchParams.get('previewSession')}`);
     expect(new Set(keys).size).toBe(2);
-    expect(keys.map((key) => JSON.parse(localStorage.getItem(key)).theme.primaryColor)).toEqual(['#112233', '#445566']);
+    expect(keys.map((key) => JSON.parse(window.localStorage.getItem(key)).theme.primaryColor)).toEqual(['#112233', '#445566']);
     unmount();
-    expect(keys.every((key) => localStorage.getItem(key) === null)).toBe(true);
+    expect(keys.every((key) => window.localStorage.getItem(key) === null)).toBe(true);
+  });
+  it('keeps a tablet viewport and passes a nested layout block to the editor', () => {
+    const onSelectTemplateBlock = vi.fn();
+    render(<LiveStorefrontPreview device="tablet" onSelectTemplateBlock={onSelectTemplateBlock} />);
+    const iframe = screen.getByTitle('Storefront design preview');
+    expect(iframe.style.width).toBe('768px');
+    const doc = document.implementation.createHTMLDocument('Storefront');
+    Object.defineProperty(doc, 'defaultView', { value: window });
+    Object.defineProperty(iframe, 'contentDocument', { value: doc });
+    doc.body.innerHTML = '<section data-store-template-block="group" data-store-template-region="body"><div data-store-template-block="link" data-store-template-region="body"><a href="/products">Shop</a></div></section>';
+    fireEvent.load(iframe);
+    expect(fireEvent.click(doc.querySelector('a'))).toBe(false);
+    expect(onSelectTemplateBlock).toHaveBeenCalledWith('body', ['link', 'group']);
+
+    doc.querySelector('section').setAttribute('data-store-template-part', 'support');
+    fireEvent.click(doc.querySelector('a'));
+    expect(onSelectTemplateBlock).toHaveBeenLastCalledWith('body', ['link'], 'support');
   });
   it('highlights only the owning nested block, restores highlight after DOM replacement, and runs its action', async () => {
     const onSelectBlock = vi.fn();

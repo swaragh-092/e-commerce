@@ -284,10 +284,16 @@ const ButtonStylePicker = ({ value, onChange }) => {
  * Global Design Tokens editor — shared between DesignerThemePanel and legacy SectionComposerPage.
  * Controls the whole-storefront visual baseline: button style, card style, border radius, typography, etc.
  */
-export const DesignTokensEditor = ({ value = {}, onChange }) => {
+export const DesignTokensEditor = ({ value = {}, onChange, layoutStyles, onOpenLayoutStyles }) => {
   const [category, setCategory] = useState('buttons');
   const groups = getDesignComponentControlSchema('designTokens').groups;
-  const fieldsFor = (key, filter = () => true) => ({ groups: groups.filter((group) => group.key === key).map((group) => ({ ...group, fields: group.fields.filter(filter) })) });
+  const fieldsFor = (key, filter = () => true) => ({
+    groups: groups.filter((group) => group.key === key).map((group) => ({
+      ...group, fields: group.fields.filter((field) => !layoutStyles?.[field.key] && filter(field)),
+    })),
+  });
+  const bodyFont = layoutStyles?.fontFamily || value.fontFamily;
+  const headingFont = layoutStyles?.headingFont || value.headingFont;
   const patch = (key, nextValue) => onChange({ ...value, [key]: nextValue });
   const patchNested = (group, key, nextValue) => patch(group, { ...(value[group] || {}), [key]: nextValue });
 
@@ -297,8 +303,8 @@ export const DesignTokensEditor = ({ value = {}, onChange }) => {
   const variableFontAxes = value.variableFontAxes || {};
   const fluidConfig = typographyScale.fluidConfig || {};
 
-  const knownBodyPreset = VARIABLE_FONT_PRESETS[value.fontFamily];
-  const knownHeadingPreset = VARIABLE_FONT_PRESETS[value.headingFont];
+  const knownBodyPreset = VARIABLE_FONT_PRESETS[bodyFont];
+  const knownHeadingPreset = VARIABLE_FONT_PRESETS[headingFont];
   const hasVariableFont = Boolean(knownBodyPreset || knownHeadingPreset);
 
   const handleBodyFontUpload = (url, filename) => {
@@ -368,6 +374,11 @@ export const DesignTokensEditor = ({ value = {}, onChange }) => {
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1, mb: 2.5 }}>
         Changes apply across your storefront. Review the preview, then save your draft.
       </Typography>
+      {onOpenLayoutStyles && ['colors', 'typography', 'layout'].includes(category) && Object.values(layoutStyles || {}).some(Boolean) && (
+        <Button size="small" variant="outlined" onClick={onOpenLayoutStyles} sx={{ mb: 2, textTransform: 'none' }}>
+          Edit template colors and fonts
+        </Button>
+      )}
       {category === 'buttons' && (
         <>
           <ButtonStylePicker value={value} onChange={onChange} />
@@ -383,8 +394,10 @@ export const DesignTokensEditor = ({ value = {}, onChange }) => {
         <>
           <DesignSchemaFields schema={fieldsFor('brandColors')} value={value} onChange={onChange} />
           <Box sx={{ mt: 2 }}><ThemeContrastPanel
-            primaryColor={value.primaryColor || '#0f766e'} secondaryColor={value.secondaryColor || '#f97316'}
-            backgroundColor={value.backgroundColor || '#f7f3ec'} textColor={value.textColor || '#1f2933'} />
+            primaryColor={layoutStyles?.primaryColor || value.primaryColor || '#0f766e'}
+            secondaryColor={layoutStyles?.secondaryColor || value.secondaryColor || '#f97316'}
+            backgroundColor={layoutStyles?.backgroundColor || value.backgroundColor || '#f7f3ec'}
+            textColor={layoutStyles?.textColor || value.textColor || '#1f2933'} />
           </Box>
           <Accordion disableGutters elevation={0} sx={{ mt: 2, '&:before': { display: 'none' } }}>
             <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ px: 0 }}>
@@ -428,7 +441,7 @@ export const DesignTokensEditor = ({ value = {}, onChange }) => {
           <FontUploadField
             label="Body Font File"
             url={customFonts.bodyUrl}
-            fontFamily={customFonts.bodyFamily || value.fontFamily}
+            fontFamily={customFonts.bodyFamily || bodyFont}
             onUpload={handleBodyFontUpload}
             onClear={() => patch('customFonts', { ...customFonts, bodyUrl: '', bodyFamily: '' })}
           />
@@ -437,7 +450,7 @@ export const DesignTokensEditor = ({ value = {}, onChange }) => {
           <FontUploadField
             label="Heading Font File"
             url={customFonts.headingUrl}
-            fontFamily={customFonts.headingFamily || value.headingFont}
+            fontFamily={customFonts.headingFamily || headingFont}
             onUpload={handleHeadingFontUpload}
             onClear={() => patch('customFonts', { ...customFonts, headingUrl: '', headingFamily: '' })}
           />
@@ -474,7 +487,7 @@ export const DesignTokensEditor = ({ value = {}, onChange }) => {
           <Divider sx={{ my: 2 }} />
           <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.5 }}>Variable Font Axes</Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.5 }}>
-            Detected variable font: {Object.keys(VARIABLE_FONT_PRESETS).filter((f) => value.fontFamily === f || value.headingFont === f).join(', ')}.
+            Detected variable font: {Object.keys(VARIABLE_FONT_PRESETS).filter((f) => bodyFont === f || headingFont === f).join(', ')}.
             Toggle axes below to fine-tune.
           </Typography>
           <Grid container spacing={2}>
@@ -607,7 +620,7 @@ export const DesignTokensEditor = ({ value = {}, onChange }) => {
             ? Object.fromEntries(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'body1', 'body2'].map((k) => [k, typographyScale[k]]))
             : null
         }
-        fontStacks={{ body: value.fontFamily, heading: value.headingFont || value.fontFamily }}
+        fontStacks={{ body: bodyFont, heading: headingFont || bodyFont }}
         themeSettings={value}
       />
 

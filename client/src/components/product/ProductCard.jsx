@@ -1,7 +1,7 @@
 import React from 'react';
 import { Card, CardMedia, CardContent, Typography, Box, Rating, Chip, CardActions, Button } from '@mui/material';
 import { Link, useNavigate } from 'react-router-dom';
-import { getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { getImageText, getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { useCurrency, useSettings, useFeature, useFeatureVisible, useComponentStyles } from '../../hooks/useSettings';
 import { getDiscountPercent, getSaleTimingMessage, isEndingSoon } from '../../utils/pricing';
 import { getListingVariantPricing } from '../../utils/variantPricing';
@@ -38,7 +38,7 @@ const badgePositionSx = (position = 'top-right', offset = 8) => {
   };
 };
 
-const ProductCard = React.memo(({ product, fromCategory, compact = false }) => {
+const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = false }) => {
   const navigate = useNavigate();
   const { formatPrice } = useCurrency();
   const { settings } = useSettings();
@@ -64,8 +64,8 @@ const ProductCard = React.memo(({ product, fromCategory, compact = false }) => {
   const imageInset = productCardStyle.imagePadding === 'comfortable' ? 1.25 : productCardStyle.imagePadding === 'spacious' ? 2 : 0;
   const isMinimal = cardVariant === 'minimal';
   const isEditorial = cardVariant === 'editorial';
-  const primaryImage =
-    getMediaUrl(product.images?.find((i) => i.isPrimary)?.url || product.images?.[0]?.url || '') || PLACEHOLDER_PRODUCT;
+  const image = product.images?.find((i) => i.isPrimary) || product.images?.[0];
+  const primaryImage = getMediaUrl(image?.url || image?.media?.url) || PLACEHOLDER_PRODUCT;
   const variantPricing = getListingVariantPricing(product);
   const displayPrice = variantPricing?.price ?? product.effectivePrice ?? product.salePrice ?? product.price;
   const priceText = `${variantPricing?.varies ? 'From ' : ''}${formatPrice(displayPrice)}`;
@@ -178,7 +178,7 @@ const ProductCard = React.memo(({ product, fromCategory, compact = false }) => {
       <Box
         component={Link}
         to={productPath}
-        state={fromCategory ? { fromCategory } : undefined}
+        state={fromCategory || fromCatalog ? { fromCategory, fromCatalog } : undefined}
         sx={{ color: 'inherit', textDecoration: 'none', display: 'flex', flexDirection: 'column', flexGrow: 1 }}
       >
       <Box
@@ -244,7 +244,7 @@ const ProductCard = React.memo(({ product, fromCategory, compact = false }) => {
         <CardMedia
           component="img"
           image={primaryImage}
-          alt={product.name}
+          {...getImageText(image, product.name)}
           loading="lazy"
           decoding="async"
           onError={onImageError(PLACEHOLDER_PRODUCT)}

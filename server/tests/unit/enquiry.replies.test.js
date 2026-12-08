@@ -2,12 +2,15 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const require = createRequire(import.meta.url);
 const { Enquiry, User, sequelize } = require('../../src/modules');
+const audit = require('../../src/modules/audit/audit.service');
 const service = require('../../src/modules/enquiry/enquiry.service');
 const settings = require('../../src/modules/settings/settings.service');
 const notifications = require('../../src/modules/notification/notification.service');
 let transaction, enquiry;
 let currentEnquiry;
 beforeEach(() => {
+  vi.spyOn(audit, 'log').mockResolvedValue();
+  vi.spyOn(require('../../src/modules/notification/adminAlerts.service'), 'capture').mockResolvedValue(false);
   transaction = { LOCK: { UPDATE: 'UPDATE' }, commit: vi.fn(), rollback: vi.fn() };
   enquiry = { id: 'eq', name: 'Customer', email: 'customer@example.test', status: 'pending', message: 'Question', save: vi.fn() };
   currentEnquiry = { status: 'pending', replies: [{ id: 'old', message: 'Previous reply' }], save: vi.fn() };

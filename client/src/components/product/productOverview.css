@@ -1,0 +1,73 @@
+.product-overview {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'media' 'summary' 'purchase' 'details';
+  align-items: start;
+  gap: clamp(12px, 2vw, 24px);
+}
+
+.product-overview__media { grid-area: media; min-width: 0; }
+.product-overview__summary { grid-area: summary; min-width: 0; }
+.product-overview__purchase { grid-area: purchase; min-width: 0; }
+.product-overview__details { grid-area: details; min-width: 0; }
+
+.product-overview[data-product-layout='gallery-top-details-below'] {
+  width: min(100%, 900px);
+  margin-inline: auto;
+}
+
+[data-product-layout='luxury-editorial'] h1 {
+  font-family: Georgia, serif;
+  font-weight: 500;
+}
+
+.product-overview[data-product-layout='luxury-editorial'] {
+  padding: clamp(16px, 3vw, 40px);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  background: color-mix(in srgb, var(--store-color-paper, #fff) 92%, #b88a50);
+}
+
+.product-overview[data-product-layout='sticky-purchase-panel'] .product-overview__purchase {
+  padding: clamp(12px, 2vw, 24px);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 16px;
+  background: var(--store-color-paper, #fff);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 8%);
+}
+
+@media (min-width: 900px) {
+  .product-overview {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: 'media summary' 'media purchase';
+    column-gap: clamp(24px, 4vw, 56px);
+  }
+
+  .product-overview[data-product-layout='gallery-top-details-below'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: 'media' 'summary' 'purchase';
+  }
+
+  .product-overview[data-product-layout='editorial'] {
+    grid-template-areas: 'summary media' 'purchase media';
+  }
+
+  .product-overview[data-product-layout='luxury-editorial'] {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .product-overview[data-product-layout='sticky-purchase-panel'] {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'media summary' 'media purchase' 'details purchase';
+  }
+
+  .product-overview[data-product-layout='sticky-purchase-panel'] .product-overview__purchase {
+    position: sticky;
+    top: calc(var(--editorial-header-height, 80px) + 16px);
+    max-height: calc(100dvh - var(--editorial-header-height, 80px) - 32px);
+    overflow-y: auto;
+  }
+}

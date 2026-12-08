@@ -66,6 +66,19 @@ describe('SearchWidget', () => {
     expect(onSearch).toHaveBeenCalledWith('demo');
   });
 
+  it('shows an empty suggestion result and lets the shopper search its correction', async () => {
+    searchProducts.mockResolvedValueOnce({
+      data: { products: { data: [], totalItems: 0 }, suggestion: 'tomato' },
+    });
+    renderSearchWidget(<SearchWidget inlineResults showSubmit />);
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'tmoato' } });
+    expect(await screen.findByRole('status')).toHaveTextContent('No matching results for tmoato.');
+    fireEvent.click(screen.getByRole('button', { name: /did you mean/i }));
+    expect(input).toHaveValue('tomato');
+    await waitFor(() => expect(searchProducts).toHaveBeenLastCalledWith({ q: 'tomato', limit: 5 }));
+  });
+
   it('uses the selected category for suggestions and the submitted search URL', async () => {
     const Location = () => <output>{useLocation().search}</output>;
     const { container } = renderSearchWidget(<><SearchWidget variant="header" showCategoryDropdown /><Location /></>);

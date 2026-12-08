@@ -1,4 +1,5 @@
 import api from './api';
+import { getEligibleCoupons, getPublicCoupons, validateCoupon } from './couponService';
 import { buildQueryString, withQueryString } from '../utils/query';
 
 // Admin route prefix — driven by VITE_ADMIN_ROUTE_PREFIX in .env.
@@ -32,6 +33,7 @@ const createAccessUser = (data) => api.post(`/${A}/access-control/users`, data);
 const deleteAccessUser = (id) => api.delete(`/${A}/access-control/users/${id}`);
 
 // Audit Logs
+export const getAuditResources = () => api.get(`/${A}/audit-logs/resources`);
 const getAuditLogs = (params = {}) =>
   api.get(withQueryString(`/${A}/audit-logs`, params, { omitEmpty: true }));
 
@@ -98,17 +100,6 @@ const getEmailTemplateDefault = (name, channel = 'email') => api.get(`/notificat
 const sendTestEmail = (templateName, recipientEmail) => api.post('/notifications/templates/test', { templateName, recipientEmail });
 const sendTestNotification = (templateName, recipient, channel) => api.post('/notifications/test', { templateName, recipient, channel });
 
-// Coupon validation (storefront)
-const validateCoupon = (codeOrPayload, subtotal) => {
-  const payload = typeof codeOrPayload === 'object'
-    ? codeOrPayload
-    : { code: codeOrPayload, subtotal };
-  return api.post('/coupons/validate', payload);
-};
-// Public coupon listing (storefront)
-const getPublicCoupons = () => api.get('/coupons/public');
-const getEligibleCoupons = (payload = {}) => api.post('/coupons/eligible', payload);
-
 // Storefront addresses
 const getAddresses = () => api.get('/users/me/addresses');
 const createAddress = (data) => api.post('/users/me/addresses', data);
@@ -118,6 +109,7 @@ const setDefaultAddress = (id) => api.put(`/users/me/addresses/${id}/default`);
 
 // Sale Labels
 const getSaleLabels = () => api.get('/settings/sale-labels');
+export const getSaleLabelUsage = (id) => api.get(`/settings/sale-labels/${encodeURIComponent(id)}/usage`);
 const createSaleLabel = (data) => api.post('/settings/sale-labels', data);
 const updateSaleLabel = (id, data) => api.patch(`/settings/sale-labels/${id}`, data);
 const deleteSaleLabel = (id) => api.delete(`/settings/sale-labels/${id}`);

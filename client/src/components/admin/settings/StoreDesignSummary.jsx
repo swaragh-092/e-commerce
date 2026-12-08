@@ -27,7 +27,7 @@ const SCOPE_CONFIG = {
   },
   header: {
     title: 'Header layout is managed in Store Designer',
-    description: 'Use the header inspector for layout and behavior. Use Menu Builder for the published navigation links.',
+    description: 'Use the header inspector to edit navigation, branding, and header actions.',
     target: DESIGNER_TARGETS.header,
     action: 'Edit header layout',
   },

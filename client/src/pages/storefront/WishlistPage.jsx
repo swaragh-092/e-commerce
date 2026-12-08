@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Box, Typography, Container, Grid, Card, CardMedia, CardContent, CardActions, Button, IconButton, Chip, Stack, Alert } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
+import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import { wishlistService } from '../../services/wishlistService';
 import { Link } from 'react-router-dom';
@@ -11,6 +12,7 @@ import { useCart } from '../../hooks/useCart';
 import { useNotification } from '../../context/NotificationContext';
 import { getVariantDiscountPercent, getVariantRegularPrice, getVariantUnitPrice } from '../../utils/variantPricing';
 import CenteredLoader from '../../components/common/CenteredLoader';
+import EmptyProductList from '../../components/storefront/EmptyProductList';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import { getVariantOptionLabel } from '../../utils/variantOptions';
 
@@ -117,6 +119,18 @@ const WishlistPage = () => {
 
     if (loading) return <CenteredLoader message="Loading your wishlist..." minHeight="45vh" />;
 
+    if (!filteredCount && !error) {
+        return (
+            <EmptyProductList
+                icon={FavoriteBorderIcon}
+                title={unavailableCount ? 'No available wishlist items' : 'Your wishlist is empty'}
+                description={unavailableCount
+                    ? `${unavailableCount} saved product${unavailableCount === 1 ? ' is' : 's are'} currently unavailable.`
+                    : 'Save products with the heart icon so you can find them again later.'}
+            />
+        );
+    }
+
     return (
         <Container maxWidth="md" sx={{ py: 4 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 2, flexWrap: 'wrap' }}>
@@ -143,11 +157,7 @@ const WishlistPage = () => {
                 </Alert>
             )}
 
-            {filteredCount === 0 ? (
-                <Typography>
-                    {unavailableCount > 0 ? 'No available wishlist items right now.' : 'Your wishlist is currently empty.'}
-                </Typography>
-            ) : (
+            {filteredCount > 0 && (
                 <Grid container spacing={3}>
                     {displayItems.map((item) => {
                         const product = item.Product;

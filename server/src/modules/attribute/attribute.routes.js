@@ -1,4 +1,5 @@
 'use strict';
+const { auditLog } = require('../audit/audit.middleware');
 
 const express = require('express');
 const router = express.Router();
@@ -26,16 +27,16 @@ router.get('/', attributeRead, validate(getAttributesQuerySchema, 'query'), cont
 
 router.get('/:id', attributeRead, validate(idParamSchema, 'params'), controller.getAttributeById);
 
-router.post('/', ...attributeManage, validate(createAttributeSchema), controller.createAttribute);
-router.put('/:id', ...attributeManage, validate(idParamSchema, 'params'), validate(updateAttributeSchema), controller.updateAttribute);
-router.delete('/:id', ...attributeManage, validate(idParamSchema, 'params'), controller.deleteAttribute);
+router.post('/', ...attributeManage, validate(createAttributeSchema), auditLog('Attribute'), controller.createAttribute);
+router.put('/:id', ...attributeManage, validate(idParamSchema, 'params'), validate(updateAttributeSchema), auditLog('Attribute'), controller.updateAttribute);
+router.delete('/:id', ...attributeManage, validate(idParamSchema, 'params'), auditLog('Attribute'), controller.deleteAttribute);
 
 
 // --- Attribute Values ---
-router.post('/:id/values', ...attributeManage, validate(idParamSchema, 'params'), validate(addValueSchema), controller.addValue);
-router.put('/:id/values/reorder', ...attributeManage, validate(idParamSchema, 'params'), controller.reorderValues);
-router.put('/:attrId/values/:valueId', ...attributeManage, validate(attrIdValueIdParamSchema, 'params'), validate(updateValueSchema), controller.updateValue);
-router.delete('/:attrId/values/:valueId', ...attributeManage, validate(attrIdValueIdParamSchema, 'params'), controller.removeValue);
+router.post('/:id/values', ...attributeManage, validate(idParamSchema, 'params'), validate(addValueSchema), auditLog('Attribute', { action: 'UPDATE', changes: () => ({ operation: 'add_value' }) }), controller.addValue);
+router.put('/:id/values/reorder', ...attributeManage, validate(idParamSchema, 'params'), auditLog('Attribute', { changes: () => ({ operation: 'reorder_values' }) }), controller.reorderValues);
+router.put('/:attrId/values/:valueId', ...attributeManage, validate(attrIdValueIdParamSchema, 'params'), validate(updateValueSchema), auditLog('Attribute', { entityId: (req) => req.params.attrId, changes: (req) => ({ valueId: req.params.valueId }) }), controller.updateValue);
+router.delete('/:attrId/values/:valueId', ...attributeManage, validate(attrIdValueIdParamSchema, 'params'), auditLog('Attribute', { action: 'UPDATE', entityId: (req) => req.params.attrId, changes: (req) => ({ removedValueId: req.params.valueId }) }), controller.removeValue);
 
 
 module.exports = router;

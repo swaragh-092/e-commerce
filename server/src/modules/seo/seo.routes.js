@@ -12,6 +12,7 @@ const { idParamSchema } = require('../../utils/common.validation');
 
 const router = express.Router();
 
+router.get('/prerender', seoController.prerender);
 // Apply SEO feature gate to all routes in this module
 router.use(featureGate('seo'));
 
@@ -19,7 +20,6 @@ router.use(featureGate('seo'));
 router.get('/sitemap.xml', seoController.getSitemap);
 router.get('/robots.txt', seoController.getRobots);
 router.get('/metadata', seoController.getMetadata);
-router.get('/prerender', seoController.prerender);
 
 // Admin routes - Overrides management
 router.get('/overrides', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_READ), seoOverrideController.getAll);

@@ -33,6 +33,16 @@ import { useAuth } from '../../hooks/useAuth';
 import { PERMISSIONS } from '../../utils/permissions';
 import { formatDateTime } from '../../utils/dates';
 
+const DEFAULT_STATUS = 'pending';
+
+const ReviewStatus = ({ status }) => (
+  <Chip
+    label={status}
+    size="small"
+    color={status === 'approved' ? 'success' : status === 'rejected' ? 'error' : 'warning'}
+  />
+);
+
 const SummaryCard = ({ label, value, tone = 'default', onClick, active }) => (
   <Paper
     elevation={0}
@@ -88,10 +98,11 @@ const ReviewsPage = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 });
-  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || '');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') ?? DEFAULT_STATUS);
   const [searchQuery, setSearchQuery] = useState('');
   const [counts, setCounts] = useState({ pending: 0, approved: 0, rejected: 0, total: 0 });
   const [viewReview, setViewReview] = useState(null);
+  const [moderating, setModerating] = useState(false);
   const { notify, confirm } = useNotification();
   const { hasPermission } = useAuth();
   const canModerateReviews = hasPermission(PERMISSIONS.REVIEWS_MODERATE);
@@ -100,7 +111,7 @@ const ReviewsPage = () => {
   const debouncedSearchQuery = useDebounceValue(searchQuery, 300);
 
   useEffect(() => {
-    const nextStatus = searchParams.get('status') || '';
+    const nextStatus = searchParams.get('status') ?? DEFAULT_STATUS;
     setStatusFilter((current) => current === nextStatus ? current : nextStatus);
     setPaginationModel((current) => current.page === 0 ? current : { ...current, page: 0 });
   }, [searchParams]);
@@ -135,14 +146,20 @@ const ReviewsPage = () => {
       return;
     }
 
-    if (!(await confirm(`Confirm ${status}`, `Are you sure you want to mark this review as ${status}?`, 'info'))) return;
-
+    if (moderating) return;
+    setModerating(true);
+    const action = status === 'approved' ? 'Approve' : 'Reject';
     try {
+      if (!(await confirm(`${action} review`, `Mark this review as ${status}?`, 'info'))) return;
+
       await updateReviewStatus(id, status);
+      setViewReview((current) => current?.id === id ? { ...current, status } : current);
       notify(`Review status updated to ${status} successfully.`, 'success');
       fetchReviews();
     } catch {
       notify('Failed to update review.', 'error');
+    } finally {
+      setModerating(false);
     }
   };
 
@@ -186,13 +203,7 @@ const ReviewsPage = () => {
       field: 'status',
       headerName: 'Status',
       width: 110,
-      renderCell: ({ value }) => (
-        <Chip
-          label={value}
-          size="small"
-          color={value === 'approved' ? 'success' : value === 'rejected' ? 'error' : 'warning'}
-        />
-      ),
+      renderCell: ({ value }) => <ReviewStatus status={value} />,
     },
     {
       field: 'createdAt',
@@ -219,7 +230,7 @@ const ReviewsPage = () => {
                   size="small"
                   color="success"
                   onClick={() => handleStatus(row.id, 'approved')}
-                  disabled={row.status === 'approved'}
+                  disabled={moderating || row.status === 'approved'}
                 >
                   <CheckCircleIcon fontSize="small" />
                 </IconButton>
@@ -229,7 +240,7 @@ const ReviewsPage = () => {
                   size="small"
                   color="warning"
                   onClick={() => handleStatus(row.id, 'rejected')}
-                  disabled={row.status === 'rejected'}
+                  disabled={moderating || row.status === 'rejected'}
                 >
                   <CancelIcon fontSize="small" />
                 </IconButton>
@@ -354,11 +365,18 @@ const ReviewsPage = () => {
       </Box>
 
       {/* Review Details Dialog */}
-      <Dialog open={!!viewReview} onClose={() => setViewReview(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>Review Details</DialogTitle>
+      <Dialog
+        open={!!viewReview}
+        onClose={() => { if (!moderating) setViewReview(null); }}
+        aria-labelledby="review-details-title"
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle id="review-details-title">Review Details</DialogTitle>
         <DialogContent dividers>
           {viewReview && (
             <Box>
+              <Box sx={{ mb: 2 }}><ReviewStatus status={viewReview.status} /></Box>
               <Typography variant="subtitle2" color="text.secondary">Product</Typography>
               <Typography variant="body1" gutterBottom>{viewReview.Product?.name || 'Deleted Product'}</Typography>
 
@@ -377,7 +395,25 @@ const ReviewsPage = () => {
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setViewReview(null)}>Close</Button>
+          <Button disabled={moderating} onClick={() => setViewReview(null)}>Close</Button>
+          {canModerateReviews && viewReview && (
+            <>
+              <Button
+                color="error"
+                disabled={moderating || viewReview.status === 'rejected'}
+                onClick={() => handleStatus(viewReview.id, 'rejected')}
+              >
+                Reject
+              </Button>
+              <Button
+                variant="contained"
+                disabled={moderating || viewReview.status === 'approved'}
+                onClick={() => handleStatus(viewReview.id, 'approved')}
+              >
+                Approve
+              </Button>
+            </>
+          )}
         </DialogActions>
       </Dialog>
     </Box>

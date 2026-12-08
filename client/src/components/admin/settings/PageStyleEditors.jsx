@@ -3,12 +3,13 @@ import { getDesignPageControlSchema } from '../../../utils/designRegistry';
 import { DesignSchemaFields } from '../themes/designer/DesignSchemaFields';
 
 // ─── PRODUCT DETAIL PAGE EDITOR ──────────────────────────────────────────────
-export const ProductPageStyleEditor = ({ value = {}, onChange }) => {
+export const ProductPageStyleEditor = ({ value = {}, onChange, hideTemplateLayout = false, hideProductLayout = false }) => {
   return (
     <DesignSchemaFields
       schema={getDesignPageControlSchema('product')}
       value={value}
       onChange={onChange}
+      hiddenFields={hideProductLayout ? ['templateLayout', 'showStickyAddToCart'] : hideTemplateLayout ? ['templateLayout'] : []}
     />
   );
 };
@@ -19,8 +20,9 @@ export const CategoryPageStyleEditor = ({ value = {}, onChange }) => {
 };
 
 // ─── CATALOG / COLLECTION PAGE EDITOR ────────────────────────────────────────
-export const CatalogPageStyleEditor = ({ value = {}, onChange }) => {
-  return <DesignSchemaFields schema={getDesignPageControlSchema('collection')} value={value} onChange={onChange} />;
+export const CatalogPageStyleEditor = ({ value = {}, onChange, hideTemplateLayout = false }) => {
+  return <DesignSchemaFields schema={getDesignPageControlSchema('collection')} value={value} onChange={onChange}
+    hiddenFields={hideTemplateLayout ? ['templateLayout'] : []} />;
 };
 
 // ─── BLOG PAGE EDITOR ────────────────────────────────────────────────────────

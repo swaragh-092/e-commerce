@@ -10,7 +10,7 @@ const normalizeMaxWidth = (value) => {
   return '140px';
 };
 
-const StoreHeaderLogo = ({ src, name, maxWidth, showName = true }) => {
+const StoreHeaderLogo = ({ src, name, maxWidth, showName = true, editorial = false }) => {
   const [failed, setFailed] = useState(false);
   const resolvedMaxWidth = normalizeMaxWidth(maxWidth);
 
@@ -31,11 +31,16 @@ const StoreHeaderLogo = ({ src, name, maxWidth, showName = true }) => {
             flexShrink: 1,
             [theme.breakpoints.up('md')]: { flexShrink: 0 },
             minWidth: 0,
+            ...(editorial && { width: { xs: 36, lg: 56 }, height: { xs: 36, lg: 56 }, maxHeight: 'unset', flexShrink: 0 }),
           })}
         />
       )}
       {(showName || !src || failed) && (
-        <Typography variant="h6" fontWeight={700} color="inherit" noWrap sx={{ maxWidth: { xs: `min(180px, ${src && !failed ? '26vw' : '42vw'})`, sm: 180 }, minWidth: 0 }}>
+        <Typography variant="h6" fontWeight={700} color="inherit" noWrap={!editorial}
+          sx={{ maxWidth: { xs: `min(180px, ${src && !failed ? '26vw' : '42vw'})`, sm: 180 }, minWidth: 0,
+            ...(editorial && { maxWidth: { xs: 75, sm: 'none' }, fontFamily: 'var(--editorial-font)', fontSize: { xs: 11, md: 15 }, lineHeight: 1.27,
+              display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }),
+          }}>
           {name}
         </Typography>
       )}

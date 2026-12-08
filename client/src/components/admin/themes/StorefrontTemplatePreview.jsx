@@ -21,7 +21,6 @@ import StorefrontFooter from '../../layout/StorefrontFooter';
 import api from '../../../services/api';
 import { getProducts } from '../../../services/productService';
 import { getCategories } from '../../../services/categoryService';
-import MenuService from '../../../services/menuService';
 import PageService from '../../../services/pageService';
 import StoreHeaderLogo from '../../../components/layout/StoreHeaderLogo';
 import { useBrands } from '../../../context/BrandContext';
@@ -190,12 +189,6 @@ const getResultPayload = (res) => {
   return res.value?.data?.data || res.value?.data || res.value || null;
 };
 
-const getMenuItemsFromPayload = (payload) => {
-  if (!payload) return [];
-  const menu = payload.menu || payload;
-  return Array.isArray(menu.items) ? menu.items : [];
-};
-
 const getTopLinksFromPayload = (payload) => {
   const rows = Array.isArray(payload) ? payload : firstArrayInObject(payload);
   return rows.map((link, index) => ({
@@ -217,8 +210,6 @@ const splitFallbackMenuItems = (value) => String(value || '')
 
 const resolvePreviewHeaderItems = (navSettings, navigationData) => {
   if (Array.isArray(navSettings.headerLinks)) return navSettings.headerLinks.map((link, index) => ({ ...link, id: `theme-link-${index}`, children: [] }));
-  const menuItems = getMenuItemsFromPayload(navigationData.headerMenu);
-  if (menuItems.length) return menuItems;
   if (navigationData.topLinks.length) return navigationData.topLinks;
   return splitFallbackMenuItems(navSettings.menuItems);
 };
@@ -277,7 +268,7 @@ const StorefrontTemplatePreview = ({ packageData, mode = "desktop", currentSetti
   }, [layout.homepageSections, packageData?.pageTemplates, activePage, currentSettings, parentSettingsContext.settings]);
   const { brands: contextBrands = [], loading: brandsLoading = false } = useBrands();
   const [resolvedData, setResolvedData] = useState({ categories: [], products: {} });
-  const [navigationData, setNavigationData] = useState({ headerMenu: null, topLinks: [], categories: [] });
+  const [navigationData, setNavigationData] = useState({ topLinks: [], categories: [] });
   const [dataLoading, setDataLoading] = useState(false);
   const [dragState, setDragState] = useState(null);
   const previewCategory = activePage === 'category'
@@ -302,21 +293,19 @@ const StorefrontTemplatePreview = ({ packageData, mode = "desktop", currentSetti
   useEffect(() => {
     let cancelled = false;
     const fetchNavigationData = async () => {
-      const [headerMenuResult, topLinksResult, categoriesResult] = await Promise.allSettled([
-        MenuService.getPublicMenu('header'),
+      const [topLinksResult, categoriesResult] = await Promise.allSettled([
         PageService.getPublicPages('top'),
         getCategories(),
       ]);
       if (cancelled) return;
       setNavigationData({
-        headerMenu: getResultPayload(headerMenuResult),
         topLinks: getTopLinksFromPayload(getResultPayload(topLinksResult)),
         categories: extractArray(categoriesResult),
       });
     };
     fetchNavigationData().catch((err) => {
       console.error('[StorefrontTemplatePreview] Navigation fetch failed:', err);
-      if (!cancelled) setNavigationData({ headerMenu: null, topLinks: [], categories: [] });
+      if (!cancelled) setNavigationData({ topLinks: [], categories: [] });
     });
     return () => { cancelled = true; };
   }, []);

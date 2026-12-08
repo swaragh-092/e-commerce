@@ -69,13 +69,11 @@ describe('Settings follow platform features and permissions', () => {
     expect(screen.getByText('Dedicated security policy editor')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save All' })).not.toBeInTheDocument();
   });
-  it('hides unavailable designer tabs and links while preserving catalog and menu operations', async () => {
+  it('hides unavailable designer tabs and links while preserving catalogue settings', async () => {
     render(view());
     await screen.findByDisplayValue('Test Shop');
-    for (const name of ['Branding', 'Homepage', 'SEO']) expect(screen.queryByRole('tab', { name, exact: true })).not.toBeInTheDocument();
+    for (const name of ['Branding', 'Homepage', 'Layout', 'SEO']) expect(screen.queryByRole('tab', { name, exact: true })).not.toBeInTheDocument();
     expect(screen.queryByText('Newsletter signup on account forms')).not.toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Layout', exact: true })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Manage published menu links' })).not.toBeInTheDocument();
     expect(screen.queryByText('Live Storefront Preview')).not.toBeInTheDocument();
     expect(screen.queryByText('Mock Storefront Preview')).not.toBeInTheDocument();
     expect(designerLinks()).toHaveLength(0);
@@ -94,6 +92,9 @@ describe('Settings follow platform features and permissions', () => {
     await screen.findByDisplayValue('Test Shop');
     openTab('Branding');
     expect(screen.getByRole('link', { name: 'Edit global design' })).toBeInTheDocument();
+    openTab('Layout');
+    expect(screen.getByRole('link', { name: 'Edit header layout' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Manage published menu links' })).not.toBeInTheDocument();
     openTab('Catalog');
     expect(screen.getByRole('link', { name: 'Edit product page' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Edit brands page' })).not.toBeInTheDocument();

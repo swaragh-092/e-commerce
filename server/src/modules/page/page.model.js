@@ -41,6 +41,10 @@ module.exports = (sequelize, DataTypes) => {
             allowNull: true,
             field: 'meta_description'
         },
+        metaKeywords: {
+            type: DataTypes.STRING(500),
+            field: 'meta_keywords'
+        },
         bannerUrl: {
             type: DataTypes.STRING(1000),
             allowNull: true,

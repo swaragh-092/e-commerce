@@ -16,9 +16,19 @@ const normalizeSearchQuery = (query) => {
 
 const buildSearchPattern = (query) => `%${query.replace(/[\\%_]/g, '\\$&')}%`;
 
+// The expression is a named bind or a value escaped by Sequelize.
+const buildVariantSkuMatchSql = (expression, { exact = false } = {}) => `EXISTS (
+  SELECT 1 FROM "product_variants" AS "search_variants"
+  WHERE "search_variants"."product_id" = "Product"."id"
+    AND "search_variants"."is_active" = TRUE
+    AND "search_variants"."deleted_at" IS NULL
+    AND LOWER("search_variants"."sku") ${exact ? '=' : 'LIKE'} LOWER(${expression})
+)`;
+
 module.exports = {
   MIN_SEARCH_QUERY_LENGTH,
   MAX_SEARCH_QUERY_LENGTH,
   normalizeSearchQuery,
   buildSearchPattern,
+  buildVariantSkuMatchSql,
 };

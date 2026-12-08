@@ -1,12 +1,13 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { buildAdminTheme } from '../../theme/adminTheme';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { SettingsProvider } from '../../context/ThemeContext';
 import { useCurrency, useSettings } from '../../hooks/useSettings';
 
 const service = vi.hoisted(() => ({ getAllSettings: vi.fn(), getPublicSettings: vi.fn(), getFeatures: vi.fn() }));
-vi.mock('../../services/settingsService', () => ({ default: service }));
+vi.mock('../../services/storefrontSettingsService', () => ({ getPublicSettings: service.getPublicSettings, getFeatures: service.getFeatures }));
 
 const Probe = () => {
   const navigate = useNavigate();
@@ -19,7 +20,8 @@ const Probe = () => {
     <button onClick={() => navigate('/admin/orders')}>Orders</button>
   </>;
 };
-const renderAt = path => render(<MemoryRouter initialEntries={[path]}><SettingsProvider><Probe /></SettingsProvider></MemoryRouter>);
+const admin = { buildTheme: buildAdminTheme, getSettings: service.getAllSettings };
+const renderAt = path => render(<MemoryRouter initialEntries={[path]}><SettingsProvider admin={admin}><Probe /></SettingsProvider></MemoryRouter>);
 
 beforeEach(() => {
   vi.clearAllMocks();

@@ -4,7 +4,6 @@ import {
   Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle,
   Switch, FormControlLabel, TextField,
 } from '@mui/material';
-import { Link } from 'react-router-dom';
 import { isValidPromoLink } from '../../../../utils/urls';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import PaletteIcon from '@mui/icons-material/Palette';
@@ -37,13 +36,16 @@ import { DESIGN_COMPONENT_GROUPS, getDesignComponentControlSchema, getDesignComp
 import { DesignSchemaFields } from './DesignSchemaFields';
 
 
-const HeaderLayoutEditor = ({ value = {}, onChange }) => (
-  <DesignSchemaFields
-    schema={getDesignComponentControlSchema('headerLayout')}
-    value={value}
-    onChange={onChange}
-  />
-);
+const HeaderLayoutEditor = ({ value = {}, onChange, themeColors }) => {
+  const schema = getDesignComponentControlSchema('headerLayout');
+  const groups = themeColors ? schema.groups.map(group => ({
+    ...group,
+    fields: group.fields.map(field => field.type === 'color'
+      ? { ...field, defaultValue: '', allowEmpty: true, placeholder: themeColors[field.key] }
+      : field),
+  })) : schema.groups;
+  return <DesignSchemaFields schema={{ ...schema, groups }} value={value} onChange={onChange} />;
+};
 
 const HeaderLogoEditor = ({ value = {}, onChange }) => (
   <DesignSchemaFields
@@ -53,16 +55,18 @@ const HeaderLogoEditor = ({ value = {}, onChange }) => (
   />
 );
 
-const HeaderMenuEditor = ({ value = {}, onChange }) => {
+const HeaderMenuEditor = ({ value = {}, onChange, templateCategories = false }) => {
   const custom = Array.isArray(value.headerLinks);
   const changeLinks = (headerLinks) => onChange({ ...value, headerLinks });
   const updateLink = (index, key, text) => changeLinks(value.headerLinks.map((link, i) => i === index ? { ...link, [key]: text } : link));
   return (
     <Stack spacing={2}>
-      <Alert severity="info" action={<Button component={Link} to="/admin/menus" size="small" color="inherit">Open</Button>}>
-        Use Menu Builder for shared navigation, or set header links for this design.
+      <Alert severity="info">
+        {templateCategories
+          ? 'The Category menu uses your live product categories. Customize the other header links here.'
+          : 'Set the header links for this design here.'}
       </Alert>
-      <FormControlLabel label="Use theme-specific header links"
+      <FormControlLabel label={templateCategories ? 'Customize links beside Category' : 'Use custom header links'}
         control={<Switch checked={custom} onChange={(event) => changeLinks(event.target.checked ? [] : false)} />} />
       {custom && <>
         {value.headerLinks.map((link, index) => <Stack key={index} spacing={1}>
@@ -93,12 +97,12 @@ const ACTION_META = {
   account:  { field: 'showAccount',  label: 'Show account',  isChecked: (v) => v.showAccount !== false },
 };
 
-const HeaderActionsEditor = ({ value = {}, onChange }) => {
+const HeaderActionsEditor = ({ value = {}, onChange, defaultShowWishlist = false, defaultActionsOrder = DEFAULT_ACTIONS_ORDER }) => {
   const patch = (key, next) => onChange({ ...(value || {}), [key]: next });
 
   const order = Array.isArray(value.actionsOrder) && value.actionsOrder.length
-    ? [...new Set([...value.actionsOrder, ...DEFAULT_ACTIONS_ORDER])].filter((key) => ACTION_META[key])
-    : DEFAULT_ACTIONS_ORDER;
+    ? [...new Set([...value.actionsOrder, ...defaultActionsOrder])].filter((key) => ACTION_META[key])
+    : defaultActionsOrder;
 
   const handleDragEnd = (result) => {
     if (!result.destination) return;
@@ -140,7 +144,9 @@ const HeaderActionsEditor = ({ value = {}, onChange }) => {
                         </Box>
                         <FormControlLabel
                           sx={{ flex: 1, m: 0, py: 0.5 }}
-                          control={<Switch size="small" checked={meta.isChecked(value)} onChange={(e) => patch(meta.field, e.target.checked)} />}
+                          control={<Switch size="small"
+                            checked={value[meta.field] == null && actionKey === 'wishlist' ? defaultShowWishlist : meta.isChecked(value)}
+                            onChange={(e) => patch(meta.field, e.target.checked)} />}
                           label={meta.label}
                         />
                       </Box>
@@ -210,6 +216,12 @@ const COMPONENT_EDITOR_BY_KEY = {
   customCss: CustomCssEditor,
 };
 
+export function ShellSettingsEditor({ component, value, onChange, themeColors, templateCategories, defaultActionsOrder }) {
+  const Editor = COMPONENT_EDITOR_BY_KEY[component];
+  return <Editor value={value} onChange={onChange} themeColors={themeColors} templateCategories={templateCategories}
+    defaultActionsOrder={defaultActionsOrder} defaultShowWishlist />;
+}
+
 // The registry owns labels, descriptions, grouping, and permissions. This
 // file only binds those definitions to the actual editor and icon components.
 const COMPONENT_GROUPS = DESIGN_COMPONENT_GROUPS.map((group) => ({
@@ -272,6 +284,8 @@ const DesignerThemePanel = ({
   onBack,
   // Value getters
   themeSettings,
+  layoutStyles,
+  onOpenLayoutStyles,
   componentStyles,
   navSettings,
   announcementSettings,
@@ -371,6 +385,7 @@ const DesignerThemePanel = ({
                 onChange={handleValueChange}
                 disabled={activeItem.requiresAdvanced && !canManageAdvancedSettings}
                 isSidebar={true}
+                {...(activeComponent === 'designTokens' && { layoutStyles, onOpenLayoutStyles })}
               />
             )}
           </Box>

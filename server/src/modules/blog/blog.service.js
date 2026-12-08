@@ -190,14 +190,14 @@ const buildGalleryDetailInclude = () => ({
 
 const buildDetailInclude = () => ([
   { model: User, as: 'author', attributes: ['id', 'firstName', 'lastName', 'email'] },
-  { model: Media, as: 'featuredImage', attributes: ['id', 'url', 'alt', 'caption'] },
+  { model: Media, as: 'featuredImage', attributes: ['id', 'url', 'alt', 'title', 'caption'] },
   { model: BlogCategory, as: 'categories', attributes: ['id', 'name', 'slug'], through: { attributes: [] } },
   ...(galleryColumnSupported ? [buildGalleryDetailInclude()] : []),
 ]);
 
 const buildListInclude = () => ([
   { model: User, as: 'author', attributes: ['id', 'firstName', 'lastName', 'email'] },
-  { model: Media, as: 'featuredImage', attributes: ['id', 'url', 'alt', 'caption'] },
+  { model: Media, as: 'featuredImage', attributes: ['id', 'url', 'alt', 'title', 'caption'] },
   { model: BlogCategory, as: 'categories', attributes: ['id', 'name', 'slug'], through: { attributes: [] }, required: false },
   ...(galleryColumnSupported ? [buildGalleryListInclude()] : []),
 ]);
@@ -325,6 +325,7 @@ exports.getPosts = async (filters, page, limit, isAdmin = false) => {
       { title: { [Op.iLike]: `%${filters.search}%` } },
       { summary: { [Op.iLike]: `%${filters.search}%` } },
       { content: { [Op.iLike]: `%${filters.search}%` } },
+      { metaKeywords: { [Op.iLike]: `%${filters.search}%` } },
     ];
   }
 

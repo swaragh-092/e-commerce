@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 52" width="160" height="52">
+    <!-- Creed Three Plumes Crest -->
+    <g fill="#111111" stroke="#111111" stroke-width="0.5">
+        <path d="M80 4 C79 11 77 18 80 23 C83 18 81 11 80 4 Z" />
+        <path d="M73 8 C70 13 67 19 71 23 C73 20 73 14 73 8 Z" />
+        <path d="M87 8 C90 13 93 19 89 23 C87 20 87 14 87 8 Z" />
+        <path d="M66 23 C72 22 88 22 94 23 C93 25 67 25 66 23 Z" />
+    </g>
+    <text x="50%" y="38" text-anchor="middle" dominant-baseline="middle" 
+          fill="#111111" font-family="'Times New Roman', 'Baskerville', 'Playfair Display', serif" 
+          font-size="22" font-weight="800" style="letter-spacing: 5px;">
+        CREED
+    </text>
+    <text x="50%" y="48" text-anchor="middle" dominant-baseline="middle" 
+          fill="#555555" font-family="'Montserrat', sans-serif" 
+          font-size="7.5" font-weight="600" style="letter-spacing: 3px;">
+        FROM 1760
+    </text>
+</svg>

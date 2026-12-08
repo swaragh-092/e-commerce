@@ -87,7 +87,8 @@ const SaveAsTemplateDialog = ({ open, onClose, onSaved, publishedOnly = false, d
               <MenuItem value="published">Published design</MenuItem>
             </TextField>
           )}
-          <TextField label="Template Name" value={name} onChange={(e) => setName(e.target.value)} size="small" fullWidth required placeholder="My Custom Template" />
+          <TextField label="Template Name" value={name} onChange={(e) => setName(e.target.value)} size="small" fullWidth required
+            inputProps={{ maxLength: 255 }} helperText="Use a new name to save a separate copy." />
           <FormControl size="small" fullWidth>
             <InputLabel id={categoryLabelId}>Category</InputLabel>
             <Select labelId={categoryLabelId} value={category} label="Category" onChange={(e) => setCategory(e.target.value)}>
@@ -104,7 +105,7 @@ const SaveAsTemplateDialog = ({ open, onClose, onSaved, publishedOnly = false, d
       </DialogContent>
       <DialogActions>
         <Button color="inherit" onClick={onClose} disabled={saving}>Cancel</Button>
-        <Button variant="contained" startIcon={saving ? <CircularProgress size={16} /> : <SaveIcon />} onClick={handleSave} disabled={saving}>
+        <Button variant="contained" startIcon={saving ? <CircularProgress size={16} /> : <SaveIcon />} onClick={handleSave} disabled={saving || !name.trim()}>
           {saving ? 'Saving...' : 'Save to Library'}
         </Button>
       </DialogActions>

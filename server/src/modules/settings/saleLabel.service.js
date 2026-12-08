@@ -55,11 +55,11 @@ const validateLabelShape = (label, index) => {
  * Returns all sale label presets. Uses an in-memory cache.
  * @returns {Array<{id, name, color, priority, isActive, startDate, endDate}>}
  */
-const getSaleLabels = async () => {
+const getSaleLabels = async (transaction) => {
   const now = Date.now();
   if (_cache && now - _cacheAt < CACHE_TTL_MS) return _cache;
 
-  const row = await Setting.findOne({ where: { key: SETTING_KEY, group: SETTING_GROUP } });
+  const row = await Setting.findOne({ where: { key: SETTING_KEY, group: SETTING_GROUP }, transaction });
   _cache  = Array.isArray(row?.value) ? row.value : [];
   _cacheAt = now;
   return _cache;

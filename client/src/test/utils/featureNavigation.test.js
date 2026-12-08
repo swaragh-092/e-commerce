@@ -31,6 +31,7 @@ describe('Disabled content navigation', () => {
   it('hides custom page links when Pages is off and retains external links', () => {
     const links = [{ url: '/p/about' }, { url: '/p/contact?from=footer' }, { url: 'https://other.example.test/p/about' }];
     expect(filterFeatureLinks(links, { pages: false })).toEqual([links[2]]);
-    expect(filterFeatureLinks(links, { pages: true })).toEqual(links);
+    expect(filterFeatureLinks(links, { pages: true })).toEqual([{ url: '/about' }, { url: '/contact?from=footer' }, links[2]]);
+    expect(filterFeatureLinks(links, { pages: true }, { about: {} })[0].url).toBe('/p/about');
   });
 });

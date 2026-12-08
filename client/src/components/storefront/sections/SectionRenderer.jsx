@@ -153,7 +153,7 @@ const SectionRenderer = ({
           <Box>
             <Typography variant="h6">{section.title || 'Products'}</Typography>
             <Typography color="text.secondary" role="status">
-              {section.source === 'sale' && data.pricingEnabled === false
+              {data.productLoadFailed ? 'Could not load products for this section.' : section.source === 'sale' && data.pricingEnabled === false
                 ? 'Enable storefront pricing to display sale products.'
                 : 'No products match this section. Check the product source and catalog.'}
             </Typography>
@@ -212,7 +212,8 @@ const SectionRenderer = ({
       content = <CountdownSection section={section} mode={mode} onSelectComponent={onSelectComponent} {...editorProps} />;
       break;
     case SECTION_TYPES.RECENTLY_VIEWED:
-      content = <RecentlyViewedSection section={section} mode={mode} excludeProductId={data.excludeProductId} {...editorProps} />;
+      content = <RecentlyViewedSection section={section} mode={data.useRealCatalogue ? 'live' : mode}
+        showEmpty={preview && data.useRealCatalogue} excludeProductId={data.excludeProductId} {...editorProps} />;
       break;
     case SECTION_TYPES.PRODUCT_INFO:
     case SECTION_TYPES.PRODUCT_REVIEWS:

@@ -6,6 +6,9 @@ const notificationService = require('../notification/notification.service');
 const settingsService = require('../settings/settings.service');
 const AppError = require('../../utils/AppError');
 const logger = require('../../utils/logger');
+const { createEnquirySchema } = require('./enquiry.validation');
+
+const emailSchema = createEnquirySchema.extract('email');
 
 const parseRecipientList = (value) => String(value || '')
   .split(',')
@@ -23,7 +26,7 @@ const uniqueEmails = (values) => {
   const seen = new Set();
   return values
     .map(extractEmailAddress)
-    .filter((email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email || ''))
+    .filter((email) => !emailSchema.validate(email).error)
     .filter((email) => {
       const key = email.toLowerCase();
       if (seen.has(key)) return false;
@@ -31,6 +34,8 @@ const uniqueEmails = (values) => {
       return true;
     });
 };
+
+const AuditService = require('../audit/audit.service');
 
 class EnquiryService {
   async resolveProductSelection(productId, variantId = null) {
@@ -117,8 +122,7 @@ class EnquiryService {
       throw new AppError('VALIDATION_ERROR', 400, 'Name, email, and message are required.');
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (emailSchema.validate(email).error) {
       throw new AppError('VALIDATION_ERROR', 400, 'Invalid email format.');
     }
 
@@ -134,6 +138,8 @@ class EnquiryService {
     const payload = {
       name,
       email,
+      submittedByUserId: userId,
+      submittedWhileSignedIn: Boolean(userId),
       phone: data.phone?.trim() || null,
       message,
       quantity: parsedQuantity,
@@ -224,11 +230,37 @@ class EnquiryService {
     return enquiry;
   }
 
+  async getMyEnquiries(userId, { page, limit }) {
+    if (!userId) throw new AppError('UNAUTHORIZED', 401, 'Please log in to view your enquiries.');
+    const { rows, count } = await Enquiry.findAndCountAll({
+      where: { submittedByUserId: userId },
+      attributes: ['id', 'message', 'status', 'createdAt', 'cartItems', 'replies'],
+      include: [{ model: Product, as: 'product', attributes: ['name'], required: false }],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
+      limit,
+      offset: (page - 1) * limit,
+    });
+    return {
+      count,
+      rows: rows.map((enquiry) => ({
+        id: enquiry.id,
+        subject: enquiry.product?.name || (enquiry.cartItems?.length ? 'Cart enquiry' : 'Enquiry'),
+        message: enquiry.message,
+        status: enquiry.status.startsWith('closed') ? 'closed' : enquiry.status,
+        createdAt: enquiry.createdAt,
+        replies: (enquiry.replies || []).map(({ id, message, createdAt }) => ({ id, message, createdAt })),
+      })),
+    };
+  }
+
   /**
    * Get paginated enquiries
    */
   async getEnquiries(filters = {}, pagination = { page: 1, limit: 20 }) {
     const where = {};
+    if (filters.id) where.id = { [Op.eq]: filters.id };
+    if (filters.excludeId) where.id = { ...where.id, [Op.ne]: filters.excludeId };
+    if (filters.submittedByUserId) where.submittedByUserId = filters.submittedByUserId;
     if (filters.status) where.status = filters.status;
 
     const limit = parseInt(pagination.limit) || 20;
@@ -257,6 +289,7 @@ class EnquiryService {
           { model: AttributeValue, as: 'value' },
         ] },
       ] },
+      { model: User, as: 'submitter', attributes: ['email'], required: false },
     ];
 
     if (filters.search) {
@@ -270,7 +303,7 @@ class EnquiryService {
     }
 
     const normalizedSortBy = filters.sortBy === 'subject' ? 'createdAt' : (filters.sortBy || 'createdAt');
-    const order = [sortMap[normalizedSortBy] || sortMap.createdAt];
+    const order = [sortMap[normalizedSortBy] || sortMap.createdAt, ['id', 'DESC']];
 
     const { count, rows } = await Enquiry.findAndCountAll({
       where,
@@ -295,7 +328,7 @@ class EnquiryService {
   /**
    * Update enquiry status
    */
-  async updateStatus(id, status, adminUserId = null) {
+  async updateStatus(id, status, adminUserId = null, auditContext = {}) {
     const validStatuses = ['pending', 'responded', 'closed', 'closed_converted', 'closed_lost'];
     if (!validStatuses.includes(status)) {
       throw new AppError('VALIDATION_ERROR', 400, 'Invalid status');
@@ -304,8 +337,12 @@ class EnquiryService {
       const enquiry = await Enquiry.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!enquiry) throw new AppError('NOT_FOUND', 404, 'Enquiry not found');
       if (enquiry.status === status) return enquiry;
+      const before = enquiry.status;
       enquiry.status = status;
       await enquiry.save({ transaction });
+      await require('../notification/adminAlerts.service').capture('enquiry_status', {
+        sourceId: enquiry.id, reference: String(enquiry.id), before, after: status,
+      }, transaction);
       if (['closed_converted', 'closed_lost'].includes(status)) {
         const product = enquiry.productId ? await Product.findByPk(enquiry.productId, { transaction }) : null;
         const variables = {
@@ -320,6 +357,11 @@ class EnquiryService {
           await notificationService.send(`${event}_customer`, enquiry.email, variables, adminUserId, null, 'email', transaction);
         }
       }
+      await AuditService.log({
+        userId: adminUserId, action: 'STATUS_CHANGE', entity: 'Enquiry', entityId: enquiry.id,
+        changes: { status: { before, after: status } },
+        ipAddress: auditContext.ipAddress, userAgent: auditContext.userAgent,
+      }, transaction, { required: true });
       return enquiry;
     });
   }
@@ -327,7 +369,7 @@ class EnquiryService {
   /**
    * Reply to an enquiry via email and update its status
    */
-  async replyToEnquiry(id, replyMessage, adminUserId = null) {
+  async replyToEnquiry(id, replyMessage, adminUserId = null, auditContext = {}) {
     if (!replyMessage || !replyMessage.trim()) {
       throw new AppError('VALIDATION_ERROR', 400, 'Reply message cannot be empty');
     }
@@ -364,7 +406,8 @@ class EnquiryService {
       const sender = adminUserId ? await User.findByPk(adminUserId, {
         attributes: ['id', 'firstName', 'lastName', 'email'], transaction,
       }) : null;
-      current.status = current.status === 'pending' ? 'responded' : current.status;
+      const before = current.status;
+      current.status = before === 'pending' ? 'responded' : before;
       current.replies = [...(current.replies || []), {
         id: templateVars.notification_event_id,
         message: replyMessage.trim(),
@@ -372,6 +415,11 @@ class EnquiryService {
         senderName: sender ? [sender.firstName, sender.lastName].filter(Boolean).join(' ') || sender.email : 'Staff',
         createdAt: new Date().toISOString(),
       }];
+      if (current.status !== before) {
+        await require('../notification/adminAlerts.service').capture('enquiry_status', {
+          sourceId: current.id, reference: String(current.id), before, after: current.status,
+        }, transaction);
+      }
       await current.save({ transaction });
       enquiry.status = current.status;
       enquiry.replies = current.replies;
@@ -390,6 +438,12 @@ class EnquiryService {
       if (!queued) {
         throw new Error('Reply email could not be queued');
       }
+
+      await AuditService.log({
+        userId: adminUserId, action: 'UPDATE', entity: 'Enquiry', entityId: current.id,
+        changes: { replyId: templateVars.notification_event_id, status: { before, after: current.status } },
+        ipAddress: auditContext.ipAddress, userAgent: auditContext.userAgent,
+      }, transaction, { required: true });
 
       await transaction.commit();
     } catch (err) {

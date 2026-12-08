@@ -2,13 +2,14 @@
 
 const path = require('path');
 const fs = require('fs');
-const { sequelize, ThemePackage, ThemeActivation, Setting, ApiDefinition, Order, Product } = require('../index');
+const { sequelize, ThemePackage, ThemeActivation, Setting, ApiDefinition, Order, Product, Category } = require('../index');
 const SettingsService = require('../settings/settings.service');
 const DesignDraftService = require('../settings/designDraft.service');
 const AuditService = require('../audit/audit.service');
 const { packageSchema } = require('./theme.validation');
 const AppError = require('../../utils/AppError');
 const productRow = require('../../../../shared/product-row.json');
+const { registry: design, assertStorefrontDesign, lockStorefrontDesign } = require('../settings/storefrontDesign');
 
 const BUILTIN_DIR = path.join(__dirname, 'builtin');
 
@@ -69,8 +70,16 @@ const loadBuiltinFiles = () => {
   return _builtinCache;
 };
 
+const { manifest: reactThemes } = require('../settings/reactThemes');
+
 const buildSettingsRows = (pkg, scopes, replaceDemoContent, dataSourceRefs = []) => {
   const rows = [];
+  if (scopes.includes('storefrontDesign')) {
+    rows.push({ group: reactThemes.group, key: reactThemes.selection, operation: 'delete' });
+    rows.push(pkg.storefrontDesign
+      ? { group: design.group, key: design.key, value: pkg.storefrontDesign }
+      : { group: design.group, key: design.key, operation: 'delete' });
+  }
 
   if (scopes.includes('design') && pkg.design?.theme) {
     for (const [key, value] of Object.entries(pkg.design.theme)) {
@@ -400,9 +409,7 @@ const buildRollbackPlan = (beforeSnapshot = {}, afterSnapshot = {}, currentSnaps
       }
 
       if (hadBefore && !hadAfter) {
-        // This is an unusual snapshot shape because template apply does not
-        // delete settings. If the row is still present, leave it alone rather
-        // than guessing which later write should win.
+        // Restore the deleted setting only if nothing has recreated it.
         if (hasCurrent) {
           conflicts.push({ group, key });
         } else {
@@ -420,6 +427,7 @@ const affectedGroups = (scopes, replaceDemoContent) => {
   if (scopes.includes('design')) groups.add('theme');
   if (scopes.includes('componentStyles')) groups.add('componentStyles');
   if (scopes.includes('sectionPresets')) groups.add('sectionPresets');
+  if (scopes.includes('storefrontDesign')) groups.add(design.group);
   if (scopes.includes('layoutStyle')) { groups.add('nav'); groups.add('footer'); groups.add('announcement'); }
   if (scopes.includes('homepageSections')) groups.add('homepage');
   if (replaceDemoContent && scopes.includes('demoContent')) { groups.add('announcement'); groups.add('homepage'); }
@@ -548,6 +556,10 @@ const listLibrary = async (query = {}) => {
   const pageSize = Math.min(50, Math.max(1, parseInt(query.pageSize, 10) || 20));
   const { count, rows } = await ThemePackage.findAndCountAll({
     where,
+    attributes: {
+      exclude: ['packageData'],
+      include: [[sequelize.literal(`CASE WHEN "source" = 'react-source' THEN jsonb_build_object('meta', "package_data"->'meta') ELSE "package_data" END`), 'packageData']],
+    },
     order: [['created_at', 'DESC']],
     limit: pageSize,
     offset: (page - 1) * pageSize,
@@ -665,11 +677,50 @@ const validatePackage = (data) => {
     throw new AppError('VALIDATION_ERROR', 400, messages.join('; '));
   }
   validateTemplateDataSources(value.dataSources);
+  for (const entry of value.storefrontAssignments || []) {
+    if (value.storefrontDesign?.templates?.[entry.template]?.route !== entry.route) {
+      throw new AppError('VALIDATION_ERROR', 400, `Unknown ${entry.route} template '${entry.template}' in storefrontAssignments.`);
+    }
+  }
   return value;
 };
 
+const designRecordModels = () => ({ product: Product, category: Category });
+
+async function resolveDesignReferences(pkg, transaction) {
+  if (!pkg.storefrontDesign) return { pkg, warnings: [] };
+  const warnings = [];
+  const assignments = [];
+  for (const [route, model] of Object.entries(designRecordModels())) {
+    const bySlug = (pkg.storefrontAssignments || []).filter((entry) => entry.route === route);
+    const byId = (pkg.storefrontDesign.assignments || []).filter((entry) => entry.route === route);
+    const match = async (entries, queryKey, entryKey) => {
+      if (!entries.length) return;
+      const records = await model.findAll({
+        attributes: ['id', 'slug'], where: { [queryKey]: entries.map((entry) => entry[entryKey]) }, transaction,
+      });
+      const indexed = new Map(records.map((record) => [record[queryKey], record.id]));
+      for (const entry of entries) {
+        const id = indexed.get(entry[entryKey]);
+        if (!id) warnings.push(`The ${route} '${entry[entryKey]}' is unavailable. The default template will be used.`);
+        else if (!assignments.some((assigned) => assigned.route === route && assigned.recordId === id)) {
+          assignments.push({ route, recordId: id, template: entry.template });
+        }
+      }
+    };
+    await match(bySlug, 'slug', 'slug');
+    await match(byId, 'id', 'recordId');
+  }
+  const storefrontDesign = { ...pkg.storefrontDesign, assignments };
+  assertStorefrontDesign(storefrontDesign);
+  return { pkg: { ...pkg, storefrontDesign }, warnings };
+}
+
 const preview = async (packageData, scopes = ['design', 'layoutStyle']) => {
-  const pkg = validatePackage(packageData);
+  const validated = validatePackage(packageData);
+  const { pkg, warnings } = scopes.includes('storefrontDesign')
+    ? await resolveDesignReferences(validated)
+    : { pkg: validated, warnings: [] };
   const groups = affectedGroups(scopes, scopes.includes('demoContent'));
   const currentSnapshot = await readCurrentSettings(groups);
 
@@ -679,34 +730,28 @@ const preview = async (packageData, scopes = ['design', 'layoutStyle']) => {
 
   for (const row of rows) {
     if (!mergedSettings[row.group]) mergedSettings[row.group] = {};
-    const before = mergedSettings[row.group][row.key];
+    const group = mergedSettings[row.group];
+    const before = group[row.key];
+    if (row.operation === 'delete') {
+      if (Object.hasOwn(group, row.key)) {
+        changes.push({ group: row.group, key: row.key, before, after: null });
+        delete group[row.key];
+      }
+      continue;
+    }
     if (JSON.stringify(before) !== JSON.stringify(row.value)) {
       changes.push({ group: row.group, key: row.key, before: before ?? null, after: row.value });
     }
-    mergedSettings[row.group][row.key] = row.value;
+    group[row.key] = row.value;
   }
 
-  return { mergedSettings, changes };
+  return { mergedSettings, changes, draftSettings: rows, ...(warnings.length && { warnings }) };
 };
 
-const importToLibrary = async (packageData, userId) => {
+const importToLibrary = async (packageData, userId, { ipAddress, userAgent } = {}) => {
   const pkg = validatePackage(packageData);
   const existing = await ThemePackage.findOne({ where: { slug: pkg.meta.slug } });
-  if (existing) {
-    await existing.update({
-      name: pkg.meta.name,
-      version: pkg.meta.version,
-      author: pkg.meta.author,
-      description: pkg.meta.description,
-      category: pkg.meta.category,
-      tags: pkg.meta.tags,
-      previewImage: pkg.meta.previewImage,
-      packageData: pkg,
-    });
-    return existing;
-  }
-  return ThemePackage.create({
-    slug: pkg.meta.slug,
+  const fields = {
     name: pkg.meta.name,
     version: pkg.meta.version,
     author: pkg.meta.author,
@@ -715,14 +760,20 @@ const importToLibrary = async (packageData, userId) => {
     tags: pkg.meta.tags,
     previewImage: pkg.meta.previewImage,
     packageData: pkg,
-    source: 'imported',
-    createdBy: userId,
+  };
+  if (existing) await existing.update(fields);
+  const theme = existing || await ThemePackage.create({ ...fields, slug: pkg.meta.slug, source: 'imported', createdBy: userId });
+  if (userId) await AuditService.log({
+    userId, action: existing ? 'UPDATE' : 'CREATE', entity: 'Theme', entityId: theme.id,
+    changes: { operation: 'import', slug: pkg.meta.slug, version: pkg.meta.version },
+    ipAddress, userAgent,
   });
+  return theme;
 };
 
 const exportCurrent = async (options = {}, draftRevision, draftKey) => {
   const { includeHomepageSections = true, includeDemoContent = true, includeComponentStyles = true, includeSectionPresets = true } = options;
-  const groups = ['theme', 'componentStyles', 'sectionPresets', 'nav', 'footer', 'announcement', 'homepage', 'productPage', 'categoryPage', 'catalog', 'brandsPage', 'cartPage', 'accountPage', 'blogPage'];
+  const groups = ['theme', 'componentStyles', 'sectionPresets', 'nav', 'footer', 'announcement', 'homepage', 'productPage', 'categoryPage', 'catalog', 'brandsPage', 'cartPage', 'accountPage', 'blogPage', design.group];
   if (draftRevision !== undefined) {
     groups.push(...Object.values(PAGE_TEMPLATE_GROUPS).filter((group) => !groups.includes(group)));
   }
@@ -871,23 +922,49 @@ const exportCurrent = async (options = {}, draftRevision, draftKey) => {
     };
   }
 
+  const document = snapshot[design.group]?.[design.key];
+  if (document) {
+    pkg.schemaVersion = 4;
+    const { assignments = [], ...portable } = document;
+    pkg.storefrontDesign = portable;
+    pkg.storefrontAssignments = [];
+    for (const [route, model] of Object.entries(designRecordModels())) {
+      const entries = assignments.filter((entry) => entry.route === route);
+      if (!entries.length) continue;
+      const records = await model.findAll({ attributes: ['id', 'slug'], where: { id: entries.map(({ recordId }) => recordId) } });
+      const slugs = new Map(records.map(({ id, slug }) => [id, slug]));
+      for (const entry of entries) {
+        const slug = slugs.get(entry.recordId);
+        if (slug) pkg.storefrontAssignments.push({ route, slug, template: entry.template });
+      }
+    }
+  }
   return pkg;
 };
 
+const getTemplateSource = async ({ slug, name, version }, transaction) => {
+  const builtin = loadBuiltinFiles().some((theme) => theme.meta.slug === slug &&
+    theme.meta.name === name && theme.meta.version === version);
+  if (builtin) return { kind: 'builtin', slug, name };
+  const saved = await ThemePackage.findOne({ where: { slug, name, version }, attributes: ['id'], transaction });
+  return saved ? { kind: 'library', slug, name, packageId: saved.id } : { kind: 'package', slug, name };
+};
+
 const stageDraft = async (packageData, { scopes, replaceDemoContent }, user) => {
-  const pkg = validatePackage(packageData);
+  const validated = validatePackage(packageData);
   if (scopes.includes('dataSources')) {
     throw new AppError('VALIDATION_ERROR', 400, 'API data sources cannot be staged in a design draft.');
   }
+  const { pkg } = scopes.includes('storefrontDesign') ? await resolveDesignReferences(validated) : { pkg: validated };
   const rows = buildSettingsRows(pkg, scopes, replaceDemoContent);
   if (!rows.length) throw new AppError('VALIDATION_ERROR', 400, 'No design settings to stage for the selected scopes.');
 
-  const { slug, name, version } = pkg.meta;
-  const builtin = loadBuiltinFiles().find((theme) => theme.meta.slug === slug &&
-    theme.meta.name === name && theme.meta.version === version);
-  const saved = builtin ? null : await ThemePackage.findOne({ where: { slug, name, version }, attributes: ['id'] });
-  const templateSource = { name, kind: builtin ? 'builtin' : saved ? 'library' : 'package' };
-  return DesignDraftService.saveDraft({ settings: rows }, user, { merge: true, templateSource });
+  const templateSource = await getTemplateSource(pkg.meta);
+  if (scopes.includes('storefrontDesign')) {
+    rows.push({ group: design.group, key: design.templateSourceKey, value: templateSource });
+  }
+  const { kind, name } = templateSource;
+  return DesignDraftService.saveDraft({ settings: rows }, user, { merge: true, templateSource: { kind, name } });
 };
 
 const apply = async (packageData, applyOptions, user) => {
@@ -896,17 +973,28 @@ const apply = async (packageData, applyOptions, user) => {
   const groups = affectedGroups(scopes, replaceDemoContent);
 
   const result = await sequelize.transaction(async (t) => {
+    const changesDesign = groups.includes(design.group);
+    if (changesDesign) await lockStorefrontDesign(sequelize, t);
     // Acquire row-level locks on all settings in the affected groups.
     // A concurrent apply will block here until this transaction commits/rolls back,
     // eliminating the TOCTOU window between read and write.
     const beforeSnapshot = await readCurrentSettings(groups, t, { lock: true });
 
     const dataSourceRefs = scopes.includes('dataSources') ? await upsertTemplateDataSources(pkg, user, t) : [];
-    const rows = buildSettingsRows(pkg, scopes, replaceDemoContent, dataSourceRefs);
+    const { pkg: resolved } = changesDesign ? await resolveDesignReferences(pkg, t) : { pkg };
+    const rows = buildSettingsRows(resolved, scopes, replaceDemoContent, dataSourceRefs);
+    if (changesDesign) {
+      const templateSource = await getTemplateSource(pkg.meta, t);
+      rows.push({ group: design.group, key: design.templateSourceKey, value: templateSource });
+    }
 
     if (!rows.length && !dataSourceRefs.length) throw new AppError('VALIDATION_ERROR', 400, 'No settings or data sources to apply for selected scopes.');
 
-    if (rows.length) await SettingsService.bulkUpdate(rows, user.id, user, { transaction: t });
+    const writes = rows.filter((row) => row.operation !== 'delete');
+    if (writes.length) await SettingsService.bulkUpdate(writes, user.id, user, { transaction: t, ...(changesDesign && { allowStorefrontDesign: true }) });
+    for (const { group, key } of rows.filter((row) => row.operation === 'delete')) {
+      await Setting.destroy({ where: { group, key }, transaction: t });
+    }
 
     const afterSnapshot = await readCurrentSettings(groups, t);
 
@@ -973,6 +1061,8 @@ const rollback = async (activationId, user) => {
       ...Object.keys(beforeSnapshot),
       ...Object.keys(afterSnapshot),
     ])];
+    const changesDesign = groups.includes(design.group);
+    if (changesDesign) await lockStorefrontDesign(sequelize, t);
     const currentSnapshot = await readCurrentSettings(groups, t, { lock: true });
     const { rows, deletes, conflicts } = buildRollbackPlan(beforeSnapshot, afterSnapshot, currentSnapshot);
     const dataSourceRefs = Array.isArray(activation.dataSourceRefs) ? activation.dataSourceRefs : [];
@@ -985,7 +1075,7 @@ const rollback = async (activationId, user) => {
       conflicts: dataSourceConflicts,
     } = buildDataSourceRollbackPlan(dataSourceRefs, currentDataSourceSnapshots);
 
-    if (rows.length) await SettingsService.bulkUpdate(rows, user.id, user, { transaction: t });
+    if (rows.length) await SettingsService.bulkUpdate(rows, user.id, user, { transaction: t, ...(changesDesign && { allowStorefrontDesign: true }) });
     for (const { group, key } of deletes) {
       await Setting.destroy({ where: { group, key }, transaction: t });
     }
@@ -1051,6 +1141,22 @@ const rollback = async (activationId, user) => {
   });
 };
 
+const downloadLegacyReactSource = async (id) => {
+  const entry = await ThemePackage.findOne({
+    where: { id, source: 'react-source' },
+    attributes: [
+      [sequelize.literal(`"package_data"->'meta'->>'slug'`), 'slug'],
+      [sequelize.literal(`"package_data"->>'archive'`), 'archive'],
+    ],
+    raw: true,
+  });
+  if (!entry?.archive) throw new AppError('NOT_FOUND', 404, 'React theme source was not found.');
+  return {
+    filename: `${entry.slug}-release-source.zip`,
+    content: Buffer.from(entry.archive, 'base64'),
+  };
+};
+
 const removeLibraryTheme = async (id, userId) => {
   const pkg = await ThemePackage.findByPk(id);
   if (!pkg) throw new AppError('NOT_FOUND', 404, 'Theme package not found.');
@@ -1087,6 +1193,7 @@ module.exports = {
   rollback,
   buildRollbackPlan,
   buildDataSourceRollbackPlan,
+  downloadLegacyReactSource,
   removeLibraryTheme,
   getStoreStatus,
 };

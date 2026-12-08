@@ -1,0 +1,22 @@
+{
+  "search": "Search",
+  "cart": "Cart",
+  "checkout": "Checkout",
+  "wishlist": "Wishlist",
+  "account": "My Account",
+  "profile": "My Account",
+  "orders": "My Orders",
+  "payment": "Payment",
+  "login": "Sign in",
+  "register": "Create account",
+  "forgot-password": "Forgot password",
+  "reset-password": "Reset password",
+  "verify-email": "Verify email",
+  "verify-email-change": "Verify email change",
+  "oauth": "Sign in",
+  "newsletter": "Newsletter preferences",
+  "enquiry-list": "Enquiry list",
+  "thank-you": "Enquiry receipt",
+  "gift-cards": "Gift cards",
+  "not-found-preview": "Page not found"
+}

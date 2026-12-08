@@ -10,6 +10,18 @@ afterEach(() => {
 });
 
 describe('search relevance', () => {
+  it('returns an exact variant SKU match without adding fuzzy neighbors', async () => {
+    const product = { id: 'tomato', sku: 'SEED-TOMATO' };
+    const findProducts = vi.spyOn(db.Product, 'findAndCountAll').mockResolvedValue({ rows: [product], count: 1 });
+
+    expect(await SearchRepository.searchProducts('SEED-TOMATO-50', 10, 0)).toEqual({ rows: [product], count: 1 });
+    expect(findProducts).toHaveBeenCalledTimes(1);
+    const [query] = findProducts.mock.calls[0];
+    expect(query.bind.queryText).toBe('SEED-TOMATO-50');
+    expect(query.where[db.Sequelize.Op.and][0].val).toContain('LOWER("search_variants"."sku") = LOWER($queryText)');
+    expect(query.where[db.Sequelize.Op.and][0].val).toContain('"search_variants"."is_active" = TRUE');
+  });
+
   it('applies the category and descendant restriction to full-text and fuzzy search', async () => {
     vi.spyOn(db.Category, 'findOne').mockResolvedValue({ id: 'parent' });
     vi.spyOn(db.Category, 'findAll').mockResolvedValue([{ id: 'child', parentId: 'parent' }]);
@@ -41,6 +53,17 @@ describe('search relevance', () => {
     expect(sql.indexOf('THEN 90000 ELSE')).toBeLessThan(sql.indexOf('THEN 10000 ELSE'));
     expect(sql).toContain('THEN 9000 ELSE');
     expect(sql).toContain('THEN 1000 ELSE');
+  });
+
+  it('matches saved catalog keywords using the escaped query pattern', async () => {
+    const findProducts = vi.spyOn(db.Product, 'findAndCountAll').mockResolvedValue({ rows: [], count: 4 });
+    await SearchRepository.searchProducts('earth_100%', 10, 0);
+    const [query] = findProducts.mock.calls[0];
+    expect(query.bind.queryPattern).toBe('%earth\\_100\\%%');
+    const sql = query.where[db.Sequelize.Op.and][0].val;
+    for (const alias of ['Product', 'search_categories', 'search_brands']) {
+      expect(sql).toContain(`"${alias}"."meta_keywords" ILIKE $queryPattern`);
+    }
   });
 });
 

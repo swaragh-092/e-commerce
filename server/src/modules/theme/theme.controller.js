@@ -1,6 +1,7 @@
 'use strict';
 
 const ThemeService = require('./theme.service');
+const ReactSource = require('./react-source.service');
 const { success } = require('../../utils/response');
 const { applyRequestSchema, previewRequestSchema, importRequestSchema, idParamSchema } = require('./theme.validation');
 const { inspectThemeReferences } = require('./theme.references');
@@ -50,7 +51,7 @@ const importTheme = async (req, res, next) => {
   try {
     const { error, value } = importRequestSchema.validate(req.body);
     if (error) return res.status(400).json({ success: false, message: error.details[0].message });
-    const pkg = await ThemeService.importToLibrary(value.packageData, req.user.id);
+    const pkg = await ThemeService.importToLibrary(value.packageData, req.user.id, { ipAddress: req.ip, userAgent: req.headers?.['user-agent'] });
     return success(res, pkg, 'Theme imported to library');
   } catch (err) { next(err); }
 };
@@ -118,4 +119,20 @@ const getStoreStatus = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
-module.exports = { getBuiltin, getLibrary, getActivations, validate, preview, importTheme, exportTheme, exportDraftTheme, stageTheme, applyTheme, rollbackActivation, removeLibrary, getStoreStatus };
+const validateReactSource = async (req, res, next) => {
+  try {
+    const result = await ReactSource.validateReactSource(req.file?.buffer);
+    return success(res, result, 'React project passed validation');
+  } catch (error) { return next(error); }
+};
+
+const downloadReactSource = async (req, res, next) => {
+  try {
+    const { error } = idParamSchema.validate(req.params);
+    if (error) return res.status(400).json({ success: false, message: error.details[0].message });
+    const { filename, content } = await ThemeService.downloadLegacyReactSource(req.params.id);
+    return res.set('Cache-Control', 'private, no-store').attachment(filename).type('application/zip').send(content);
+  } catch (error) { return next(error); }
+};
+
+module.exports = { getBuiltin, getLibrary, getActivations, validate, preview, importTheme, exportTheme, exportDraftTheme, stageTheme, applyTheme, rollbackActivation, removeLibrary, getStoreStatus, validateReactSource, downloadReactSource };

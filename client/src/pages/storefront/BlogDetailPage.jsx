@@ -12,10 +12,12 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import { Link as RouterLink, useParams } from 'react-router-dom';
+import { Link as RouterLink, useMatch, useParams } from 'react-router-dom';
 import PageSEO from '../../components/common/PageSEO';
+import EditorialPageBanner, { usePageContentDesign } from '../../components/storefront/EditorialPageBanner';
+import { TemplateGallery } from '../../components/storefront/TemplateContentBlocks';
 import BlogService from '../../services/blogService';
-import { getMediaUrl } from '../../utils/media';
+import { getImageText, getMediaUrl } from '../../utils/media';
 import { useSettings } from '../../hooks/useSettings';
 
 const formatDate = (value) => {
@@ -25,6 +27,11 @@ const formatDate = (value) => {
 
 const BlogDetailPage = () => {
   const { slug } = useParams();
+  const resources = Boolean(useMatch('/resources/:slug'));
+  const basePath = resources ? '/resources' : '/blogs';
+  const design = usePageContentDesign('blog');
+  const editorial = design?.coverStyle === 'editorial';
+  const sectionTitle = design?.title || (resources ? 'Resources' : 'Blogs');
   const { settings } = useSettings();
   const blogPage = settings?.blogPage || {};
   const articleLayout = blogPage.articleLayout || 'standard';
@@ -33,34 +40,49 @@ const BlogDetailPage = () => {
   const useCoverLayout = articleLayout === 'cover';
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [related, setRelated] = useState([]);
 
   useEffect(() => {
+    let active = true;
     const fetchPost = async () => {
       setLoading(true);
       try {
         const response = await BlogService.getPublicPostBySlug(slug);
-        setPost(response.data || null);
+        if (active) setPost(response.data || null);
       } catch (error) {
-        setPost(null);
+        if (active) setPost(null);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchPost();
+    return () => { active = false; };
   }, [slug]);
+
+  const relatedCategory = post?.categories?.[0]?.slug || '';
+  useEffect(() => {
+    setRelated([]);
+    if (!editorial || !post || post.slug !== slug) return undefined;
+    let active = true;
+    BlogService.getPublicPosts({ page: 1, limit: 4, ...(relatedCategory && { categorySlug: relatedCategory }) })
+      .then(({ data }) => { if (active) setRelated((data || []).filter((item) => item.slug !== slug).slice(0, 3)); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [editorial, post, relatedCategory, slug]);
 
   if (!loading && !post) {
     return (
       <Container maxWidth="md" sx={{ py: 10, textAlign: 'center' }}>
+        <PageSEO title="Article not found" type="noindex" />
         <Typography variant="h4" component="h1" fontWeight={800} gutterBottom>
-          Blog post not found
+          {resources ? 'Resource not found' : 'Blog post not found'}
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
           The article you are looking for is unavailable or not published yet.
         </Typography>
-        <Button component={RouterLink} to="/blogs" variant="contained">
-          Back to Blogs
+        <Button component={RouterLink} to={basePath} variant="contained">
+          Back to {sectionTitle}
         </Button>
       </Container>
     );
@@ -72,24 +94,29 @@ const BlogDetailPage = () => {
   const seoDescription = post?.metaDescription || post?.summary || (contentSummary.length > 160 ? `${contentSummary.slice(0, 157)}...` : contentSummary) || 'Read this blog post.';
 
   return (
-    <Container maxWidth={useCoverLayout ? 'xl' : 'lg'} sx={{ py: { xs: 4, md: 6 } }}>
+    <>
+    {editorial && <EditorialPageBanner title={post?.title || sectionTitle} image={design.image}
+      breadcrumbs={[{ label: sectionTitle, to: basePath }, ...(post ? [{ label: post.title }] : [])]} compact />}
+    <Container maxWidth={editorial ? 'md' : useCoverLayout ? 'xl' : 'lg'} sx={{ py: { xs: 4, md: 6 } }}>
       <PageSEO
         title={post?.metaTitle || post?.title || 'Blog'}
         description={seoDescription}
+        keywords={post?.metaKeywords}
+        url={post?.slug ? `/blogs/${encodeURIComponent(post.slug)}` : undefined}
         image={heroImage || undefined}
         type="article"
         articlePublishedTime={post?.publishedAt}
       />
 
-      <Breadcrumbs sx={{ mb: 3 }}>
+      {!editorial && <Breadcrumbs sx={{ mb: 3 }}>
         <MuiLink component={RouterLink} underline="hover" color="inherit" to="/">
           Home
         </MuiLink>
-        <MuiLink component={RouterLink} underline="hover" color="inherit" to="/blogs">
-          Blogs
+        <MuiLink component={RouterLink} underline="hover" color="inherit" to={basePath}>
+          {sectionTitle}
         </MuiLink>
         <Typography color="text.primary">{loading ? 'Loading...' : post?.title}</Typography>
-      </Breadcrumbs>
+      </Breadcrumbs>}
 
       {loading ? (
         <Box>
@@ -110,7 +137,7 @@ const BlogDetailPage = () => {
                 label={category.name}
                 clickable
                 component={RouterLink}
-                to={`/blogs?category=${category.slug}`}
+                to={`${basePath}?category=${encodeURIComponent(category.slug)}`}
                 sx={{ fontWeight: 600 }}
               />
             ))}
@@ -125,12 +152,17 @@ const BlogDetailPage = () => {
                 p: { xs: 3, md: 6 },
                 display: 'flex',
                 alignItems: 'flex-end',
-                background: `linear-gradient(to top, rgba(0,0,0,0.72), rgba(0,0,0,0.16)), url(${heroImage}) center/cover no-repeat`,
+                position: 'relative',
+                overflow: 'hidden',
                 color: '#fff',
               }}
             >
-              <Box sx={{ maxWidth: 880 }}>
-                <Typography variant="h2" component="h1" fontWeight={900} sx={{ mb: 2, lineHeight: 1.05 }}>
+              <Box component="img" src={heroImage} {...getImageText(post.featuredImage, post.title)}
+                sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+              <Box aria-hidden="true" sx={{ position: 'absolute', inset: 0,
+                background: 'linear-gradient(to top, rgba(0,0,0,0.72), rgba(0,0,0,0.16))' }} />
+              <Box sx={{ position: 'relative', maxWidth: 880 }}>
+                <Typography variant="h2" component={editorial ? 'h2' : 'h1'} fontWeight={900} sx={{ mb: 2, lineHeight: 1.05 }}>
                   {post.title}
                 </Typography>
                 {(showDate || (showAuthor && authorName)) && (
@@ -144,7 +176,7 @@ const BlogDetailPage = () => {
             </Box>
           ) : (
             <>
-              <Typography variant="h3" component="h1" fontWeight={800} sx={{ mb: 2 }}>
+              <Typography variant="h3" component={editorial ? 'h2' : 'h1'} fontWeight={800} sx={{ mb: 2 }}>
                 {post.title}
               </Typography>
 
@@ -167,11 +199,12 @@ const BlogDetailPage = () => {
 
               {heroImage ? (
                 <Box
+                  component="img" src={heroImage} {...getImageText(post.featuredImage, post.title)}
                   sx={{
                     height: { xs: 260, md: 480 },
                     borderRadius: 4,
                     mb: 5,
-                    background: `url(${heroImage}) center/cover no-repeat`,
+                    display: 'block', width: '100%', objectFit: 'cover',
                     border: '1px solid',
                     borderColor: 'divider',
                   }}
@@ -204,7 +237,10 @@ const BlogDetailPage = () => {
             dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(post.content || '') }}
           />
 
-          {post.gallery?.items?.length ? (
+          {post.gallery?.items?.length ? (editorial ? (
+            <Box sx={{ mt: 6 }}><TemplateGallery props={{ title: post.gallery.title || 'Gallery', columns: '3' }}
+              blocks={post.gallery.items.map(({ id, media }) => ({ id, props: { image: getMediaUrl(media?.url), ...getImageText(media, media?.caption || post.title) } }))} /></Box>
+          ) : (
             <Box sx={{ mt: 6 }}>
               <Typography variant="h5" component="h2" fontWeight={700} sx={{ mb: 2.5 }}>
                 {post.gallery.title || 'Gallery'}
@@ -230,7 +266,7 @@ const BlogDetailPage = () => {
                     <Box
                       component="img"
                       src={getMediaUrl(item.media?.url)}
-                      alt={item.media?.alt || item.media?.caption || post.title}
+                      {...getImageText(item.media, item.media?.caption || post.title)}
                       sx={{ width: '100%', height: 240, objectFit: 'cover', display: 'block' }}
                     />
                     {item.media?.caption ? (
@@ -244,16 +280,28 @@ const BlogDetailPage = () => {
                 ))}
               </Box>
             </Box>
-          ) : null}
+          )) : null}
+
+          {editorial && related.length > 0 && <Box component="section" sx={{ mt: 6 }}>
+            <Typography component="h2" variant="h5" gutterBottom>Similar Posts</Typography>
+            <Stack spacing={1}>
+              {related.map(({ id, slug: relatedSlug, title: relatedTitle }) => (
+                <MuiLink key={id || relatedSlug} component={RouterLink} to={`${basePath}/${encodeURIComponent(relatedSlug)}`} color="inherit">
+                  {relatedTitle}
+                </MuiLink>
+              ))}
+            </Stack>
+          </Box>}
 
           <Box sx={{ mt: 6 }}>
-            <Button component={RouterLink} to="/blogs" variant="outlined">
+            <Button component={RouterLink} to={basePath} variant="outlined">
               More Articles
             </Button>
           </Box>
         </>
       )}
     </Container>
+    </>
   );
 };
 

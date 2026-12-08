@@ -94,6 +94,8 @@ describe('Orbi product choices', () => {
     expect(w.document.querySelector('[data-attribute="days"] option[value="60"]').disabled).toBe(true);
     choose(w);
     expect(w.document.querySelector('.products-left img').src).toBe('https://api.example.com/red.jpg');
+    expect(w.document.querySelector('.products-left img').alt).toBe('Red marigold in bloom');
+    expect(w.document.querySelector('.products-left img').title).toBe('Red bloom');
     expect(w.document.querySelector('.product-selected-price').textContent).toBe('');
     const addButton = w.document.querySelector('.add-enquiry-list');
     const controls = w.document.querySelector('.product-enquiry-quantity');
@@ -110,6 +112,7 @@ describe('Orbi product choices', () => {
     expect(quantity.value).toBe('2');
     choose(w, 'blue');
     expect(addButton.hidden).toBe(false);
+    expect(w.document.querySelector('.products-left img').hasAttribute('title')).toBe(false);
     expect(controls.hidden).toBe(true);
     expect(addButton.getAttribute('aria-disabled')).toBe('false');
     addButton.click();

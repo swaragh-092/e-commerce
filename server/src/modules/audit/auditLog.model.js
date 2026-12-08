@@ -1,5 +1,7 @@
 'use strict';
 
+const { ACTIONS } = require('../../config/constants');
+
 module.exports = (sequelize, DataTypes) => {
     const AuditLog = sequelize.define('AuditLog', {
         id: {
@@ -14,7 +16,7 @@ module.exports = (sequelize, DataTypes) => {
             type: DataTypes.STRING(50),
             allowNull: false,
             validate: {
-                isIn: [['CREATE', 'UPDATE', 'DELETE', 'STATUS_CHANGE', 'LOGIN', 'LOGOUT', 'REFRESH', 'PASSWORD_RESET', 'EMAIL_VERIFIED', 'VERIFICATION_RESENT']],
+                isIn: [Object.values(ACTIONS)],
             },
         },
         entity: {

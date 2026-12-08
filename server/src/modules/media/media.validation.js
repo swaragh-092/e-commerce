@@ -3,6 +3,7 @@ const Joi = require('joi');
 
 exports.updateMediaSchema = Joi.object({
     alt: Joi.string().max(255).allow(null, '').optional(),
+    title: Joi.string().trim().max(255).allow(null, '').optional(),
     description: Joi.string().allow(null, '').optional(),
     caption: Joi.string().max(255).allow(null, '').optional(),
     originalName: Joi.string().max(255).optional(),

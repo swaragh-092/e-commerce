@@ -1,0 +1,205 @@
+{
+  "react": [
+    "default",
+    "Children",
+    "Component",
+    "Fragment",
+    "Profiler",
+    "PureComponent",
+    "StrictMode",
+    "Suspense",
+    "act",
+    "cloneElement",
+    "createContext",
+    "createElement",
+    "createFactory",
+    "createRef",
+    "forwardRef",
+    "isValidElement",
+    "lazy",
+    "memo",
+    "startTransition",
+    "unstable_act",
+    "useCallback",
+    "useContext",
+    "useDebugValue",
+    "useDeferredValue",
+    "useEffect",
+    "useId",
+    "useImperativeHandle",
+    "useInsertionEffect",
+    "useLayoutEffect",
+    "useMemo",
+    "useReducer",
+    "useRef",
+    "useState",
+    "useSyncExternalStore",
+    "useTransition",
+    "version"
+  ],
+  "react-dom": [
+    "default",
+    "createPortal",
+    "createRoot",
+    "findDOMNode",
+    "flushSync",
+    "hydrate",
+    "hydrateRoot",
+    "render",
+    "unmountComponentAtNode",
+    "unstable_batchedUpdates",
+    "unstable_renderSubtreeIntoContainer",
+    "version"
+  ],
+  "react/jsx-runtime": [
+    "Fragment",
+    "jsx",
+    "jsxs"
+  ],
+  "react-router-dom": [
+    "AbortedDeferredError",
+    "Await",
+    "BrowserRouter",
+    "Form",
+    "HashRouter",
+    "Link",
+    "MemoryRouter",
+    "NavLink",
+    "Navigate",
+    "NavigationType",
+    "Outlet",
+    "Route",
+    "Router",
+    "RouterProvider",
+    "Routes",
+    "ScrollRestoration",
+    "createBrowserRouter",
+    "createHashRouter",
+    "createMemoryRouter",
+    "createPath",
+    "createRoutesFromChildren",
+    "createRoutesFromElements",
+    "createSearchParams",
+    "defer",
+    "generatePath",
+    "isRouteErrorResponse",
+    "json",
+    "matchPath",
+    "matchRoutes",
+    "parsePath",
+    "redirect",
+    "redirectDocument",
+    "renderMatches",
+    "replace",
+    "resolvePath",
+    "unstable_HistoryRouter",
+    "unstable_usePrompt",
+    "useActionData",
+    "useAsyncError",
+    "useAsyncValue",
+    "useBeforeUnload",
+    "useBlocker",
+    "useFetcher",
+    "useFetchers",
+    "useFormAction",
+    "useHref",
+    "useInRouterContext",
+    "useLinkClickHandler",
+    "useLoaderData",
+    "useLocation",
+    "useMatch",
+    "useMatches",
+    "useNavigate",
+    "useNavigation",
+    "useNavigationType",
+    "useOutlet",
+    "useOutletContext",
+    "useParams",
+    "useResolvedPath",
+    "useRevalidator",
+    "useRouteError",
+    "useRouteLoaderData",
+    "useRoutes",
+    "useSearchParams",
+    "useSubmit",
+    "useViewTransitionState"
+  ],
+  "hooks/useCart": [
+    "useCart"
+  ],
+  "hooks/useStorefrontFooterLinks": [
+    "useStorefrontFooterLinks"
+  ],
+  "hooks/useSettings": [
+    "useCurrency",
+    "useFeature",
+    "useFeatureVisible",
+    "useSettings"
+  ],
+  "context/WishlistContext": [
+    "useWishlist"
+  ],
+  "context/CategoryContext": [
+    "useCategories"
+  ],
+  "components/common/CategoryIcon": [
+    "default"
+  ],
+  "components/common/PageSEO": [
+    "default"
+  ],
+  "components/layout/MenuChildrenMore": [
+    "default"
+  ],
+  "services/blogService": [
+    "default"
+  ],
+  "services/brandService": [
+    "getEligibleBrands"
+  ],
+  "services/newsletterService": [
+    "default"
+  ],
+  "services/productService": [
+    "getProduct",
+    "getProductById",
+    "getProducts",
+    "getRelatedProducts"
+  ],
+  "services/wishlistService": [
+    "wishlistService"
+  ],
+  "utils/apiErrors": [
+    "getApiErrorMessage"
+  ],
+  "utils/attributePresentation": [
+    "formatAttributeValue"
+  ],
+  "utils/media": [
+    "getMediaUrl",
+    "onImageError",
+    "PLACEHOLDER_PRODUCT",
+    "PLACEHOLDER_CATEGORY"
+  ],
+  "utils/previewStorage": [
+    "isReadOnlyStorefrontPreview"
+  ],
+  "utils/store": [
+    "getStoreName",
+    "DEFAULT_STORE_NAME"
+  ],
+  "utils/storefrontDesign": [
+    "getStorefrontHref"
+  ],
+  "utils/variantOptions": [
+    "getVariantOptionLabel"
+  ],
+  "utils/variantPricing": [
+    "getCartItemUnitPrice",
+    "getVariantRegularPrice",
+    "getVariantUnitPrice"
+  ],
+  "storefront/features/product/availableStock": [
+    "getAvailableStock"
+  ]
+}

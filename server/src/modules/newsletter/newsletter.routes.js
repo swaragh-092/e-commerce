@@ -1,4 +1,5 @@
 'use strict';
+const { auditLog } = require('../audit/audit.middleware');
 
 const router = require('express').Router();
 const { authenticate } = require('../../middleware/auth.middleware');
@@ -30,11 +31,11 @@ const handleCampaign = (handler) => async (req, res, next) => {
   try { return success(res, await handler(req)); } catch (error) { next(error); }
 };
 router.get('/campaigns', authenticate, authorizePermissions(PERMISSIONS.NEWSLETTER_READ), handleCampaign(() => campaigns.list()));
-router.post('/campaigns', authenticate, authorizePermissions(PERMISSIONS.NEWSLETTER_MANAGE), featureGate('newsletter'), handleCampaign((req) => campaigns.create(req.body, req.user.id)));
+router.post('/campaigns', authenticate, authorizePermissions(PERMISSIONS.NEWSLETTER_MANAGE), featureGate('newsletter'), auditLog('NewsletterCampaign'), handleCampaign((req) => campaigns.create(req.body, req.user.id)));
 router.post('/campaigns/test', authenticate, authorizePermissions(PERMISSIONS.NEWSLETTER_MANAGE), featureGate('newsletter'), handleCampaign((req) => campaigns.test(req.body, req.user)));
-router.put('/campaigns/:id', authenticate, authorizePermissions(PERMISSIONS.NEWSLETTER_MANAGE), featureGate('newsletter'), validate(idParamSchema, 'params'), handleCampaign((req) => campaigns.edit(req.params.id, req.body)));
-router.post('/campaigns/:id/schedule', authenticate, authorizePermissions(PERMISSIONS.NEWSLETTER_MANAGE), featureGate('newsletter'), validate(idParamSchema, 'params'), handleCampaign((req) => campaigns.schedule(req.params.id, req.body.scheduledAt)));
-router.post('/campaigns/:id/cancel', authenticate, authorizePermissions(PERMISSIONS.NEWSLETTER_MANAGE), validate(idParamSchema, 'params'), handleCampaign((req) => campaigns.cancel(req.params.id)));
+router.put('/campaigns/:id', authenticate, authorizePermissions(PERMISSIONS.NEWSLETTER_MANAGE), featureGate('newsletter'), validate(idParamSchema, 'params'), auditLog('NewsletterCampaign'), handleCampaign((req) => campaigns.edit(req.params.id, req.body)));
+router.post('/campaigns/:id/schedule', authenticate, authorizePermissions(PERMISSIONS.NEWSLETTER_MANAGE), featureGate('newsletter'), validate(idParamSchema, 'params'), auditLog('NewsletterCampaign', { action: 'STATUS_CHANGE', changes: (req) => ({ operation: 'schedule', scheduledAt: req.body.scheduledAt }) }), handleCampaign((req) => campaigns.schedule(req.params.id, req.body.scheduledAt)));
+router.post('/campaigns/:id/cancel', authenticate, authorizePermissions(PERMISSIONS.NEWSLETTER_MANAGE), validate(idParamSchema, 'params'), auditLog('NewsletterCampaign', { action: 'STATUS_CHANGE', changes: () => ({ operation: 'cancel' }) }), handleCampaign((req) => campaigns.cancel(req.params.id)));
 
 // Admin
 router.get('/', authenticate, authorizePermissions(PERMISSIONS.NEWSLETTER_SUBSCRIBERS_READ), controller.list);

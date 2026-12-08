@@ -3,7 +3,7 @@ import { Button, Grid, Skeleton, Typography, Box, Card, CardMedia, CardContent, 
 import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined';
 import { Link } from 'react-router-dom';
 import ProductCard from './ProductCard';
-import { getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { getImageText, getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { useCurrency, useFeature, useFeatureVisible } from '../../hooks/useSettings';
 import { getListingVariantPricing } from '../../utils/variantPricing';
 
@@ -16,12 +16,13 @@ const COLS_MAP = {
     6: { xs: 6, sm: 4,  md: 2.4, lg: 2   },
 };
 
-const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, hasActiveFilters = false, onClearFilters, variant = 'grid' }) => {
+const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, fromCatalog, hasActiveFilters = false, onClearFilters, variant = 'grid' }) => {
     const cols = COLS_MAP[parseInt(gridCols)] || COLS_MAP[4];
     const isCompactList = variant === 'compact-list';
     const { formatPrice } = useCurrency();
     const pricingVisible = useFeatureVisible('pricing', 'storefront');
-    const showPrice = pricingVisible && useFeature('showPrice');
+    const showPricePreference = useFeature('showPrice');
+    const showPrice = pricingVisible && showPricePreference;
     const brandsEnabled = useFeature('brands');
 
     if (loading) {
@@ -63,7 +64,8 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, hasActiveF
         return (
             <Grid container spacing={1.5}>
                 {products.map((product) => {
-                    const primaryImage = getMediaUrl(product.images?.find((i) => i.isPrimary)?.url || product.images?.[0]?.url || '') || PLACEHOLDER_PRODUCT;
+                    const image = product.images?.find((i) => i.isPrimary) || product.images?.[0];
+                    const primaryImage = getMediaUrl(image?.url || image?.media?.url) || PLACEHOLDER_PRODUCT;
                     const variantPricing = getListingVariantPricing(product);
                     const displayPrice = variantPricing?.price ?? product.effectivePrice ?? product.salePrice ?? product.price;
                     const hasSale = variantPricing
@@ -74,7 +76,7 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, hasActiveF
                             <Card
                                 component={Link}
                                 to={`/products/${product.slug}`}
-                                state={fromCategory ? { fromCategory } : undefined}
+                                state={fromCategory || fromCatalog ? { fromCategory, fromCatalog } : undefined}
                                 sx={{
                                     display: 'grid',
                                     gridTemplateColumns: { xs: '96px 1fr', sm: '132px 1fr auto' },
@@ -92,7 +94,7 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, hasActiveF
                                 <CardMedia
                                     component="img"
                                     image={primaryImage}
-                                    alt={product.name}
+                                    {...getImageText(image, product.name)}
                                     onError={onImageError(PLACEHOLDER_PRODUCT)}
                                     sx={{ width: '100%', aspectRatio: '1 / 1', borderRadius: 1.5, objectFit: 'cover', bgcolor: 'action.hover' }}
                                 />
@@ -128,7 +130,7 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, hasActiveF
         <Grid container spacing={{ xs: 1.5, md: 2.5 }}>
             {products.map(product => (
                 <Grid item xs={cols.xs} sm={cols.sm} md={cols.md} lg={cols.lg} key={product.id} sx={{ display: 'flex' }}>
-                    <ProductCard product={product} fromCategory={fromCategory} />
+                    <ProductCard product={product} fromCategory={fromCategory} fromCatalog={fromCatalog} />
                 </Grid>
             ))}
         </Grid>

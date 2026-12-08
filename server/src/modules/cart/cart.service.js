@@ -43,15 +43,20 @@ const getActiveCartByOwner = async (userId, sessionId, transaction) => {
         throw new AppError('VALIDATION_ERROR', 400, 'Must provide userId or sessionId');
     }
 
-    let cart = await Cart.findOne({ where: whereClause, transaction });
-    if (!cart) {
-        cart = await Cart.create({
-            userId: userId || null,
-            sessionId: !userId ? sessionId : null,
-            status: 'active'
-        }, { transaction });
-    }
-    return cart;
+    const lookup = { where: whereClause, transaction };
+    const cart = await Cart.findOne(lookup);
+    if (cart) return cart;
+
+    await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:scope), hashtext(:owner))', {
+        replacements: { scope: userId ? 'active-cart-user' : 'active-cart-session', owner: userId || sessionId },
+        transaction,
+    });
+    const active = await Cart.findOne(lookup);
+    return active || Cart.create({
+        userId: userId || null,
+        sessionId: userId ? null : sessionId,
+        status: 'active',
+    }, { transaction });
 };
 
 const fetchCartWithItems = async (cartId, transaction) => {
@@ -74,7 +79,7 @@ const fetchCartWithItems = async (cartId, transaction) => {
         transaction
     });
 
-    const labelPresets = await getSaleLabels().catch(() => []);
+    const labelPresets = await getSaleLabels(transaction).catch(() => []);
     const items = cartWithItems.items
         ? cartWithItems.items.filter(item => item.product !== null && item.product.isEnabled !== false)
             .map((item) => {
@@ -302,6 +307,7 @@ const mergeGuestCart = async (guestSessionId, userId) => {
 };
 
 module.exports = {
+    getActiveCartByOwner,
     getCart,
     addItem,
     updateItem,

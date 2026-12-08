@@ -102,14 +102,16 @@ async function run() {
     await gifts.deliverOne();
     assert.equal((await gifts.purchaseStatus(scheduled, token)).delivery, 'sent');
     assert.equal(delivered.at(-1).to, 'fixed@example.org');
-    const { Setting } = require('../../src/modules');
+    const { Setting, User, AuditLog } = require('../../src/modules');
     await Setting.upsert({ group: 'general', key: 'currency', value: 'INR' });
+    const staff = await User.create({ email: randomUUID() + '@example.test', password: randomUUID(), role: 'admin' });
     const manual = {
-        id: randomUUID(), actor: randomUUID(), reason: 'Customer goodwill',
+        id: randomUUID(), actor: staff.id, reason: 'Customer goodwill',
         amount: 500, recipientEmail: 'manual@example.org', message: 'Thank you',
     };
     await Promise.all([gifts.issueManually(manual), gifts.issueManually(manual)]);
     await assert.rejects(() => gifts.issueManually({ ...manual, amount: 600 }), /already used/);
+    assert.equal(await AuditLog.count({ where: { entity: 'GiftCardPurchase', entityId: manual.id, action: 'CREATE', userId: staff.id } }), 1);
     const manualCard = await gifts.one(`SELECT c.id, l.actor_id, l.reason, p.captured_at
         FROM gift_cards c JOIN gift_card_purchases p ON p.id = c.purchase_id
         JOIN gift_card_ledger l ON l.card_id = c.id AND l.kind = 'manual_issue' WHERE p.id = $id`, manual);

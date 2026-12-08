@@ -204,6 +204,10 @@ const login = async (email, password, ipAddress, rememberMe = false, userAgent, 
 
   if (!user || !isValid) {
     await LoginAttemptStore.recordFailure(normalizedEmail);
+    await AuditService.log({
+      userId: null, action: ACTIONS.LOGIN_FAILED, entity: ENTITIES.USER,
+      entityId: user?.id, changes: { reason: 'invalid_credentials' }, ipAddress, userAgent,
+    });
     throw new AppError('UNAUTHORIZED', 401, 'Invalid email or password');
   }
   let reauth = null;
@@ -474,7 +478,7 @@ const refresh = async (refreshTokenStr, ipAddress, userAgent) => {
   }
 };
 
-const logout = async (refreshTokenStr, userId) => {
+const logout = async (refreshTokenStr, userId, { ipAddress, userAgent } = {}) => {
   const tokenRecord = refreshTokenStr
     ? await RefreshToken.findOne({ where: { token: hashToken(refreshTokenStr) } })
     : null;
@@ -519,7 +523,9 @@ const logout = async (refreshTokenStr, userId) => {
               userId: effectiveUserId || tokenRecord?.userId,
               action: ACTIONS.LOGOUT,
               entity: ENTITIES.USER,
-              entityId: effectiveUserId || tokenRecord?.userId
+              entityId: effectiveUserId || tokenRecord?.userId,
+              ipAddress,
+              userAgent,
           });
       }
   } catch(e) {}

@@ -13,6 +13,15 @@ const themeService = {
   validateTheme: (packageData, { checkReferences = false } = {}) => api.post('/themes/validate', { packageData, checkReferences }).then(r => r.data.data),
   previewTheme: (packageData, scopes) => api.post('/themes/preview', { packageData, scopes }).then(r => r.data.data),
   importTheme: (packageData) => api.post('/themes/import', { packageData }).then(r => r.data.data),
+  validateReactSource: (file) => {
+    const data = new FormData();
+    data.append('file', file);
+    return api.post('/themes/react-source/validate', data, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 90000,
+    }).then(r => r.data.data);
+  },
+  downloadReactSource: (id) => api.get(`/themes/react-source/${id}/download`, { responseType: 'blob' }).then(r => r.data),
   exportTheme: (options = {}) => api.post('/themes/export', options).then(r => r.data.data),
   exportDraftTheme: (draftRevision, options) => api.post('/themes/export-draft', { ...options, draftRevision }).then(r => r.data.data),
   stageTheme: (packageData, scopes, replaceDemoContent) => api.post('/themes/stage', { packageData, scopes, replaceDemoContent }).then(r => r.data.data),

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { isReadOnlyStorefrontPreview } from '../utils/previewStorage';
 import { getSessionId } from './session';
 import { createRefreshCoordinator } from './refreshCoordinator';
 import { getAdminSessionErrorCode, isAdminSessionGuardActive, isAdminSessionLocked, lockAdminSession } from './adminSessionLock';
@@ -54,8 +55,12 @@ const clearSession = error => {
     if (clearedErrors.has(error)) return;
     clearedErrors.add(error);
   }
-  try { localStorage.removeItem('userProfile'); } catch { /* Storage may be unavailable. */ }
-  window.dispatchEvent(new Event('auth:unauthorized'));
+  let hadSession = false;
+  try {
+    hadSession = Boolean(localStorage.getItem('userProfile'));
+    localStorage.removeItem('userProfile');
+  } catch { /* Storage may be unavailable. */ }
+  window.dispatchEvent(new CustomEvent('auth:unauthorized', { detail: { hadSession } }));
 };
 const handleAdminSessionExpiry = error => {
   if (error?.response?.status !== 401 || getAdminSessionErrorCode(error) !== 'ADMIN_SESSION_EXPIRED') return false;
@@ -66,6 +71,12 @@ const handleAdminSessionExpiry = error => {
 
 api.interceptors.request.use(
   async (config) => {
+    if (isReadOnlyStorefrontPreview && (
+      !safeMethods.has((config.method || 'get').toLowerCase())
+      || /^\/(?:cart|wishlist)(?:[/?]|$)/.test(config.url || '')
+    )) {
+      throw Object.assign(new Error('Customer actions are disabled in Store Designer preview.'), { code: 'PREVIEW_READ_ONLY', config });
+    }
     const authEndpoint = ['/auth/login', '/auth/2fa/', '/auth/otp/verify', '/auth/logout']
       .some(path => config.url?.includes(path));
     const adminStatusEndpoint = config.url?.replace(/\?.*$/, '') === '/auth/admin-session';
@@ -101,6 +112,7 @@ api.interceptors.response.use(
   },
   async (error) => {
     const originalRequest = error.config;
+    if (isReadOnlyStorefrontPreview) return Promise.reject(error);
     if (originalRequest && !originalRequest._csrfRetry && isCsrfRejection(error) &&
         originalRequest._authRefreshVersion === refreshCoordinator.getVersion()) {
       originalRequest._csrfRetry = true;

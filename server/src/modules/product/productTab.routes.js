@@ -1,4 +1,5 @@
 'use strict';
+const { auditLog } = require('../audit/audit.middleware');
 
 const express = require('express');
 const router = express.Router({ mergeParams: true }); // inherit :id from parent
@@ -34,6 +35,7 @@ router.post(
     authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE),
     validate(idParamSchema, 'params'),
     validate(createTabSchema),
+    auditLog('ProductTab', { entityId: (_, tab) => tab?.id, changes: (req) => ({ productId: req.params.id }) }),
     productTabController.create
 );
 
@@ -44,6 +46,7 @@ router.put(
     authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE),
     validate(idParamSchema, 'params'),
     validate(syncTabsSchema),
+    auditLog('ProductTab', { action: 'UPDATE', changes: (req) => ({ productId: req.params.id, operation: 'sync' }) }),
     productTabController.sync
 );
 
@@ -54,6 +57,7 @@ router.put(
     authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE),
     validate(idParamSchema, 'params'),
     validate(reorderTabsSchema),
+    auditLog('ProductTab', { changes: (req) => ({ productId: req.params.id, operation: 'reorder' }) }),
     productTabController.reorder
 );
 
@@ -64,6 +68,7 @@ router.put(
     authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE),
     validate(tabIdParamSchema, 'params'),
     validate(updateTabSchema),
+    auditLog('ProductTab', { entityId: (req) => req.params.tabId, changes: (req) => ({ productId: req.params.id, fields: Object.keys(req.validated) }) }),
     productTabController.update
 );
 
@@ -73,6 +78,7 @@ router.delete(
     authenticate,
     authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE),
     validate(tabIdParamSchema, 'params'),
+    auditLog('ProductTab', { entityId: (req) => req.params.tabId, changes: (req) => ({ productId: req.params.id }) }),
     productTabController.remove
 );
 

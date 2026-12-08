@@ -351,6 +351,10 @@ const MenuBuilderPage = () => {
         )}
       </Stack>
 
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        Manage published menus for external sites. Edit storefront template navigation in Store Designer.
+      </Typography>
+
       <Grid container spacing={3}>
         <Grid item xs={12} md={4}>
           <MenuSelector 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { useContext } from 'react';
+import { buildAdminTheme } from '../../theme/adminTheme';
 import { MemoryRouter } from 'react-router-dom';
 import { useTheme } from '@mui/material/styles';
 import { SettingsContext, SettingsProvider, useDesignTokens } from '../../context/ThemeContext';
@@ -22,8 +23,9 @@ const { service } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../../services/settingsService', () => ({
-  default: service,
+vi.mock('../../services/storefrontSettingsService', () => ({
+  getPublicSettings: service.getPublicSettings,
+  getFeatures: service.getFeatures,
 }));
 
 const Probe = () => {
@@ -45,9 +47,10 @@ const Probe = () => {
   );
 };
 
+const admin = { buildTheme: buildAdminTheme, getSettings: service.getAllSettings };
 const renderAt = (path) => render(
   <MemoryRouter initialEntries={[path]}>
-    <SettingsProvider>
+    <SettingsProvider admin={admin}>
       <Probe />
     </SettingsProvider>
   </MemoryRouter>
@@ -127,7 +130,7 @@ describe('SettingsProvider admin/storefront theme separation', () => {
       notFoundPage: { headline: 'Page unavailable' },
     };
     try {
-      render(<MemoryRouter><SettingsProvider><SettingsProbe /></SettingsProvider></MemoryRouter>);
+      render(<MemoryRouter><SettingsProvider admin={admin}><SettingsProbe /></SettingsProvider></MemoryRouter>);
       await screen.findByTestId('page-settings');
       const send = (source, origin) => act(() => window.dispatchEvent(new MessageEvent('message', {
         origin, source, data: { type: 'PREVIEW_SETTINGS_UPDATE', settings: updated },

@@ -5,7 +5,7 @@ import ProductCard from './ProductCard';
 
 const SKELETON_COUNT = 4;
 
-const RelatedProducts = ({ productId }) => {
+const RelatedProducts = ({ productId, editorial = false }) => {
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
 
@@ -22,9 +22,10 @@ const RelatedProducts = ({ productId }) => {
 
     return (
         <Box sx={{ mt: 8 }}>
-            <Typography variant="h5" fontWeight="bold" sx={{ mb: 4 }}>
-                You May Also Like
+            <Typography variant="h5" component="h2" fontWeight="bold" sx={{ mb: editorial ? 0.75 : 4 }}>
+                {editorial ? 'Related products' : 'You May Also Like'}
             </Typography>
+            {editorial && <Typography color="text.secondary" sx={{ mb: 3 }}>More varieties to consider for your next harvest.</Typography>}
             <Grid container spacing={3}>
                 {loading
                     ? Array.from({ length: SKELETON_COUNT }).map((_, i) => (

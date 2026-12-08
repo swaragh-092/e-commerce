@@ -1,4 +1,5 @@
 'use strict';
+const { auditLog } = require('../audit/audit.middleware');
 
 const router = require('express').Router();
 const { authenticate } = require('../../middleware/auth.middleware');
@@ -126,7 +127,7 @@ router.get('/analytics/devices', ...analyticsOnly, ordersFeature, validate(analy
 router.get('/analytics/product-funnel', ...analyticsOnly, ordersFeature, validate(analyticsQuerySchema, 'query'), adminController.getProductFunnel);
 router.get('/analytics/checkout-funnel', ...analyticsOnly, ordersFeature, validate(analyticsQuerySchema, 'query'), adminController.getCheckoutFunnel);
 router.get('/analytics/utm-attribution', ...analyticsOnly, ordersFeature, validate(analyticsQuerySchema, 'query'), adminController.getUtmAttribution);
-router.post('/analytics/campaign-spend', ...analyticsOnly, ordersFeature, validate(campaignSpendSchema), adminController.saveCampaignSpend);
+router.post('/analytics/campaign-spend', ...analyticsOnly, ordersFeature, validate(campaignSpendSchema), auditLog('CampaignSpend', { action: 'UPDATE' }), adminController.saveCampaignSpend);
 router.get('/analytics/coupon-performance', ...analyticsOnly, ordersFeature, featureGate('coupons'), validate(analyticsQuerySchema, 'query'), adminController.getCouponPerformance);
 router.get('/analytics/cohort-retention', ...analyticsOnly, ordersFeature, validate(analyticsQuerySchema, 'query'), adminController.getCohortRetention);
 router.get('/analytics/rfm-segmentation', ...analyticsOnly, ordersFeature, validate(analyticsQuerySchema, 'query'), adminController.getRfmSegmentation);

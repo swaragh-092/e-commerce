@@ -226,6 +226,7 @@ chmod 600 .env server/.env 2>/dev/null || true
 server {
     listen 80;
     server_name _;
+    add_header Vary "User-Agent" always;
 
     # Detect social media crawlers and search engine indexing bots
     set \$is_crawler 0;
@@ -253,9 +254,10 @@ server {
     }
 
     location @storefront_seo {
-        rewrite ^(.*)$ /api/seo/prerender?path=\$1? break;
+        rewrite ^ /api/seo/prerender? break;
         proxy_pass http://localhost:5000;
         proxy_set_header Host \$host;
+        proxy_set_header X-Storefront-Request-URI \$request_uri;
     }
 
     location /api/ {
@@ -264,6 +266,7 @@ server {
         proxy_set_header Upgrade \$http_upgrade;
         proxy_set_header Connection 'upgrade';
         proxy_set_header Host \$host;
+        proxy_set_header X-Storefront-Request-URI "";
         proxy_cache_bypass \$http_upgrade;
     }
 

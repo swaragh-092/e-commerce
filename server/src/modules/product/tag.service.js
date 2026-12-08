@@ -15,7 +15,7 @@ const findByName = (name, transaction) => Tag.findOne({
   order: [['createdAt', 'ASC'], ['id', 'ASC']],
   transaction,
 });
-const imageInclude = { model: Media, as: 'image', attributes: ['id', 'url', 'alt'], required: false };
+const imageInclude = { model: Media, as: 'image', attributes: ['id', 'url', 'alt', 'title'], required: false };
 const validateImage = async (imageId, transaction) => {
   if (imageId === undefined || imageId === null) return;
   const image = await Media.findByPk(imageId, { transaction });

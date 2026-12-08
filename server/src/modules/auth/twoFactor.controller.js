@@ -21,7 +21,7 @@ const setup = async (req, res, next) => {
 
 const enable = async (req, res, next) => {
   try {
-    const result = await TwoFactorService.enable(req.user.id, req.validated.code, { createSession: true, ipAddress: req.ip });
+    const result = await TwoFactorService.enable(req.user.id, req.validated.code, { createSession: true, ipAddress: req.ip, userAgent: req.headers?.['user-agent'] });
     setAuthCookies(res, result.tokens);
     return success(res, stripAuthTokens(result), '2FA enabled successfully');
   } catch (err) { next(err); }
@@ -40,7 +40,7 @@ const enrollmentEnable = async (req, res, next) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
     const claims = enrollmentClaims(req.validated.enrollmentToken);
-    const result = await TwoFactorService.enable(claims.id, req.validated.code, { createSession: true, ipAddress: req.ip });
+    const result = await TwoFactorService.enable(claims.id, req.validated.code, { createSession: true, ipAddress: req.ip, userAgent: req.headers?.['user-agent'] });
     setAuthCookies(res, result.tokens);
     return success(res, stripAuthTokens(result), 'Authenticator enabled successfully');
   } catch (err) { next(err); }

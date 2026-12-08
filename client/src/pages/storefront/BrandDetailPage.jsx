@@ -80,6 +80,7 @@ const BrandDetailPage = () => {
   if (!loadingBrand && !brand) {
     return (
       <Container maxWidth="lg" sx={{ py: 8, textAlign: 'center' }}>
+        <PageSEO title="Brand not found" type="noindex" />
         <Typography variant="h5" component="h1" color="text.secondary" gutterBottom>
           Brand not found.
         </Typography>
