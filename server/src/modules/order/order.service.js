@@ -71,6 +71,7 @@ const defaultSettings = require('../../../../config/default.json');
 
 const NotificationService = require('../notification/notification.service');
 const InventoryService = require('../inventory/inventory.service');
+const DigitalDownloadService = require('../digitalDownload/digitalDownload.service');
 const { normalizeDateOnly, isDateOnOrAfter } = require('./orderDate.utils');
 
 const { getPagination } = require('../../utils/pagination');
@@ -1401,6 +1402,10 @@ const placeOrder = async (userId, payload) => {
 
             subtotal += currentPrice * item.quantity;
             item.currentPrice = currentPrice;
+            item.digitalAssetId = await DigitalDownloadService.findCheckoutAsset(currentProduct, item.variantId, t);
+            if (item.digitalAssetId && paymentMethod === 'cod') {
+                throw new AppError('COD_UNAVAILABLE', 400, 'Choose online payment for orders containing a digital download.');
+            }
             item.currentProduct = {
                 ...(typeof currentProduct.toJSON === 'function' ? currentProduct.toJSON() : currentProduct),
                 categories: product.categories || [],
@@ -1710,7 +1715,7 @@ const placeOrder = async (userId, payload) => {
                 ? await productComboService.buildComboSnapshot(item.productId, t)
                 : null;
 
-            await OrderItem.create({
+            const orderItem = await OrderItem.create({
                 orderId: order.id,
                 productId: item.productId,
                 variantId: item.variantId || null,
@@ -1730,6 +1735,10 @@ const placeOrder = async (userId, payload) => {
                 isCombo,
                 comboSnapshot,
             }, { transaction: t });
+
+            if (item.digitalAssetId) {
+                await DigitalDownloadService.recordPurchase(orderItem.id, item.digitalAssetId, t);
+            }
 
             // Atomically deduct stock from each constituent for combo products
             if (isCombo) {

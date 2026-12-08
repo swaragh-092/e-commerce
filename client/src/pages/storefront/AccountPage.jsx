@@ -25,6 +25,7 @@ import TabPanel from '../../components/common/TabPanel';
 import TwoFactorSetup from '../../components/storefront/TwoFactorSetup';
 import DeleteAccount from '../../components/storefront/DeleteAccount';
 import ActiveSessions from '../../components/storefront/ActiveSessions';
+import AccountDownloads from '../../components/storefront/AccountDownloads';
 import { INDIAN_STATES } from '../../utils/indianStates';
 import newsletterService from '../../services/newsletterService';
 import { PERMISSIONS } from '../../utils/permissions';
@@ -94,6 +95,7 @@ const AccountPage = () => {
                     </TabPanel>
                 </Box>
             </Paper>
+            <AccountDownloads key={user.id} />
             {showSupportInfo && (
                 <Paper sx={{ mt: 3, p: 3, border: '1px solid', borderColor: 'divider' }} elevation={0}>
                     <Typography variant="subtitle1" fontWeight={700} gutterBottom>Need help?</Typography>

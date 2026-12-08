@@ -30,6 +30,7 @@ const ProductListPage = lazy(() => import('../pages/storefront/ProductListPage')
 const CategoryPage = lazy(() => import('../pages/storefront/CategoryPage'));
 const CartPage = lazy(() => import('../pages/storefront/CartPage'));
 const GiftCardPage = lazy(() => import('../pages/storefront/GiftCardPage'));
+const GuestDownloadsPage = lazy(() => import('../pages/storefront/GuestDownloadsPage'));
 const CheckoutPage = lazy(() => import('../pages/storefront/CheckoutPage'));
 const PaymentPage = lazy(() => import('../pages/storefront/PaymentPage'));
 const PaymentSuccessPage = lazy(() => import('../pages/storefront/PaymentSuccessPage'));
@@ -112,6 +113,7 @@ export const storefrontRoutes = (
 
     {/* Auth */}
     <Route path="login" element={<LoginPage />} />
+    <Route path="downloads" element={<GuestDownloadsPage />} />
     <Route path="register" element={<RegisterPage />} />
     <Route path="newsletter/unsubscribe" element={<NewsletterUnsubscribePage />} />
     <Route path="newsletter/confirm" element={<NewsletterConfirmPage />} />
@@ -139,8 +141,8 @@ export const storefrontRoutes = (
     </Route>
     <Route element={<ProtectedRoute />}>
       <Route path="account" element={<RoutedProductRows page="account"><AccountPage /></RoutedProductRows>} />
+      <Route path="account/orders/link-guest" element={<LinkGuestOrdersPage />} />
       <Route element={<FeatureRoute feature="orders" />}>
-        <Route path="account/orders/link-guest" element={<LinkGuestOrdersPage />} />
         <Route path="account/orders/:id" element={<StoreOrderDetailPage />} />
         <Route path="account/orders/:id/invoice" element={<StorefrontOrderInvoicePage />} />
         <Route path="orders" element={<RoutedProductRows page="orders"><AllOrdersPage /></RoutedProductRows>} />

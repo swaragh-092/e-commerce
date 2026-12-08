@@ -3,9 +3,11 @@ import { Alert, Box, Button, CircularProgress, Container, Typography } from '@mu
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { orderService } from '../../services/orderService';
 import { getApiErrorMessage } from '../../utils/apiErrors';
+import { useFeature } from '../../hooks/useSettings';
 
 const LinkGuestOrdersPage = () => {
   const [searchParams] = useSearchParams();
+  const ordersEnabled = useFeature('orders');
   const token = searchParams.get('token') || '';
   const [state, setState] = useState({ loading: false, claiming: false, error: '', linkedCount: null });
 
@@ -41,7 +43,7 @@ const LinkGuestOrdersPage = () => {
             <Button onClick={confirmClaim} variant="contained" disabled={!/^[a-f0-9]{64}$/i.test(token)}>Confirm and link orders</Button>
           </>
         )}
-        {!state.loading && state.linkedCount !== null && <Button component={RouterLink} to="/orders" variant="contained">View my orders</Button>}
+        {!state.loading && state.linkedCount !== null && <Button component={RouterLink} to={ordersEnabled ? '/orders' : '/account'} variant="contained">{ordersEnabled ? 'View my orders' : 'View my account'}</Button>}
       </Box>
     </Container>
   );

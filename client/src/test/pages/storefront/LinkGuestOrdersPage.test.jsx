@@ -9,6 +9,7 @@ vi.mock('../../../services/orderService', () => ({
 
 import { orderService } from '../../../services/orderService';
 import LinkGuestOrdersPage from '../../../pages/storefront/LinkGuestOrdersPage';
+vi.mock('../../../hooks/useSettings', () => ({ useFeature: () => true }));
 
 afterEach(() => vi.clearAllMocks());
 
