@@ -1482,7 +1482,7 @@ const CheckoutPage = () => {
                                 error={!!addrDialog.errors?.fullName} helperText={addrDialog.errors?.fullName} />
                         </Grid>
                         <Grid item xs={12} sm={6}>
-                            <TextField label="Phone" {...formFieldProps} fullWidth autoComplete="tel"
+                            <TextField label="Phone" {...formFieldProps} fullWidth required type="tel" autoComplete="tel"
                                 value={addrDialog.form.phone} onChange={(e) => setAddrField('phone', e.target.value)}
                                 error={!!addrDialog.errors?.phone} helperText={addrDialog.errors?.phone} />
                         </Grid>

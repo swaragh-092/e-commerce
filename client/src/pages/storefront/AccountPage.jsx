@@ -242,6 +242,12 @@ const ProfileTab = ({ user, updateProfile }) => {
 
 /* ─── Addresses Tab ───────────────────────────────────────────────────── */
 const emptyAddr = { label: '', fullName: '', phone: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', country: '', gstin: '' };
+const addressFieldRow = {
+    display: 'grid',
+    gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' },
+    gap: 2,
+    alignItems: 'start',
+};
 
 const AddressesTab = () => {
     const [addresses, setAddresses] = useState([]);
@@ -268,7 +274,7 @@ const AddressesTab = () => {
     useEffect(() => { fetchAddresses(); }, [fetchAddresses]);
 
     const openCreate = () => { setEditing(null); setForm(emptyAddr); setValidationErrors({}); setDialogOpen(true); };
-    const openEdit = (addr) => { setEditing(addr); setForm({ ...addr }); setValidationErrors({}); setDialogOpen(true); };
+    const openEdit = (addr) => { setEditing(addr); setForm({ ...addr, phone: addr.phone ?? '' }); setValidationErrors({}); setDialogOpen(true); };
 
     const handleSave = async () => {
         setSaving(true);
@@ -385,14 +391,14 @@ const AddressesTab = () => {
                 <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2 }}>
                     <TextField size="small" label="Label (e.g. Home, Work)" value={form.label} onChange={(e) => set('label', e.target.value)} error={!!validationErrors.label} helperText={validationErrors.label} />
                     <TextField size="small" label="Full Name" value={form.fullName} onChange={(e) => set('fullName', e.target.value)} required error={!!validationErrors.fullName} helperText={validationErrors.fullName} />
-                    <TextField size="small" label="Phone" value={form.phone} onChange={(e) => set('phone', e.target.value)} error={!!validationErrors.phone} helperText={validationErrors.phone} />
+                    <TextField size="small" label="Phone" type="tel" autoComplete="tel" required value={form.phone} onChange={(e) => set('phone', e.target.value)} error={!!validationErrors.phone} helperText={validationErrors.phone} />
                     <TextField size="small" label="Address Line 1" value={form.addressLine1} onChange={(e) => set('addressLine1', e.target.value)} required error={!!validationErrors.addressLine1} helperText={validationErrors.addressLine1} />
                     <TextField size="small" label="Address Line 2 (optional)" value={form.addressLine2} onChange={(e) => set('addressLine2', e.target.value)} error={!!validationErrors.addressLine2} helperText={validationErrors.addressLine2} />
-                    <Box sx={{ display: 'flex', gap: 2 }}>
+                    <Box sx={addressFieldRow}>
                         <TextField size="small" label="City" value={form.city} onChange={(e) => set('city', e.target.value)} required fullWidth error={!!validationErrors.city} helperText={validationErrors.city} />
-                        <Autocomplete options={INDIAN_STATES} value={form.state || null} onChange={(_, v) => set('state', v || '')} freeSolo size="small" renderInput={(params) => <TextField {...params} label="State/Province" fullWidth error={!!validationErrors.state} helperText={validationErrors.state} />} />
+                        <Autocomplete options={INDIAN_STATES} value={form.state || null} onChange={(_, v) => set('state', v || '')} fullWidth freeSolo size="small" renderInput={(params) => <TextField {...params} label="State/Province" error={!!validationErrors.state} helperText={validationErrors.state} />} />
                     </Box>
-                    <Box sx={{ display: 'flex', gap: 2 }}>
+                    <Box sx={addressFieldRow}>
                         <TextField size="small" label="Postal Code" value={form.postalCode} onChange={(e) => set('postalCode', e.target.value)} required fullWidth error={!!validationErrors.postalCode} helperText={validationErrors.postalCode} />
                         <TextField size="small" label="Country" value={form.country} onChange={(e) => set('country', e.target.value)} required fullWidth error={!!validationErrors.country} helperText={validationErrors.country} />
                     </Box>

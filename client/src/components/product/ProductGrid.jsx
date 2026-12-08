@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import ProductCard from './ProductCard';
 import { getImageText, getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { useCurrency, useFeature, useFeatureVisible } from '../../hooks/useSettings';
+import { getListingVariantPricing } from '../../utils/variantPricing';
 
 // Maps the setting value (number of desktop columns) -> MUI Grid breakpoints
 const COLS_MAP = {
@@ -65,8 +66,11 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, fromCatalo
                 {products.map((product) => {
                     const image = product.images?.find((i) => i.isPrimary) || product.images?.[0];
                     const primaryImage = getMediaUrl(image?.url || image?.media?.url) || PLACEHOLDER_PRODUCT;
-                    const displayPrice = product.effectivePrice ?? product.salePrice ?? product.price;
-                    const hasSale = product.salePrice && parseFloat(product.salePrice) < parseFloat(product.price);
+                    const variantPricing = getListingVariantPricing(product);
+                    const displayPrice = variantPricing?.price ?? product.effectivePrice ?? product.salePrice ?? product.price;
+                    const hasSale = variantPricing
+                        ? variantPricing.compareAt !== null
+                        : product.isSaleActive ?? (product.salePrice && parseFloat(product.salePrice) < parseFloat(product.price));
                     return (
                         <Grid item xs={12} key={product.id}>
                             <Card
@@ -105,11 +109,11 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, fromCatalo
                                     {hasSale && <Chip label="Sale" size="small" color="error" sx={{ mt: 1, fontWeight: 800 }} />}
                                 </CardContent>
                                 {showPrice && (
-                                    <Box sx={{ display: { xs: 'none', sm: 'block' }, textAlign: 'right', pr: 1 }}>
-                                        <Typography variant="subtitle1" fontWeight={900}>{formatPrice(displayPrice)}</Typography>
+                                    <Box sx={{ gridColumn: { xs: 2, sm: 'auto' }, textAlign: { xs: 'left', sm: 'right' }, pr: 1 }}>
+                                        <Typography variant="subtitle1" fontWeight={900}>{variantPricing?.varies ? 'From ' : ''}{formatPrice(displayPrice)}</Typography>
                                         {hasSale && (
                                             <Typography variant="caption" color="text.secondary" sx={{ textDecoration: 'line-through' }}>
-                                                {formatPrice(product.price)}
+                                                {formatPrice(variantPricing?.compareAt ?? product.price)}
                                             </Typography>
                                         )}
                                     </Box>
