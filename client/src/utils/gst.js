@@ -114,6 +114,7 @@ export const calculateTaxSummary = ({
   items = [],
   settings = {},
   destinationState = '',
+  destinationStateResolver = () => destinationState,
   quantityResolver = (item) => Math.max(1, Math.floor(toNumber(item?.quantity, 1))),
   priceResolver,
 } = {}) => {
@@ -151,7 +152,7 @@ export const calculateTaxSummary = ({
 
     const itemSubtotal = unitPrice * quantity;
     const effectiveTax = getEffectiveTax(item.product, taxSettings);
-    const breakdown = computeItemTax(effectiveTax, itemSubtotal, destinationState, originState);
+    const breakdown = computeItemTax(effectiveTax, itemSubtotal, destinationStateResolver(item), originState);
 
     totals.cgst += breakdown.cgst;
     totals.sgst += breakdown.sgst;

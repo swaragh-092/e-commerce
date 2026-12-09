@@ -1066,6 +1066,10 @@ const markOrderPaid = async ({ orderId, provider, transactionId, metadata = {}, 
             };
         }
 
+        if (!lateSettlement && payment?.status === 'paid_online' && lockedOrder.shippingAddressSnapshot?.downloadOnly) {
+            await require('../order/order.service').syncOrderClosureIfComplete(lockedOrder, t);
+        }
+
         if (previousOrderStatus === lockedOrder.status && previousPaymentStatus === payment?.status) return;
 
         try {

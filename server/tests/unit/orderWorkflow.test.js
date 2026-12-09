@@ -13,6 +13,16 @@ const {
 } = require('../../src/utils/orderWorkflow');
 
 describe('Order workflow - COD payment rules', () => {
+    it('closes a download-only order on payment without a shipment and rejects late settlement', () => {
+        const order = { paymentMethod: 'razorpay', orderShippingStatus: 'not_shipped',
+            shippingAddressSnapshot: { digital: true, downloadOnly: true } };
+        const payment = { provider: 'razorpay', status: 'paid_online' };
+        expect(canCloseOrder({ order, payment })).toBe(true);
+        expect(canCloseOrder({ order, payment: { ...payment, status: 'payment_pending' } })).toBe(false);
+        expect(canCloseOrder({ order, payment: { ...payment, metadata: { lateSettlement: {} } } })).toBe(false);
+        expect(canCloseOrder({ order: { ...order, shippingAddressSnapshot: {} }, payment })).toBe(false);
+    });
+
     it('keeps delivered COD orders open until COD payment is explicitly settled', () => {
         const order = {
             paymentMethod: 'cod',

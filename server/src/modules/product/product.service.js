@@ -35,6 +35,7 @@ const logger = require('../../utils/logger');
 const { ACTIONS, ENTITIES } = require('../../config/constants');
 const { getCategoryAndDescendantIds } = require('../category/category.service');
 const { normalizeSalePayload, serializeProductPricing } = require('./product.pricing');
+const { markUnlimitedStock, validateDownloadProduct } = require('../digitalDownload/digitalDownload.service');
 const {
   applyProductStorefrontFilters,
   buildProductStorefrontCountsWhere,
@@ -793,6 +794,7 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
     if (filters.sort === 'arrivals') delete serialized.discoveryArrival;
     return brandsVisible ? serialized : stripBrandFields(serialized);
   });
+  if (!isAdmin && features.pricing) await markUnlimitedStock(serializedRows);
   
   const pagingData = getPagingData(serializedRows, count, page, queryLimit);
   const shouldHidePrice = !isAdmin && (features.pricing === false || features.showPrice === false);
@@ -835,6 +837,7 @@ exports.getProductBySlug = async (slug, { adminView = false } = {}) => {
   if (!product) throw new AppError('NOT_FOUND', 404, 'Product not found');
   const labelPresets = await getLabelPresets();
   const serialized = serializeProductPricing(product, { adminView, features }, labelPresets);
+  if (!adminView && features.pricing) await markUnlimitedStock([serialized]);
   return brandsVisible ? serialized : stripBrandFields(serialized);
 };
 
@@ -941,6 +944,7 @@ exports.createProduct = async (data, auditContext = null) => {
     }
 
     validateProductStock(data);
+    await validateDownloadProduct(data, null, createFeatures.pricing, transaction);
     validateSellingReadiness(data, null, createFeatures.pricing);
     validateShippingReadiness(data, null, createFeatures.shipping);
     if (data.images) await validateProductImages(data.images);
@@ -1049,6 +1053,7 @@ exports.updateProduct = async (id, data, auditContext = null) => {
       }
     }
     validateProductStock(data, product);
+    await validateDownloadProduct(data, product, updateFeatures.pricing, transaction);
     validateSellingReadiness(data, product, updateFeatures.pricing);
     validateShippingReadiness(data, product, updateFeatures.shipping);
     if (data.images) await validateProductImages(data.images);
@@ -1232,10 +1237,13 @@ exports.bulkUpdateProducts = async (ids, data, actingUserId = null, auditContext
       }
     }
 
-    if (updatePayload.status === 'published') {
+    if (updatePayload.status === 'published' || updatePayload.isEnabled === true) {
       for (const product of products) {
-        validateSellingReadiness(updatePayload, product, bulkFeatures.pricing);
-        validateShippingReadiness(updatePayload, product, bulkFeatures.shipping);
+        await validateDownloadProduct(updatePayload, product, bulkFeatures.pricing, transaction);
+        if (updatePayload.status === 'published') {
+          validateSellingReadiness(updatePayload, product, bulkFeatures.pricing);
+          validateShippingReadiness(updatePayload, product, bulkFeatures.shipping);
+        }
       }
     }
 
@@ -1413,10 +1421,12 @@ exports.getRelatedProducts = async (productId, limit = 6) => {
   }
 
   const labelPresets = await getLabelPresets();
-  return rows.map((p) => {
+  const serializedRows = rows.map((p) => {
     const serialized = serializeProductPricing(p, { adminView: false, features }, labelPresets);
     return brandsVisible ? serialized : stripBrandFields(serialized);
   });
+  if (features.pricing) await markUnlimitedStock(serializedRows);
+  return serializedRows;
 };
 
 // Admin view of the curated list; includes drafts/disabled items so staff can see why they are hidden.

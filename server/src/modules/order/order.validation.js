@@ -13,6 +13,7 @@ const {
 } = require('../../utils/orderWorkflow');
 
 const placeOrderSchema = Joi.object({
+    billingState: Joi.string().trim().min(1).max(100).optional(),
     shippingAddressId: Joi.string().uuid().optional().allow(null, ''),
     giftCardCode: Joi.string().trim().hex().length(36).optional(),
     couponCode: Joi.string().trim().max(50).uppercase().optional().allow(null, ''),

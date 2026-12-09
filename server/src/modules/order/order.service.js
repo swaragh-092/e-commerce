@@ -240,7 +240,7 @@ const syncOrderShippingStatus = async (order, transaction, actingUserId = null) 
     if (!orderItems.length && isRealTx) {
         orderItems = await OrderItem.findAll({
             where: { orderId: order.id },
-            attributes: ['id', 'quantity', 'productId'],
+            attributes: ['id', 'quantity', 'productId', 'unlimitedStock'],
             include: [{
                 model: Product,
                 as: 'product',
@@ -251,7 +251,7 @@ const syncOrderShippingStatus = async (order, transaction, actingUserId = null) 
         });
     }
 
-    const nextStatus = deriveQuantityAwareOrderShippingStatus(orderItems, shipments);
+    const nextStatus = deriveQuantityAwareOrderShippingStatus(orderItems, shipments, order.shippingAddressSnapshot?.downloadOnly);
     if (order.orderShippingStatus !== nextStatus) {
         const previous = order.orderShippingStatus;
         await order.update({ orderShippingStatus: nextStatus, shipmentStatus: nextStatus }, txOpts);
@@ -274,10 +274,11 @@ const syncOrderShippingStatus = async (order, transaction, actingUserId = null) 
     return nextStatus;
 };
 
-const deriveQuantityAwareOrderShippingStatus = (orderItems = [], shipments = []) => {
+const deriveQuantityAwareOrderShippingStatus = (orderItems = [], shipments = [], downloadOnly = false) => {
+    if (downloadOnly) return 'not_shipped';
     const fallbackStatus = deriveOrderShippingStatus(shipments);
     const shippableItems = orderItems.filter((item) => {
-        if (item.requiresShipping === false) return false;
+        if (item.unlimitedStock || item.requiresShipping === false) return false;
         if (item.product && item.product.requiresShipping === false) return false;
         return true;
     });
@@ -333,9 +334,10 @@ const syncOrderClosureIfComplete = async (order, transaction, actingUserId = nul
         lock: Transaction.LOCK.UPDATE,
     });
     const orderShippingStatus = order.orderShippingStatus || await syncOrderShippingStatus(order, transaction, actingUserId);
-
+    const downloadOnly = order.shippingAddressSnapshot?.downloadOnly === true;
+    const canCompleteDownloads = downloadOnly && order.status === 'processing';
     if (!canCloseOrder({ order, payment, orderShippingStatus })) return false;
-    if (!getAllowedNextStatuses('order', normalizeOrderStatus(order.status)).includes('closed')) return false;
+    if (!canCompleteDownloads && !getAllowedNextStatuses('order', normalizeOrderStatus(order.status)).includes('closed')) return false;
 
     const previousStatus = order.status;
     await order.update({ status: 'closed' }, { transaction });
@@ -347,13 +349,14 @@ const syncOrderClosureIfComplete = async (order, transaction, actingUserId = nul
         fromStatus: previousStatus,
         toStatus: 'closed',
         changedBy: actingUserId,
-        metadata: { derived: true, reason: 'payment_settled_and_shipping_terminal' },
+        metadata: { derived: true, reason: downloadOnly ? 'paid_downloads_available' : 'payment_settled_and_shipping_terminal' },
         transaction,
     });
     await addOrderHistoryEvent({
         orderId: order.id,
         eventType: 'status_changed',
-        description: 'Order was closed automatically after payment settlement and delivery completion.',
+        description: downloadOnly ? 'Order completed after payment. Purchased downloads are available.'
+            : 'Order was closed automatically after payment settlement and delivery completion.',
         actorId: actingUserId,
         actorType: actingUserId ? 'admin' : 'system',
         metadata: { previousStatus, orderShippingStatus, paymentStatus: payment?.status || null },
@@ -407,7 +410,7 @@ const repairInvalidClosedOrder = async (order, transaction = null) => {
     });
     const orderItems = await OrderItem.findAll({
         where: { orderId: order.id },
-        attributes: ['id', 'quantity', 'productId'],
+        attributes: ['id', 'quantity', 'productId', 'unlimitedStock'],
         include: [{
             model: Product,
             as: 'product',
@@ -416,7 +419,7 @@ const repairInvalidClosedOrder = async (order, transaction = null) => {
         }],
         transaction,
     });
-    const derivedShippingStatus = deriveQuantityAwareOrderShippingStatus(orderItems, shipments);
+    const derivedShippingStatus = deriveQuantityAwareOrderShippingStatus(orderItems, shipments, order.shippingAddressSnapshot?.downloadOnly);
 
     if (canCloseOrder({ order, payment, orderShippingStatus: derivedShippingStatus })) {
         if (order.orderShippingStatus !== derivedShippingStatus) {
@@ -458,7 +461,7 @@ const repairCompletableOrder = async (order, transaction = null) => {
     });
     const orderItems = await OrderItem.findAll({
         where: { orderId: order.id },
-        attributes: ['id', 'quantity', 'productId'],
+        attributes: ['id', 'quantity', 'productId', 'unlimitedStock'],
         include: [{
             model: Product,
             as: 'product',
@@ -467,7 +470,7 @@ const repairCompletableOrder = async (order, transaction = null) => {
         }],
         transaction,
     });
-    const derivedShippingStatus = deriveQuantityAwareOrderShippingStatus(orderItems, shipments);
+    const derivedShippingStatus = deriveQuantityAwareOrderShippingStatus(orderItems, shipments, order.shippingAddressSnapshot?.downloadOnly);
     if (order.orderShippingStatus !== derivedShippingStatus) {
         await order.update({ orderShippingStatus: derivedShippingStatus }, { transaction });
     }
@@ -629,7 +632,7 @@ const sumQuantityByOrderItem = (rows = []) => rows.reduce((map, row) => {
 }, {});
 
 const calculateFulfillmentProgress = (order) => {
-    const items = order?.items || [];
+    const items = (order?.items || []).filter((item) => !item.unlimitedStock);
     const totalQuantity = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
     const dispatchedQuantity = items.reduce((sum, item) => (
         sum + getDispatchedQuantityForOrderItem(item)
@@ -669,7 +672,7 @@ const getDispatchedQuantityForOrderItem = (orderItem) => {
     return Math.max(shipmentQuantity, fulfillmentQuantity);
 };
 
-const buildOrderTimeline = (order, progress) => {
+const buildOrderTimeline = (order, progress, downloadAvailable) => {
     const payment = order.Payment?.toJSON?.() || order.Payment || null;
     const rawPaymentStatus = payment?.status;
     const paymentStatus = normalizePaymentStatus(rawPaymentStatus, payment?.provider || order.paymentMethod);
@@ -685,6 +688,8 @@ const buildOrderTimeline = (order, progress) => {
     const isPendingOnlinePayment = order.status === 'pending_payment' && !isCod;
     const isCancelled = order.status === 'cancelled';
     const isRefunded = order.status === 'refunded' || rawPaymentStatus === 'refunded';
+    const downloadOnly = order.shippingAddressSnapshot?.downloadOnly === true;
+    const hasDownloads = downloadOnly || order.items?.some((item) => item.unlimitedStock);
     const paymentSettled = ['paid_online', 'paid_cod', 'completed', 'cod_collected', 'refunded'].includes(paymentStatus);
     const shippingStatus = order.orderShippingStatus || 'not_shipped';
     const shipped = ['partially_shipped', 'shipped', 'partially_out_for_delivery', 'out_for_delivery', 'partially_delivered', 'delivered'].includes(shippingStatus);
@@ -712,7 +717,12 @@ const buildOrderTimeline = (order, progress) => {
             status: processing ? 'completed' : 'pending',
             occurredAt: findStatusTime('order', ['processing', 'ready_for_shipment', 'closed']),
         },
-        {
+        ...(hasDownloads ? [{
+            key: 'digital_downloads',
+            label: downloadAvailable ? 'Downloads available' : isPendingOnlinePayment ? 'Downloads pending payment' : 'Downloads unavailable',
+            status: downloadAvailable ? 'completed' : isPendingOnlinePayment ? 'pending' : 'active',
+        }] : []),
+        ...(!downloadOnly ? [{
             key: 'shipped',
             label: shippingStatus === 'partially_shipped' ? 'Partially shipped' : 'Shipped',
             status: shipped ? 'completed' : 'pending',
@@ -729,7 +739,7 @@ const buildOrderTimeline = (order, progress) => {
             label: partiallyDelivered ? 'Partially delivered' : 'Delivered',
             status: delivered ? 'completed' : partiallyDelivered ? 'active' : 'pending',
             occurredAt: findStatusTime('order_shipping', ['partially_delivered', 'delivered']),
-        },
+        }] : []),
         ...(isCod ? [{
             key: 'cod_payment',
             label: paymentSettled ? 'COD collected' : delivered ? 'Collect COD payment' : 'Cash due on delivery',
@@ -762,7 +772,7 @@ const buildOrderTimeline = (order, progress) => {
 
 const restockOrderItemInventory = async ({ item, quantity, orderId, reason, createdBy = null, transaction }) => {
     const orderedQuantity = Number(quantity);
-    if (!item || orderedQuantity <= 0) return;
+    if (!item || item.unlimitedStock || orderedQuantity <= 0) return;
     if (item.isCombo) {
         for (const constituent of Array.isArray(item.comboSnapshot) ? item.comboSnapshot : []) {
             const constituentQuantity = Number(constituent.quantity || 0) * orderedQuantity;
@@ -836,7 +846,7 @@ const releaseOrderReservationsAndCoupons = async (order, transaction) => {
     const eventBuffer = [];
     const variantProductIdsToSync = new Set();
     for (const item of orderItems) {
-        if (!item.productId || Number(item.quantity) <= 0) continue;
+        if (!item.productId || item.unlimitedStock || Number(item.quantity) <= 0) continue;
         if (item.isCombo) {
             await restockOrderItemInventory({ item, quantity: item.quantity, orderId: order.id, reason: 'order_cancelled_combo_constituents', transaction });
             eventBuffer.push({ name: PRODUCT_EVENTS.STOCK_CHANGED, payload: { productId: item.productId, change: item.quantity, type: 'restock' } });
@@ -1415,6 +1425,14 @@ const placeOrder = async (userId, payload) => {
 
         const originState = getLocalSetting('tax.originState', '') || getLocalSetting('shipping.warehouseState', '') || getLocalSetting('general.state', '');
         const destinationState = shippingAddressSnapshot.state || '';
+        const hasDownloads = checkoutItems.some((item) => item.digitalAssetId);
+        const billingState = hasDownloads ? payload.billingState?.trim() : null;
+        if (hasDownloads && (!billingState || billingState.length > 100)) {
+            throw new AppError('BILLING_STATE_REQUIRED', 400, 'Enter your billing state or province for the digital download.');
+        }
+        if (hasDownloads && !userId && !payload.guestEmail) {
+            throw new AppError('VALIDATION_ERROR', 400, 'Enter the email address for your downloads.');
+        }
 
         const requestedCouponCodes = [...new Set([
             ...couponCodes,
@@ -1508,11 +1526,12 @@ const placeOrder = async (userId, payload) => {
                 }
             }
             const taxableItemSubtotal = Math.max(0, itemSubtotal - itemDiscount);
+            const itemDestinationState = item.digitalAssetId ? billingState : destinationState;
 
             const itemTaxBreakdown = TaxService.computeItemTax(
                 effectiveTax, 
                 taxableItemSubtotal,
-                destinationState, 
+                itemDestinationState,
                 originState
             );
             
@@ -1525,6 +1544,7 @@ const placeOrder = async (userId, payload) => {
                 productId: item.productId,
                 variantId: item.variantId || null,
                 subtotal: Number(taxableItemSubtotal.toFixed(2)),
+                ...(hasDownloads ? { destinationState: itemDestinationState } : {}),
                 ...itemTaxBreakdown,
             });
             totalTax += itemTaxBreakdown.totalTax;
@@ -1532,7 +1552,7 @@ const placeOrder = async (userId, payload) => {
         totalTax = Number(totalTax.toFixed(2));
         const orderTaxBreakdown = TaxService.summarizeTaxBreakdown(itemTaxBreakdowns, {
             originState,
-            destinationState,
+            destinationState: hasPhysicalItems ? destinationState : billingState || destinationState,
         });
 
         const discountAmount = Number((orderDiscountAmount + shippingDiscount).toFixed(2));
@@ -1542,6 +1562,7 @@ const placeOrder = async (userId, payload) => {
         const eventBuffer = [];
 
         for (const item of checkoutItems) {
+            if (item.digitalAssetId) continue;
             const product = item.currentProduct;
             
             if (item.variantId) {
@@ -1602,6 +1623,8 @@ const placeOrder = async (userId, payload) => {
             }
         }
         const isFreeOnlineOrder = paymentMethod !== 'cod' && Math.round(total * 100) === (giftCardAmountPaise || 0);
+        const downloadOnly = !hasPhysicalItems && checkoutItems.every((item) => item.digitalAssetId);
+        if (downloadOnly) shippingAddressSnapshot.downloadOnly = true;
         const initialOrderStatus = paymentMethod === 'cod' ? ORDER_DEFAULT_STATUS : (isFreeOnlineOrder ? 'processing' : 'pending_payment');
         const initialPaymentStatus = paymentMethod === 'cod' ? 'pending_cod' : (isFreeOnlineOrder ? 'paid_online' : 'payment_pending');
 
@@ -1611,7 +1634,7 @@ const placeOrder = async (userId, payload) => {
             guestSessionId,
             guestEmail: !userId && payload.guestEmail ? payload.guestEmail.trim().toLowerCase() : null,
             status: initialOrderStatus,
-            orderShippingStatus: hasPhysicalItems ? 'not_shipped' : 'delivered',
+            orderShippingStatus: hasPhysicalItems || downloadOnly ? 'not_shipped' : 'delivered',
             putBackStatus: null,
             putBackProcessingStatus: false,
             paymentMethod,
@@ -1673,6 +1696,7 @@ const placeOrder = async (userId, payload) => {
                 totalDiscount: Number(coupon.totalDiscount || 0),
                 lineDiscounts: coupon.lineDiscounts || null,
             })),
+            billingLocationSnapshot: hasDownloads ? { state: billingState } : null,
             shippingAddressSnapshot,
             notes
         }, { transaction: t });
@@ -1731,6 +1755,7 @@ const placeOrder = async (userId, payload) => {
                 },
                 quantity: item.quantity,
                 total: item.currentPrice * item.quantity,
+                unlimitedStock: Boolean(item.digitalAssetId),
                 taxBreakdown: item.taxBreakdown || null,
                 isCombo,
                 comboSnapshot,
@@ -1797,6 +1822,8 @@ const placeOrder = async (userId, payload) => {
             await cart.update({ status: 'converted' }, { transaction: t });
         }
         
+        if (downloadOnly && isFreeOnlineOrder) await syncOrderClosureIfComplete(order, t);
+
         // Finalize transaction
         return { order, eventBuffer };
         });
@@ -2509,6 +2536,7 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
                 productId:     oi.productId,
                 variantId:     oi.variantId,
                 isCombo:       Boolean(oi.isCombo),
+                unlimitedStock: oi.unlimitedStock,
                 taxBreakdown:  oi.taxBreakdown || null,
                 snapshotName:  oi.snapshotName,
                 snapshotSku:   oi.snapshotSku,
@@ -2527,6 +2555,9 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
                     400,
                     `Order item ${item.orderItemId} does not belong to this order`
                 );
+            }
+            if (info.unlimitedStock) {
+                throw new AppError('VALIDATION_ERROR', 400, 'Digital downloads cannot be shipped.');
             }
             if (Number.isNaN(qty)) {
                 throw new AppError('VALIDATION_ERROR', 400, 'Shipment item quantity must be a valid number greater than 0');
@@ -3423,6 +3454,9 @@ const updateFulfillmentStatus = async (orderId, fulfillmentId, status, actingUse
 const getFulfillmentTracking = async (orderId, userId, isAdmin) => {
     const order = await getOrderById(orderId, userId, isAdmin);
     const plainOrder = typeof order.toJSON === 'function' ? order.toJSON() : order;
+    const downloadAvailable = process.env.DIGITAL_DOWNLOAD_BUYER_ACCESS === 'true'
+        && (plainOrder.shippingAddressSnapshot?.downloadOnly || plainOrder.items?.some((item) => item.unlimitedStock))
+        && await DigitalDownloadService.hasEligibleOrderDownload(orderId);
     const progress = calculateFulfillmentProgress(plainOrder);
     const fulfillments = (plainOrder.fulfillments || []).map((fulfillment, index) => ({
         id: fulfillment.id,
@@ -3444,7 +3478,7 @@ const getFulfillmentTracking = async (orderId, userId, isAdmin) => {
         orderStatus: plainOrder.status,
         progress,
         fulfillments,
-        timeline: buildOrderTimeline(plainOrder, progress),
+        timeline: buildOrderTimeline(plainOrder, progress, downloadAvailable),
     };
 };
 

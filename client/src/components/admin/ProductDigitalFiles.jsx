@@ -15,8 +15,8 @@ export default function ProductDigitalFiles({ productId, variants }) {
     api.get(endpoint, { signal: controller.signal })
       .then(({ data }) => setAssets(data.data))
       .catch((requestError) => {
-        if (!controller.signal.aborted && requestError.response?.status !== 404) {
-          setError('Could not load digital files.');
+        if (!controller.signal.aborted) {
+          setError(requestError.response?.status === 404 ? 'Digital file setup is disabled on this deployment.' : 'Could not load digital files.');
         }
       });
     return () => controller.abort();
@@ -54,7 +54,7 @@ export default function ProductDigitalFiles({ productId, variants }) {
     <Paper sx={{ p: 3, mb: 3 }}>
       <Typography variant="h6" gutterBottom>Digital file setup</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Attach a private file up to 20 MB. Buyer delivery is pending.
+        Attach a private file up to 20 MB. The file must pass scanning before it can be sold.
       </Typography>
       {variants?.length > 0 && (
         <TextField select size="small" fullWidth label="Variant" value={targetId}
@@ -62,11 +62,16 @@ export default function ProductDigitalFiles({ productId, variants }) {
           {variants.map((variant, index) => (
             <MenuItem key={variant.id} value={variant.id}>
               {getVariantOptionLabel(variant) || variant.sku || `Variant ${index + 1}`}
+              {variant.isActive === false ? ' · Inactive' : ''}
+              {assets?.some((asset) => asset.variantId === variant.id) ? ' · File ready' : ' · File missing'}
             </MenuItem>
           ))}
         </TextField>
       )}
       {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
+      {assets && variants?.length === 0 && (
+        <Typography variant="body2" sx={{ mt: 2 }}>Create a variant in Inventory &amp; Variants before uploading its file.</Typography>
+      )}
       {assets && (!variants || selected) && (
         <Box sx={{ mt: 2 }}>
           {current && <Typography variant="body2" sx={{ mb: 1 }}>{current.filename}</Typography>}

@@ -46,6 +46,7 @@ const getOrderSubmissionKey = async (checkoutSessionId, orderPayload) => {
 };
 
 export function useCheckoutOrder({
+    hasDownloads = false, billingState = '',
     shopper: { user, guestEmail, guestCheckoutEnabled },
     shipping: { hasPhysicalItems, selectedAddress, selectedAddressId, shippingLoading, shippingQuote, shippingError },
     payment: { paymentMethod, giftCard, storeName },
@@ -197,8 +198,9 @@ export function useCheckoutOrder({
             setError('Enter a valid email address.');
             return;
         }
+        if (hasDownloads && !billingState.trim()) { setError('Enter your billing state or province.'); return; }
         if (!paymentMethod) { setError('No payment method is currently available.'); return; }
-        if (!hasPhysicalItems && paymentMethod === 'cod') { setError('Cash on delivery is not available for digital products.'); return; }
+        if ((!hasPhysicalItems || hasDownloads) && paymentMethod === 'cod') { setError('Cash on delivery is not available for digital products.'); return; }
         if (hasPhysicalItems && shippingLoading) { setError('Please wait while we confirm delivery availability.'); return; }
         if (hasPhysicalItems && (!shippingQuote?.quoteId || shippingQuote.serviceable === false)) {
             setError(shippingError || 'Delivery is not available for the selected address.');
@@ -209,6 +211,7 @@ export function useCheckoutOrder({
         let orderPlaced = false;
         try {
             const orderPayload = {
+                ...(hasDownloads ? { billingState: billingState.trim() } : {}),
                 ...(hasPhysicalItems && selectedAddressId ? { shippingAddressId: selectedAddressId } : {}),
                 ...(hasPhysicalItems && shippingQuote?.quoteId ? { shippingQuoteId: shippingQuote.quoteId } : {}),
                 checkoutSessionId,

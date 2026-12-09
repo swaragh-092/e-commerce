@@ -24,6 +24,18 @@ const items = [
 ];
 
 describe('GST utilities', () => {
+  it('uses different destinations for physical and download lines in a mixed cart', () => {
+    const physical = items[0];
+    const download = { quantity: 1, product: { id: 'download', unlimitedStock: true } };
+    const summary = calculateTaxSummary({
+      items: [physical, download],
+      settings,
+      destinationStateResolver: (item) => item.product.unlimitedStock ? 'Tamil Nadu' : 'Karnataka',
+      priceResolver: () => 100,
+    });
+    expect(summary).toMatchObject({ cgst: 9, sgst: 9, igst: 18, totalTax: 36 });
+  });
+
   it('applies only CGST and SGST for intra-state orders', () => {
     const summary = calculateTaxSummary({
       items,

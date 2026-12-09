@@ -168,6 +168,8 @@ const Section = ({ step, activeSection, completedSections, title, icon, summary,
     );
 };
 
+const isDownloadItem = (item) => Boolean(item?.variantId ? item.variant?.unlimitedStock : item?.product?.unlimitedStock);
+
 const CheckoutPage = () => {
     const navigate = useNavigate();
     const location = useLocation();
@@ -238,6 +240,8 @@ const CheckoutPage = () => {
     }, [isBuyNowFlow, buyNowItem?.productId, buyNowItem?.requiresShipping, buyNowItem?.product?.requiresShipping]);
 
     const items = useMemo(() => (isBuyNowFlow ? [buyNowItem] : (cart?.items || [])), [isBuyNowFlow, buyNowItem, cart?.items]);
+    const hasDownloads = items.some(isDownloadItem);
+    const [billingState, setBillingState] = useState('');
     const hasPhysicalItems = useMemo(() => {
         if (!items.length) return true;
         return items.some((item) => {
@@ -251,7 +255,7 @@ const CheckoutPage = () => {
     const couponsEnabled = useFeature('coupons');
     const paymentSettings = settings?.payments || {};
     const enabledPaymentMethods = PAYMENT_METHOD_OPTIONS.filter((method) => {
-        if (!hasPhysicalItems && method.id === 'cod') return false;
+        if ((!hasPhysicalItems || hasDownloads) && method.id === 'cod') return false;
         const settingValue = paymentSettings[`${method.id}Enabled`];
         return settingValue === undefined
             ? DEFAULT_ENABLED_PAYMENT_METHODS[method.id]
@@ -442,6 +446,7 @@ const CheckoutPage = () => {
         items,
         settings,
         destinationState: selectedAddress?.state || '',
+        destinationStateResolver: (item) => isDownloadItem(item) ? billingState.trim() : selectedAddress?.state || '',
         quantityResolver: (item) => normalizeBuyNowQuantity(item?.quantity),
         priceResolver: (item) => {
             if (!item?.product) return 0;
@@ -466,7 +471,7 @@ const CheckoutPage = () => {
             const taxableSubtotal = Math.max(0, itemSubtotal - itemDiscount);
             return taxableSubtotal / quantity;
         },
-    }), [items, settings, selectedAddress?.state, couponResult, orderDiscount, subtotal]);
+    }), [items, settings, selectedAddress?.state, billingState, couponResult, orderDiscount, subtotal]);
     const taxAmount = taxSummary.totalTax;
     const shippingTaxAmount = Number(shippingQuote?.taxAmount || 0);
     const shippingTaxIncluded = Boolean(shippingQuote?.taxIncluded);
@@ -681,6 +686,7 @@ const CheckoutPage = () => {
     };
 
     const { placing, handlePlaceOrder } = useCheckoutOrder({
+        hasDownloads, billingState,
         shopper: { user, guestEmail, guestCheckoutEnabled },
         shipping: { hasPhysicalItems, selectedAddress, selectedAddressId, shippingLoading, shippingQuote, shippingError },
         payment: { paymentMethod, giftCard, storeName },
@@ -789,6 +795,19 @@ const CheckoutPage = () => {
                                 error={guestEmailError}
                                 helperText={guestEmailError ? 'Enter a valid email address.' : 'Used for delivery updates.'}
                                 inputProps={{ maxLength: 255 }}
+                            />
+                        </Paper>
+                    )}
+
+                    {hasDownloads && (
+                        <Paper variant="outlined" sx={{ mb: 1.5, p: 2.5, borderRadius: blockRadius }}>
+                            <Autocomplete freeSolo options={INDIAN_STATES} inputValue={billingState}
+                                onInputChange={(_, value) => setBillingState(value)}
+                                renderInput={(params) => (
+                                    <TextField {...params} required label="Billing state or province"
+                                        helperText="Used to calculate tax for your downloads."
+                                        inputProps={{ ...params.inputProps, maxLength: 100 }} />
+                                )}
                             />
                         </Paper>
                     )}

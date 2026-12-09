@@ -88,6 +88,11 @@ module.exports = (sequelize, DataTypes) => {
             defaultValue: true,
             field: 'requires_shipping',
         },
+        downloadEnabled: {
+            type: DataTypes.BOOLEAN,
+            allowNull: false,
+            defaultValue: false,
+        },
         packingMode: {
             type: DataTypes.STRING(20),
             allowNull: false,

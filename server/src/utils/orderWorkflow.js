@@ -197,6 +197,10 @@ const canCloseOrder = ({ order, payment, orderShippingStatus }) => {
     const normalizedPaymentStatus = normalizePaymentStatus(paymentStatus, paymentProvider);
     const shippingStatus = orderShippingStatus || order?.orderShippingStatus;
 
+    if (order?.shippingAddressSnapshot?.downloadOnly === true) {
+        return !payment?.metadata?.lateSettlement && ['paid_online', 'refunded'].includes(normalizedPaymentStatus);
+    }
+
     // A COD order returned to origin (RTO) never had payment collected and no refund is required.
     // It is both physically and financially terminal and should be eligible to close.
     if (paymentProvider === 'cod' && shippingStatus === 'rto') {

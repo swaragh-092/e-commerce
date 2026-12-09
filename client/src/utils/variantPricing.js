@@ -109,7 +109,7 @@ const getCanonicalVariantPricing = (product, variant, referenceDate) => {
 
 export const getListingVariantPricing = (product) => {
   const active = (product.variants ?? []).filter((variant) => variant && variant.isActive !== false);
-  const inStock = active.filter((variant) => Number(variant.stockQty ?? 0) > Number(variant.reservedQty ?? 0));
+  const inStock = active.filter((variant) => variant.unlimitedStock || Number(variant.stockQty ?? 0) > Number(variant.reservedQty ?? 0));
   const variants = inStock.length > 0 ? inStock : active;
   if (variants.length === 0) return null;
 
