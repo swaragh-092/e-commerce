@@ -42,6 +42,16 @@ import {
   getProductStorefrontStateHelp,
 } from '../../utils/productStorefrontState';
 
+const getProductThumbnail = (product) => {
+  const images = product?.images ?? [];
+  const variantImages = (product?.variants ?? []).flatMap((variant) => variant.images ?? []);
+  const image = images.find((entry) => entry.isPrimary)
+    ?? variantImages.find((entry) => entry.isPrimary)
+    ?? images[0]
+    ?? variantImages[0];
+  return getMediaUrl(image?.url || image?.media?.url) || undefined;
+};
+
 const STOREFRONT_BASE = (import.meta.env.VITE_APP_URL || window.location.origin);
 const normalizeInventoryThreshold = (threshold) => {
   if (threshold === undefined || threshold === null || threshold === '') return 10;
@@ -641,7 +651,7 @@ const ProductsManagePage = () => {
       width: 62,
       sortable: false,
       renderCell: ({ row }) => {
-        const imgUrl = row.images?.[0]?.url ? getMediaUrl(row.images[0].url) : null;
+        const imgUrl = getProductThumbnail(row);
         return (
           <Avatar
             src={imgUrl || undefined}
@@ -1247,7 +1257,7 @@ const ProductsManagePage = () => {
         <DialogTitle component="div" sx={{ pb: 1.5 }}>
           <Stack direction="row" spacing={1.5} alignItems="center">
             <Avatar
-              src={editDialog.row?.images?.[0]?.url ? getMediaUrl(editDialog.row.images[0].url) : undefined}
+              src={getProductThumbnail(editDialog.row)}
               variant="rounded"
               sx={{ width: 44, height: 44, bgcolor: 'action.selected', fontWeight: 700 }}
             >
