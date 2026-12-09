@@ -1,9 +1,11 @@
 import { createRequire } from 'node:module';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { Payment, sequelize } = require('../../src/modules');
+const { Payment, Setting, sequelize } = require('../../src/modules');
 const { handleRazorpayDispute, recordDispute } = require('../../src/modules/digitalDownload/downloadDispute');
+
+beforeEach(() => vi.spyOn(Setting, 'findOne').mockResolvedValue(null));
 
 afterEach(() => {
   vi.unstubAllEnvs();

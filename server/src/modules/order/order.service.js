@@ -1203,7 +1203,7 @@ const ensurePaymentMethodEnabled = async (paymentMethod) => {
     }
 };
 
-const placeOrder = async (userId, payload) => {
+const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => {
     const { shippingAddressId, couponCode, couponCodes = [], notes, buyNowItem = null, paymentMethod = 'razorpay' } = payload;
     const guestSessionId = userId ? null : (payload.sessionId || null);
     if (!userId && !isGuestSessionId(guestSessionId)) {
@@ -1238,7 +1238,10 @@ const placeOrder = async (userId, payload) => {
     }
     let paymentMethodError;
     try {
-        await ensurePaymentMethodEnabled(paymentMethod);
+        if (sandboxDownload && (!userId || !features.checkout || paymentMethod !== 'razorpay' || !buyNowItem)) {
+        throw new AppError('DIGITAL_SANDBOX_UNAVAILABLE', 403, 'Sandbox testing requires a signed-in tester and Ecommerce mode.');
+    }
+    await ensurePaymentMethodEnabled(paymentMethod);
     } catch (error) {
         if (!payload.giftCardCode || !(error instanceof AppError)) throw error;
         paymentMethodError = error;
@@ -1362,12 +1365,12 @@ const placeOrder = async (userId, payload) => {
             if (!product) {
                 throw new AppError('VALIDATION_ERROR', 400, 'One or more products in your cart are no longer available. Please clear your cart and try again.');
             }
-            if (product.status !== 'published' || product.isEnabled === false) {
+            if ((sandboxDownload ? product.status !== 'draft' : product.status !== 'published') || product.isEnabled === false) {
                 throw new AppError('VALIDATION_ERROR', 400, `"${product.name}" is not available for purchase. Please remove it from your cart.`);
             }
 
             const currentProduct = await Product.findByPk(product.id, { transaction: t, lock: Transaction.LOCK.UPDATE });
-            if (!currentProduct || currentProduct.status !== 'published' || currentProduct.isEnabled === false) {
+            if (!currentProduct || (sandboxDownload ? currentProduct.status !== 'draft' : currentProduct.status !== 'published') || currentProduct.isEnabled === false) {
                 throw new AppError(
                     'VALIDATION_ERROR',
                     400,
@@ -1412,7 +1415,10 @@ const placeOrder = async (userId, payload) => {
 
             subtotal += currentPrice * item.quantity;
             item.currentPrice = currentPrice;
-            item.digitalAssetId = await DigitalDownloadService.findCheckoutAsset(currentProduct, item.variantId, t);
+            item.digitalAssetId = await DigitalDownloadService.findCheckoutAsset(currentProduct, item.variantId, t, { sandboxDownload });
+            if (sandboxDownload && !item.digitalAssetId) {
+                throw new AppError('DIGITAL_FILE_REQUIRED', 422, 'Choose a draft download with a scanned file.');
+            }
             if (item.digitalAssetId && paymentMethod === 'cod') {
                 throw new AppError('COD_UNAVAILABLE', 400, 'Choose online payment for orders containing a digital download.');
             }
@@ -1625,6 +1631,10 @@ const placeOrder = async (userId, payload) => {
         const isFreeOnlineOrder = paymentMethod !== 'cod' && Math.round(total * 100) === (giftCardAmountPaise || 0);
         const downloadOnly = !hasPhysicalItems && checkoutItems.every((item) => item.digitalAssetId);
         if (downloadOnly) shippingAddressSnapshot.downloadOnly = true;
+        if (sandboxDownload) {
+            if (!downloadOnly || isFreeOnlineOrder) throw new AppError('DIGITAL_SANDBOX_INVALID', 422, 'Choose a priced draft download.');
+            shippingAddressSnapshot.downloadSandbox = true;
+        }
         const initialOrderStatus = paymentMethod === 'cod' ? ORDER_DEFAULT_STATUS : (isFreeOnlineOrder ? 'processing' : 'pending_payment');
         const initialPaymentStatus = paymentMethod === 'cod' ? 'pending_cod' : (isFreeOnlineOrder ? 'paid_online' : 'payment_pending');
 
@@ -3454,8 +3464,8 @@ const updateFulfillmentStatus = async (orderId, fulfillmentId, status, actingUse
 const getFulfillmentTracking = async (orderId, userId, isAdmin) => {
     const order = await getOrderById(orderId, userId, isAdmin);
     const plainOrder = typeof order.toJSON === 'function' ? order.toJSON() : order;
-    const downloadAvailable = process.env.DIGITAL_DOWNLOAD_BUYER_ACCESS === 'true'
-        && (plainOrder.shippingAddressSnapshot?.downloadOnly || plainOrder.items?.some((item) => item.unlimitedStock))
+    const downloadAvailable = (plainOrder.shippingAddressSnapshot?.downloadOnly || plainOrder.items?.some((item) => item.unlimitedStock))
+        && (await require('../digitalDownload/downloadSettings').getPolicy()).buyerAccess
         && await DigitalDownloadService.hasEligibleOrderDownload(orderId);
     const progress = calculateFulfillmentProgress(plainOrder);
     const fulfillments = (plainOrder.fulfillments || []).map((fulfillment, index) => ({

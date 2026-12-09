@@ -10,6 +10,8 @@ const { validate } = require('../../middleware/validate.middleware');
 const { createLimiter } = require('../../middleware/rateLimiter.middleware');
 const { PERMISSIONS } = require('../../config/permissions');
 const { success } = require('../../utils/response');
+const { getPolicy, savePolicy } = require('./downloadSettings');
+const { auditLog } = require('../audit/audit.middleware');
 const AppError = require('../../utils/AppError');
 const {
   MAX_BYTES, uploadAsset, listCurrentAssets, listBuyerDownloads, getBuyerDownload, reviewableRefunds, reviewRefund,
@@ -26,39 +28,86 @@ const logger = require('../../utils/logger');
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 1, fields: 1, parts: 3 } });
 const limit = createLimiter(5, 60, 'Too many digital file uploads.', { prefix: 'digital-download-upload' });
 const buyerLimit = createLimiter(60, 60, 'Too many download requests.', { prefix: 'digital-download-buyer' });
+const policyAccess = (...keys) => async (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  try {
+    const policy = await getPolicy();
+    if (keys.some((key) => !policy[key])) throw new AppError('NOT_FOUND', 404, 'Not found.');
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+router.get('/settings', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_MANAGE), async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    return success(res, {
+      ...await getPolicy(),
+      sandboxEnabled: process.env.DIGITAL_DOWNLOAD_SANDBOX === 'true',
+    });
+  } catch (error) { next(error); }
+});
+
+router.put('/settings', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_MANAGE),
+  validate(Joi.object({
+    assetSetup: Joi.boolean().required(),
+    buyerAccess: Joi.boolean().required(),
+    checkout: Joi.boolean().required(),
+    autoEmail: Joi.boolean().required(),
+  })), auditLog('Setting'), async (req, res, next) => {
+    try {
+      return success(res, await savePolicy(req.validated, req.user.id));
+    } catch (error) { next(error); }
+  },
+);
+
 const buyerAccess = [
   authenticate,
   authorizePermissions(PERMISSIONS.ACCOUNT_SELF),
   buyerLimit,
-  (req, res, next) => {
-    res.set('Cache-Control', 'private, no-store');
-    if (process.env.DIGITAL_DOWNLOAD_BUYER_ACCESS !== 'true') return next(new AppError('NOT_FOUND', 404, 'Not found.'));
-    next();
-  },
+  policyAccess('buyerAccess'),
 ];
 const orderItemParams = validate(Joi.object({ orderItemId: Joi.string().uuid().required() }), 'params');
 const refundReviewAccess = [
   authenticate,
   authorizePermissions(PERMISSIONS.ORDERS_REFUND),
   buyerLimit,
-  (req, res, next) => {
-    res.set('Cache-Control', 'private, no-store');
-    if (process.env.DIGITAL_DOWNLOAD_BUYER_ACCESS !== 'true') return next(new AppError('NOT_FOUND', 404, 'Not found.'));
-    next();
-  },
+  policyAccess('buyerAccess'),
 ];
 const uuid = Joi.string().uuid().required();
+
+router.post('/sandbox/orders', authenticate,
+  authorizePermissions(PERMISSIONS.SETTINGS_MANAGE, PERMISSIONS.CHECKOUT_SELF),
+  featureGate('checkout'), limit,
+  validate(Joi.object({
+    productId: uuid,
+    variantId: Joi.string().uuid(),
+    billingState: Joi.string().trim().min(1).max(100).required(),
+  })),
+  async (req, res, next) => {
+    try {
+      const policy = await getPolicy();
+      if (process.env.DIGITAL_DOWNLOAD_SANDBOX !== 'true' || policy.checkout || !policy.buyerAccess) {
+        throw new AppError('DIGITAL_SANDBOX_UNAVAILABLE', 403, 'Enable server sandbox testing and buyer access, and keep new digital sales off.');
+      }
+      await require('../payment/payment.service').getRazorpayClient(true);
+      const { productId, variantId, billingState } = req.validated;
+      const { order } = await require('../order/order.service').placeOrder(req.user.id, {
+        billingState, paymentMethod: 'razorpay', buyNowItem: { productId, variantId, quantity: 1 },
+      }, { sandboxDownload: true });
+      res.set('Cache-Control', 'private, no-store');
+      return success(res, { orderId: order.id }, 'Sandbox order created.', 201);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 const staffDeliveryAccess = [
   authenticate,
   authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS),
   buyerLimit,
-  (req, res, next) => {
-    res.set('Cache-Control', 'private, no-store');
-    if (process.env.DIGITAL_DOWNLOAD_BUYER_ACCESS !== 'true' || process.env.DIGITAL_DOWNLOAD_AUTO_EMAIL !== 'true') {
-      return next(new AppError('NOT_FOUND', 404, 'Not found.'));
-    }
-    next();
-  },
+  policyAccess('buyerAccess', 'autoEmail'),
   validate(Joi.object({ orderId: uuid }), 'params'),
 ];
 
@@ -78,11 +127,7 @@ router.post('/orders/:orderId/delivery', ...staffDeliveryAccess, async (req, res
   }
 });
 const guestAccess = [
-  (req, res, next) => {
-    res.set('Cache-Control', 'private, no-store');
-    if (process.env.DIGITAL_DOWNLOAD_BUYER_ACCESS !== 'true') return next(new AppError('NOT_FOUND', 404, 'Not found.'));
-    next();
-  },
+  policyAccess('buyerAccess'),
   buyerLimit,
 ];
 const guestRequestLimit = createLimiter(5, 300, 'Too many download link requests.', { prefix: 'digital-download-guest-request' });
@@ -253,10 +298,7 @@ const setupAccess = [
   authenticate,
   authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE, PERMISSIONS.MEDIA_UPLOAD),
   featureGate('pricing'),
-  (req, res, next) => {
-    if (process.env.DIGITAL_DOWNLOAD_ASSET_SETUP !== 'true') return next(new AppError('NOT_FOUND', 404, 'Not found.'));
-    next();
-  },
+  policyAccess('assetSetup'),
   limit,
   validate(Joi.object({ productId: Joi.string().uuid().required() }), 'params'),
 ];

@@ -1,6 +1,7 @@
 'use strict';
 
 const { sequelize, Payment } = require('../index');
+const { getPolicy } = require('./downloadSettings');
 const AppError = require('../../utils/AppError');
 
 const razorpayEvents = new Map([
@@ -51,7 +52,8 @@ async function recordDispute({ paymentWhere, reference, status, actorId, reason,
 async function handleRazorpayDispute(event, dispute) {
   const status = razorpayEvents.get(event);
   if (!status || !dispute?.payment_id || !dispute.id) return false;
-  if (process.env.DIGITAL_DOWNLOAD_CHECKOUT === 'true' || process.env.DIGITAL_DOWNLOAD_BUYER_ACCESS === 'true') {
+  const policy = await getPolicy();
+  if (policy.checkout || policy.buyerAccess) {
     await recordDispute({
       paymentWhere: { provider: 'razorpay', transactionId: dispute.payment_id },
       reference: dispute.id,
