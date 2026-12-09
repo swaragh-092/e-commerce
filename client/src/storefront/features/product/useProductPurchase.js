@@ -87,6 +87,8 @@ export function useProductPurchase(product) {
                         effectivePrice: product.effectivePrice,
                         saleStartAt: product.saleStartAt,
                         saleEndAt: product.saleEndAt,
+                        unlimitedStock: product.unlimitedStock,
+                        taxConfig: product.taxConfig,
                         images: product.images,
                         requiresShipping: product.requiresShipping,
                     },

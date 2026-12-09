@@ -15,6 +15,7 @@ const AppError = require('../../utils/AppError');
 const { isGuestSessionId } = require('../../utils/guestSession');
 const { serializeProductPricing, serializeVariantPricing } = require('../product/product.pricing');
 const { getSaleLabels } = require('../settings/saleLabel.service');
+const { findCheckoutAsset, markUnlimitedStock } = require('../digitalDownload/digitalDownload.service');
 
 const ATTRIBUTE_TEMPLATE_FIELDS = ['id', 'name', 'slug', 'sortOrder', 'displayType', 'valueType', 'unit'];
 const ATTRIBUTE_VALUE_FIELDS = ['id', 'value', 'slug', 'sortOrder', 'displayLabel', 'swatchColor', 'imageUrl', 'unitLabel', 'metadata'];
@@ -96,6 +97,15 @@ const fetchCartWithItems = async (cartId, transaction) => {
             })
         : [];
 
+    const stockProducts = items.map(({ product, variant }) => ({
+        ...product,
+        variants: variant ? [variant] : [],
+    }));
+    await markUnlimitedStock(stockProducts, transaction);
+    stockProducts.forEach((product, index) => {
+        if (product.unlimitedStock) items[index].product.unlimitedStock = true;
+    });
+
     return {
         id: cartWithItems.id,
         status: cartWithItems.status,
@@ -142,6 +152,8 @@ const addItem = async (userId, sessionId, payload) => {
             }
             availableStock = Number(product.quantity || 0) - Number(product.reservedQty || 0);
         }
+
+        if (await findCheckoutAsset(product, variantId, t)) availableStock = 2147483647;
 
         let item = await CartItem.findOne({
             where: { cartId: cart.id, productId, variantId: variantId || null },
@@ -221,7 +233,8 @@ const updateItem = async (userId, sessionId, itemId, quantity) => {
         const availableStock = item.variantId
             ? Number(variant.stockQty || 0) - Number(variant.reservedQty || 0)
             : Number(product.quantity || 0) - Number(product.reservedQty || 0);
-        if (quantity > availableStock) {
+        const unlimited = await findCheckoutAsset(product, item.variantId, t);
+        if (quantity > (unlimited ? 2147483647 : availableStock)) {
              throw new AppError('CONFLICT', 409, 'Insufficient stock');
         }
 

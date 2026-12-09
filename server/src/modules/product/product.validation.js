@@ -82,6 +82,7 @@ const createProductSchema = Joi.object({
   }),
   weight: Joi.number().precision(2).min(0).allow(null), // legacy field
   requiresShipping: Joi.boolean().default(true),
+  downloadEnabled: Joi.boolean(),
   packingMode: Joi.string().valid('standard', 'separate').default('standard'),
   weightGrams: Joi.number().min(0).allow(null),
   lengthCm: Joi.number().min(0).allow(null),
@@ -155,6 +156,7 @@ const updateProductSchema = Joi.object({
   quantity: Joi.number().integer().min(0),
   weight: Joi.number().precision(2).min(0).allow(null),
   requiresShipping: Joi.boolean(),
+  downloadEnabled: Joi.boolean(),
   packingMode: Joi.string().valid('standard', 'separate'),
   weightGrams: Joi.number().min(0).allow(null),
   lengthCm: Joi.number().min(0).allow(null),

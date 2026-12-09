@@ -28,6 +28,7 @@ const startJobs = () => {
   authCleanupJob.run();
   analyticsReportJob.run();
   refundReconciliationJob.run();
+  require('./digitalDownloadDelivery.job').run();
   productRankingsJob.run();
   require("./giftCardDelivery.job").run();
 };

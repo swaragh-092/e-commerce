@@ -17,6 +17,7 @@ const {
 } = require('./digitalDownload.service');
 const { issueTicket, verifyTicket } = require('./downloadTicket');
 const { recordDispute, listDisputes } = require('./downloadDispute');
+const { getDeliveryStatus, queueStaffDelivery } = require('./downloadDelivery');
 const { getClientBaseUrl } = require('../auth/authRedirects');
 const emailChannel = require('../notification/channels/email.channel');
 const { Order } = require('../index');
@@ -47,6 +48,35 @@ const refundReviewAccess = [
   },
 ];
 const uuid = Joi.string().uuid().required();
+const staffDeliveryAccess = [
+  authenticate,
+  authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS),
+  buyerLimit,
+  (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    if (process.env.DIGITAL_DOWNLOAD_BUYER_ACCESS !== 'true' || process.env.DIGITAL_DOWNLOAD_AUTO_EMAIL !== 'true') {
+      return next(new AppError('NOT_FOUND', 404, 'Not found.'));
+    }
+    next();
+  },
+  validate(Joi.object({ orderId: uuid }), 'params'),
+];
+
+router.get('/orders/:orderId/delivery', ...staffDeliveryAccess, async (req, res, next) => {
+  try {
+    return success(res, await getDeliveryStatus(req.params.orderId));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/orders/:orderId/delivery', ...staffDeliveryAccess, async (req, res, next) => {
+  try {
+    return success(res, await queueStaffDelivery(req.params.orderId, req.user.id), 'Download email queued.', 202);
+  } catch (error) {
+    next(error);
+  }
+});
 const guestAccess = [
   (req, res, next) => {
     res.set('Cache-Control', 'private, no-store');

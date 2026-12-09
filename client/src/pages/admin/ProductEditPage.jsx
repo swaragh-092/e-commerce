@@ -299,6 +299,7 @@ const ProductEditPage = () => {
     },
     // Shipping dimensions
     requiresShipping: true,
+    downloadEnabled: false,
     packingMode: 'standard',
     weightGrams: '',
     lengthCm: '',
@@ -449,6 +450,7 @@ const ProductEditPage = () => {
               },
               // Shipping dimensions
               requiresShipping: p.requiresShipping ?? true,
+              downloadEnabled: p.downloadEnabled === true,
               packingMode: p.packingMode || 'standard',
               weightGrams: p.weightGrams ?? '',
               lengthCm:    p.lengthCm    ?? '',
@@ -655,6 +657,8 @@ const ProductEditPage = () => {
         type: formData.type || 'simple',
         // Shipping dimensions — null when blank so DB stores NULL cleanly
         requiresShipping: formData.requiresShipping,
+        ...(pricingCapability && (formData.downloadEnabled || dbProduct?.downloadEnabled)
+          ? { downloadEnabled: formData.downloadEnabled } : {}),
         packingMode: formData.packingMode || 'standard',
         weightGrams: formData.weightGrams !== '' ? Number(formData.weightGrams) : null,
         lengthCm:    formData.lengthCm    !== '' ? Number(formData.lengthCm)    : null,
@@ -1060,11 +1064,31 @@ const ProductEditPage = () => {
               >
                 <MenuItem value="simple">Simple Product</MenuItem>
                 <MenuItem value="variable">Variable Product</MenuItem>
-                <MenuItem value="combo">Combo / Bundle</MenuItem>
+                <MenuItem value="combo" disabled={formData.downloadEnabled}>Combo / Bundle</MenuItem>
               </Select>
               {errors.type && <FormHelperText>{errors.type}</FormHelperText>}
               <FormHelperText>{formData.type === 'variable' ? 'Customers choose a variant. Manage each combination in Inventory & Variants.' : formData.type === 'combo' ? 'Bundle existing products. Stock depends on the included products.' : 'One version with its own price and stock quantity.'}</FormHelperText>
             </FormControl>
+              {pricingCapability && formData.type !== 'combo' && (
+                <>
+                  <FormControlLabel
+                    control={<Switch checked={formData.downloadEnabled} disabled={saving || !canSaveProduct}
+                      onChange={(_, checked) => setFormData((previous) => ({
+                        ...previous,
+                        downloadEnabled: checked,
+                        ...(checked ? { requiresShipping: false, status: dbProduct?.downloadEnabled ? previous.status : 'draft' } : {}),
+                      }))} />}
+                    label="Sell as a download"
+                  />
+                  {formData.downloadEnabled && (
+                    <FormHelperText>
+                      {dbProduct?.downloadEnabled
+                        ? 'Upload a scanned file in Digital file setup before publishing.'
+                        : 'Save as a draft to unlock Digital file setup. Shipping is turned off.'}
+                    </FormHelperText>
+                  )}
+                </>
+              )}
             <FormControl fullWidth margin="normal">
               <InputLabel id="storefront-layout-label" shrink>Storefront layout</InputLabel>
               <Select
@@ -1341,7 +1365,7 @@ const ProductEditPage = () => {
             )}
 
             {pricingCapability && canSaveProduct && canUploadMedia && !isNew
-              && dbProduct?.requiresShipping === false && formData.requiresShipping === false
+              && dbProduct?.downloadEnabled && formData.downloadEnabled && dbProduct.requiresShipping === false && formData.requiresShipping === false
               && formData.type === dbProduct.type && dbProduct.type !== 'combo' && (
                 <ProductDigitalFiles key={id} productId={id}
                   variants={dbProduct.type === 'variable' ? inventoryVariants : undefined} />
@@ -1694,6 +1718,7 @@ const ProductEditPage = () => {
                   control={
                     <Switch
                       checked={formData.requiresShipping}
+                      disabled={formData.downloadEnabled}
                       onChange={(e) => setField('requiresShipping', e.target.checked)}
                     />
                   }

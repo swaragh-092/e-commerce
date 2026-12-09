@@ -148,7 +148,8 @@ const StorefrontOrderInvoicePage = () => {
               Billed To
             </Typography>
             <Typography variant="body1" fontWeight={600}>{customerName}</Typography>
-            {order.User?.email && <Typography variant="body2">{order.User.email}</Typography>}
+            {(order.User?.email || order.guestEmail) && <Typography variant="body2">{order.User?.email || order.guestEmail}</Typography>}
+            {order.billingLocationSnapshot?.state && <Typography variant="body2">{order.billingLocationSnapshot.state}</Typography>}
           </Box>
           
           <Box sx={{ flex: 1 }}>

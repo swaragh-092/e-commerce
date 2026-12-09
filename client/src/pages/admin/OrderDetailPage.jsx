@@ -2,6 +2,7 @@ import { getProductById } from '../../services/productService';
 import { getFulfillmentProgress, getOrderDataWarnings, isOrderShippingRequired } from '../../utils/orderFulfillment';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DownloadRefundReview from '../../components/admin/DownloadRefundReview';
+import DownloadDelivery from '../../components/admin/DownloadDelivery';
 import DownloadDisputes from '../../components/admin/DownloadDisputes';
 import StaffAssignment from '../../components/admin/StaffAssignment';
 import {
@@ -1713,6 +1714,9 @@ const OrderDetailPage = () => {
         <DownloadRefundReview key={order.id} orderId={order.id} refundVersion={order.updatedAt} formatPrice={formatPrice} />
       )}
       {canRefundOrders && <DownloadDisputes key={`disputes-${order.id}`} orderId={order.id} />}
+      {canUpdateOrderStatus && orderItems.some((item) => item.unlimitedStock) && (
+        <DownloadDelivery key={`delivery-${order.id}`} orderId={order.id} />
+      )}
       <Grid container spacing={3}>
         <Grid item xs={12} md={8} sx={{ minWidth: 0 }}>
           <DetailCard title="Items">

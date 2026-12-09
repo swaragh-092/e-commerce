@@ -345,4 +345,10 @@ describe('Order Service - Calculations & Safeguards', () => {
         const status = deriveQuantityAwareOrderShippingStatus(orderItems, []);
         expect(status).toBe('delivered');
     });
+
+    it('does not manufacture a shipment status for a configured download-only order', () => {
+        const { deriveQuantityAwareOrderShippingStatus } = require('../../src/modules/order/order.service');
+        expect(deriveQuantityAwareOrderShippingStatus([{ id: 'file', quantity: 1, unlimitedStock: true }], [], true))
+            .toBe('not_shipped');
+    });
 });

@@ -44,9 +44,12 @@ async function uploadAsset({ productId, variantId, file, userId }) {
       throw new AppError('DIGITAL_SETUP_UNAVAILABLE', 403, 'Digital file setup requires Ecommerce mode.');
     }
 
+    await sequelize.query("SELECT pg_advisory_xact_lock(hashtext('product-variant-generation'), hashtext($productId))", {
+      bind: { productId }, transaction, logging: false,
+    });
     const product = await Product.findByPk(productId, { transaction, lock: transaction.LOCK.UPDATE });
     if (!product) throw new AppError('NOT_FOUND', 404, 'Product not found.');
-    if (product.requiresShipping !== false || product.type === 'combo' || (product.type === 'variable') !== Boolean(variantId)) {
+    if (!product.downloadEnabled || product.requiresShipping !== false || product.type === 'combo' || (product.type === 'variable') !== Boolean(variantId)) {
       throw new AppError('DIGITAL_PRODUCT_INVALID', 422, 'Choose a non-shipping simple product or a variant of a non-shipping variable product.');
     }
     if (variantId && !await ProductVariant.findOne({ where: { id: variantId, productId }, transaction, lock: transaction.LOCK.UPDATE })) {
@@ -75,8 +78,9 @@ async function listCurrentAssets(productId) {
 }
 
 async function findCheckoutAsset(product, variantId, transaction) {
-  if (process.env.DIGITAL_DOWNLOAD_CHECKOUT !== 'true' || product.requiresShipping !== false || product.type === 'combo') {
-    return null;
+  if (!product.downloadEnabled) return null;
+  if (!salesEnabled() || product.requiresShipping !== false || product.type === 'combo') {
+    throw new AppError('DIGITAL_DOWNLOAD_UNAVAILABLE', 409, 'This download is unavailable for purchase.');
   }
   const [[asset]] = await sequelize.query(`
     SELECT id FROM digital_download_assets
@@ -86,7 +90,59 @@ async function findCheckoutAsset(product, variantId, transaction) {
     transaction,
     logging: false,
   });
-  return asset?.id ?? null;
+  if (!asset) throw new AppError('DIGITAL_DOWNLOAD_UNAVAILABLE', 409, 'This download has no ready file.');
+  return asset.id;
+}
+
+const salesEnabled = () => process.env.DIGITAL_DOWNLOAD_CHECKOUT === 'true'
+  && process.env.DIGITAL_DOWNLOAD_BUYER_ACCESS === 'true';
+
+async function validateDownloadProduct(data, product, pricingEnabled, transaction) {
+  if (!pricingEnabled) {
+    if (data.downloadEnabled !== undefined || (product?.downloadEnabled && data.requiresShipping !== undefined)) {
+      throw new AppError('DIGITAL_SETUP_UNAVAILABLE', 403, 'Digital file setup requires Ecommerce mode.');
+    }
+    return;
+  }
+  if (!(data.downloadEnabled ?? product?.downloadEnabled)) return;
+  const type = data.type ?? product?.type;
+  if (type === 'combo' || (data.requiresShipping ?? product?.requiresShipping) !== false) {
+    throw new AppError('DIGITAL_PRODUCT_INVALID', 422, 'Download products must be simple or variable and have shipping turned off.');
+  }
+  if ((data.status ?? product?.status) !== 'published') return;
+  if (!product || (type === 'variable' && data.variants !== undefined)) {
+    throw new AppError('DIGITAL_FILE_REQUIRED', 422, 'Save as a draft and upload a file before publishing.');
+  }
+  const [[readiness]] = await sequelize.query(`
+    SELECT CASE WHEN $variable THEN
+      EXISTS (SELECT 1 FROM product_variants v WHERE v.product_id = $productId AND v.is_active AND v.deleted_at IS NULL)
+      AND NOT EXISTS (
+        SELECT 1 FROM product_variants v WHERE v.product_id = $productId AND v.is_active AND v.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM digital_download_assets asset WHERE asset.variant_id = v.id AND asset.active)
+      )
+    ELSE EXISTS (
+      SELECT 1 FROM digital_download_assets asset WHERE asset.product_id = $productId AND asset.variant_id IS NULL AND asset.active
+    ) END AS ready
+  `, { bind: { productId: product.id, variable: type === 'variable' }, transaction, logging: false });
+  if (!readiness?.ready) throw new AppError('DIGITAL_FILE_REQUIRED', 422, 'Upload a scanned file for this product and each active variant before publishing.');
+  if (!salesEnabled()) throw new AppError('DIGITAL_SALES_DISABLED', 409, 'Digital sales are disabled. Keep this product as a draft.');
+}
+
+async function markUnlimitedStock(products, transaction) {
+  if (!salesEnabled()) return;
+  const eligible = products.filter((product) => product.downloadEnabled && product.requiresShipping === false && product.type !== 'combo');
+  if (!eligible.length) return;
+  const [rows] = await sequelize.query(`
+    SELECT product_id AS "productId", variant_id AS "variantId"
+    FROM digital_download_assets WHERE active AND product_id = ANY(CAST($ids AS uuid[]))
+  `, { bind: { ids: [...new Set(eligible.map(({ id }) => id))] }, transaction, logging: false });
+  const configured = new Set(rows.map(({ productId, variantId }) => `${productId}/${variantId ?? ''}`));
+  for (const product of eligible) {
+    if (product.type !== 'variable' && configured.has(`${product.id}/`)) product.unlimitedStock = true;
+    for (const variant of product.variants ?? []) {
+      if (variant.isActive !== false && configured.has(`${product.id}/${variant.id}`)) variant.unlimitedStock = true;
+    }
+  }
 }
 
 async function recordPurchase(orderItemId, assetId, transaction) {
@@ -231,7 +287,37 @@ async function guestDownloads(orderId, email, orderItemId) {
   return rows;
 }
 
+async function queueEligibleDeliveries() {
+  await sequelize.query(`
+    INSERT INTO digital_download_deliveries (order_id)
+    SELECT DISTINCT buyer_order.id
+    ${paidPurchaseQuery}
+    AND NOT EXISTS (SELECT 1 FROM digital_download_deliveries delivery WHERE delivery.order_id = buyer_order.id)
+    ORDER BY buyer_order.id LIMIT 100
+    ON CONFLICT (order_id) DO NOTHING
+  `, { logging: false });
+}
+
+async function findDeliveryRecipient(orderId, transaction) {
+  const [[recipient]] = await sequelize.query(`
+    SELECT buyer_order.order_number AS "orderNumber", buyer_order.user_id IS NULL AS "isGuest",
+      CASE WHEN buyer_order.user_id IS NULL THEN buyer_order.guest_email
+        ELSE (SELECT email FROM users WHERE id = buyer_order.user_id AND status = 'active') END AS email
+    ${paidPurchaseQuery}
+    AND buyer_order.id = $orderId LIMIT 1
+  `, { bind: { orderId }, transaction, logging: false });
+  return recipient;
+}
+
+async function hasEligibleOrderDownload(orderId) {
+  const [rows] = await sequelize.query(`
+    SELECT 1 ${paidPurchaseQuery} AND buyer_order.id = $orderId LIMIT 1
+  `, { bind: { orderId }, logging: false });
+  return rows.length > 0;
+}
+
 module.exports = {
-  MAX_BYTES, uploadAsset, listCurrentAssets, findCheckoutAsset, recordPurchase,
+  MAX_BYTES, uploadAsset, listCurrentAssets, findCheckoutAsset, markUnlimitedStock, validateDownloadProduct, recordPurchase,
   listBuyerDownloads, getBuyerDownload, reviewableRefunds, reviewRefund, findGuestOrder, guestDownloads,
+  queueEligibleDeliveries, findDeliveryRecipient, hasEligibleOrderDownload,
 };

@@ -143,6 +143,10 @@ module.exports = (sequelize, DataTypes) => {
         shippingAddressSnapshot: {
             type: DataTypes.JSONB,
         },
+        billingLocationSnapshot: {
+            type: DataTypes.JSONB,
+            allowNull: true,
+        },
         notes: {
             type: DataTypes.TEXT,
         },

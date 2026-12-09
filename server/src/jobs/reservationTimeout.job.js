@@ -31,6 +31,7 @@ const expireOrderReservation = async (orderId, cutoff) => sequelize.transaction(
   });
   const variantProductIdsToSync = new Set();
   for (const item of orderItems) {
+    if (item.unlimitedStock) continue;
     if (item.isCombo) {
       for (const constituent of Array.isArray(item.comboSnapshot) ? item.comboSnapshot : []) {
         const quantity = Number(constituent.quantity || 0) * Number(item.quantity || 0);
