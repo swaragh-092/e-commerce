@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Box, Typography, Button, Alert, Paper, List, ListItem, ListItemText, ListItemSecondaryAction, Chip, IconButton, Divider } from '@mui/material';
+import { Box, Typography, Button, Alert, Paper, List, ListItem, ListItemText, Chip, IconButton } from '@mui/material';
 import { Devices, Delete } from '@mui/icons-material';
 import { userService } from '../../services/userService';
 import { getApiErrorMessage } from '../../utils/apiErrors';
@@ -57,8 +57,8 @@ const ActiveSessions = () => {
   if (loading) return <Typography color="text.secondary">Loading sessions...</Typography>;
 
   return (
-    <Paper sx={{ p: 3, mt: 3 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+    <Paper sx={{ p: { xs: 2, sm: 3 }, mt: 3 }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 2 }}>
         <Typography variant="h6">Active Sessions</Typography>
         {sessions.length > 1 && sessions.some((session) => session.isCurrent) && (
           <Button size="small" color="error" variant="outlined" onClick={handleRevokeAll}>
@@ -72,28 +72,30 @@ const ActiveSessions = () => {
 
       <List disablePadding>
         {sessions.map((session, idx) => (
-          <Box key={session.id}>
-            {idx > 0 && <Divider />}
-            <ListItem sx={{ px: 0 }}>
-              <Devices sx={{ mr: 2, color: 'text.secondary' }} />
-              <ListItemText
-                primary={
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Typography variant="body2" fontWeight={600}>{session.deviceName}</Typography>
-                    {session.isCurrent && <Chip label="Current" size="small" color="primary" variant="outlined" />}
-                  </Box>
-                }
-                secondary={`IP: ${session.ipAddress || 'Unknown'} · Last active: ${formatTime(session.lastActiveAt)}`}
-              />
-              {!session.isCurrent && (
-                <ListItemSecondaryAction>
-                  <IconButton edge="end" color="error" onClick={() => handleRevoke(session.id)} title="Revoke session">
-                    <Delete />
-                  </IconButton>
-                </ListItemSecondaryAction>
-              )}
-            </ListItem>
-          </Box>
+          <ListItem key={session.id} disableGutters divider={idx < sessions.length - 1} sx={{ gap: { xs: 1, sm: 2 } }}>
+            <Devices sx={{ flexShrink: 0, color: 'text.secondary' }} />
+            <ListItemText
+              sx={{ overflowWrap: 'anywhere' }}
+              primary={
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+                  <Typography variant="body2" fontWeight={600}>{session.deviceName}</Typography>
+                  {session.isCurrent && <Chip label="Current" size="small" color="primary" variant="outlined" />}
+                </Box>
+              }
+              primaryTypographyProps={{ component: 'div' }}
+              secondary={`IP: ${session.ipAddress || 'Unknown'} · Last active: ${formatTime(session.lastActiveAt)}`}
+            />
+            {!session.isCurrent && (
+              <IconButton
+                color="error"
+                onClick={() => handleRevoke(session.id)}
+                title="Revoke session"
+                sx={{ flexShrink: 0, minWidth: 44, minHeight: 44 }}
+              >
+                <Delete />
+              </IconButton>
+            )}
+          </ListItem>
         ))}
         {sessions.length === 0 && (
           <Typography color="text.secondary" variant="body2">No active sessions found.</Typography>

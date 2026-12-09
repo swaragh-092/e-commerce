@@ -2730,20 +2730,31 @@
                     "enabled": false
                   },
                   {
-                    "id": "facebook",
-                    "type": "link",
+                    "id": "contact-socials",
+                    "type": "social-bar",
                     "props": {
-                      "label": "Facebook",
-                      "url": "https://www.facebook.com/OrbiSeeds/"
-                    }
-                  },
-                  {
-                    "id": "linkedin",
-                    "type": "link",
-                    "props": {
-                      "label": "LinkedIn",
-                      "url": "https://www.linkedin.com/company/orbi-seeds-international-pvt-ltd/"
-                    }
+                      "title": "Social media"
+                    },
+                    "children": [
+                      {
+                        "id": "facebook",
+                        "type": "social-link",
+                        "props": {
+                          "label": "Facebook",
+                          "url": "https://www.facebook.com/OrbiSeeds/",
+                          "socialIcon": "facebook"
+                        }
+                      },
+                      {
+                        "id": "linkedin",
+                        "type": "social-link",
+                        "props": {
+                          "label": "LinkedIn",
+                          "url": "https://www.linkedin.com/company/orbi-seeds-international-pvt-ltd/",
+                          "socialIcon": "linkedin"
+                        }
+                      }
+                    ]
                   }
                 ]
               },

@@ -242,15 +242,17 @@ function ImmersiveSlideshow({ blocks, props, region }) {
 
 const socialIcons = { linkedin: LinkedInIcon, facebook: FacebookIcon, youtube: YouTubeIcon, instagram: InstagramIcon };
 
-function SocialBar({ props, blocks }) {
+function SocialBar({ props, blocks, region }) {
   const links = blocks.filter(({ enabled, props: link }) => enabled !== false && link?.label && getStorefrontHref(link.url));
   if (!links.length) return null;
+  const isHeader = region === 'header';
   return (
-    <aside className="editorial-social" aria-label={props.title || 'Social media'}>
+    <aside className={isHeader ? 'editorial-social' : 'editorial-social editorial-social--inline'} aria-label={props.title || 'Social media'}>
       <div className="editorial-container">
         {links.map(({ id, props: link }) => {
           const Icon = socialIcons[link.socialIcon];
-          return <a key={id} href={getStorefrontHref(link.url)} aria-label={link.label} target="_blank" rel="noopener noreferrer">
+          return <a key={id} href={getStorefrontHref(link.url)} aria-label={link.label}
+            target={isHeader ? '_blank' : undefined} rel={isHeader ? 'noopener noreferrer' : undefined}>
             {Icon ? <Icon fontSize="small" /> : link.label}
           </a>;
         })}

@@ -3,6 +3,18 @@ import { Box, Typography, TextField, Button, Alert, Paper } from '@mui/material'
 import authService from '../../services/authService';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 
+const codeControlsSx = {
+  display: 'flex',
+  flexDirection: { xs: 'column', sm: 'row' },
+  flexWrap: { sm: 'wrap' },
+  alignItems: { xs: 'stretch', sm: 'center' },
+  gap: 1.5,
+  '& > .MuiTextField-root': {
+    flex: { sm: '0 1 248px' },
+    minWidth: 0,
+  },
+};
+
 const TwoFactorSetup = ({ user, onUpdate, onComplete, setupRequest, enableRequest, embedded = false }) => {
   const [step, setStep] = useState('idle'); // idle | setup | verify | showCodes
   const [qrData, setQrData] = useState(null);
@@ -69,7 +81,7 @@ const TwoFactorSetup = ({ user, onUpdate, onComplete, setupRequest, enableReques
   };
 
   return (
-    <Container sx={embedded ? { pt: 0 } : { p: 3, mt: 3 }}>
+    <Container sx={embedded ? { pt: 0 } : { p: { xs: 2, sm: 3 }, mt: 3 }}>
       <Typography variant="h6" sx={{ mb: 2 }}>{embedded ? 'Set up your authenticator app' : 'Two-Factor Authentication'}</Typography>
       
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -112,16 +124,16 @@ const TwoFactorSetup = ({ user, onUpdate, onComplete, setupRequest, enableReques
         <Box>
           <Alert severity="info" sx={{ mb: 2 }}>2FA is currently enabled on your account.</Alert>
           
-          <Box component="form" onSubmit={handleDisable} sx={{ mb: 3 }}>
+          <Box component="form" onSubmit={handleDisable} sx={{ ...codeControlsSx, mb: 3 }}>
             <TextField
-              size="small" placeholder="6-digit code or backup code"
+              size="small" placeholder="6-digit or backup code"
               value={disableCode}
               onChange={(e) => {
                 const v = e.target.value;
                 // Allow digits (TOTP) or 32-character hex backup codes.
                 setDisableCode(/^[0-9a-fA-F]*$/.test(v) ? v.toLowerCase().slice(0, 32) : disableCode);
               }}
-              inputProps={{ maxLength: 32, autoComplete: 'one-time-code' }} sx={{ mr: 1 }}
+              inputProps={{ maxLength: 32, autoComplete: 'one-time-code', 'aria-label': '6-digit code or backup code' }}
             />
             <Button type="submit" variant="outlined" color="error" disabled={loading || ![6, 8, 32].includes(disableCode.length)}>
               Disable 2FA
@@ -132,14 +144,16 @@ const TwoFactorSetup = ({ user, onUpdate, onComplete, setupRequest, enableReques
             <Typography variant="body2" sx={{ mb: 1, color: 'text.secondary' }}>
               Lost your backup codes? Generate new ones:
             </Typography>
-            <TextField
-              size="small" placeholder="Enter 6-digit code"
-              value={regenCode} onChange={(e) => setRegenCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              inputProps={{ maxLength: 6, inputMode: 'numeric' }} sx={{ mr: 1 }}
-            />
-            <Button type="submit" variant="outlined" disabled={loading || regenCode.length !== 6}>
-              Regenerate Backup Codes
-            </Button>
+            <Box sx={codeControlsSx}>
+              <TextField
+                size="small" placeholder="Enter 6-digit code"
+                value={regenCode} onChange={(e) => setRegenCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                inputProps={{ maxLength: 6, inputMode: 'numeric', 'aria-label': '6-digit authenticator code' }}
+              />
+              <Button type="submit" variant="outlined" disabled={loading || regenCode.length !== 6}>
+                Regenerate Backup Codes
+              </Button>
+            </Box>
           </Box>
         </Box>
       ) : step === 'verify' && qrData ? (

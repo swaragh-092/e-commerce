@@ -2,6 +2,7 @@
 
 const AppError = require('../../utils/AppError');
 const { parseSchemaOverride } = require('../seo/schemaOverride');
+const { getDefaultVariant } = require('./defaultVariant');
 
 // ─── Sale Label Resolution ────────────────────────────────────────────────────
 
@@ -262,6 +263,9 @@ const serializeProductPricing = (product, { adminView = false, features = {} } =
 
   // Historical variants must not become purchasable options for a Simple product.
   if (!adminView && plain.type === 'simple') plain.variants = [];
+  if (!adminView && plain.type === 'variable' && Array.isArray(plain.variants)) {
+    plain.defaultVariantId = getDefaultVariant(plain.variants)?.id ?? null;
+  }
 
   // Strip internal fields that should never appear in API responses
   if (!adminView) delete plain.costPrice;

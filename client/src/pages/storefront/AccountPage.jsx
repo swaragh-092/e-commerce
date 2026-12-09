@@ -82,7 +82,7 @@ const AccountPage = () => {
                     <TabPanel value={tab} index={2} sx={{ p: 3 }}>
                         <PasswordTab />
                     </TabPanel>
-                    <TabPanel value={tab} index={3} sx={{ p: 3 }}>
+                    <TabPanel value={tab} index={3} sx={{ p: { xs: 2, sm: 3 } }}>
                         <TwoFactorSetup user={user} onUpdate={refreshUser} />
                         <ActiveSessions />
                         {(user.scheduledDeletionAt || (isCustomer && features?.accountDeletion === true)) && (

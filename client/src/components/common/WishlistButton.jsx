@@ -6,39 +6,41 @@ import { wishlistService } from '../../services/wishlistService';
 import { useWishlist } from '../../context/WishlistContext';
 import { useFeature } from '../../hooks/useSettings';
 
-const WishlistButton = ({ productId, variantId = null }) => {
+const WishlistButton = ({ productId, variantId = null, includeProductOnly = false }) => {
   const wishlistEnabled = useFeature('wishlist');
   const { isInWishlist, setWishlistItem, refreshWishlist } = useWishlist();
   const [inWishlist, setInWishlist] = useState(false);
   const [loading, setLoading] = useState(false);
   const [snackbar, setSnackbar] = useState(null);
+  const savedVariantId = includeProductOnly && !isInWishlist(productId, variantId) ? null : variantId;
 
   // Sync with global wishlist context whenever the set changes
   useEffect(() => {
-    setInWishlist(isInWishlist(productId, variantId));
-  }, [isInWishlist, productId, variantId]);
+    setInWishlist(isInWishlist(productId, savedVariantId));
+  }, [isInWishlist, productId, savedVariantId]);
 
   if (!wishlistEnabled) return null;
 
   const toggleWishlist = async () => {
     const nextInWishlist = !inWishlist;
+    const itemVariantId = inWishlist ? savedVariantId : variantId;
     setLoading(true);
     setInWishlist(nextInWishlist);
-    setWishlistItem(productId, variantId, nextInWishlist);
+    setWishlistItem(productId, itemVariantId, nextInWishlist);
 
     try {
       if (inWishlist) {
-        await wishlistService.removeItem(productId, variantId);
+        await wishlistService.removeItem(productId, itemVariantId);
         setSnackbar({ severity: 'info', message: 'Removed from wishlist' });
       } else {
-        await wishlistService.addItem(productId, variantId);
+        await wishlistService.addItem(productId, itemVariantId);
         setSnackbar({ severity: 'success', message: 'Added to wishlist' });
       }
       // Refresh the global set so all other WishlistButton instances update too
       await refreshWishlist();
     } catch (error) {
       setInWishlist(inWishlist);
-      setWishlistItem(productId, variantId, inWishlist);
+      setWishlistItem(productId, itemVariantId, inWishlist);
       setSnackbar({
         severity: 'error',
         message: error?.response?.data?.message || 'Wishlist update failed',

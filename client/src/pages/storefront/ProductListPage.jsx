@@ -7,6 +7,7 @@ import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { getImageText, getMediaUrl, onImageError } from '../../utils/media';
 import ProductGrid from '../../components/product/ProductGrid';
 import ProductFilters from '../../components/product/ProductFilters';
+import ProductFilterSidebar from '../../components/product/ProductFilterSidebar';
 import { getProducts } from '../../services/productService';
 import { getCategoryTree } from '../../services/categoryService';
 import { buildBreadcrumbJsonLd } from '../../utils/seo/buildStructuredData';
@@ -254,9 +255,9 @@ const ProductListPage = ({ tag = null }) => {
 
             <Grid container spacing={isCompactCatalog ? 2.5 : 4}>
                 {showSidebarFilters && (
-                    <Grid item md={3} lg={coveredCatalogue ? 3 : 2.5} sx={{ position: 'sticky', top: coveredCatalogue ? 'calc(var(--editorial-header-height, 0px) + 16px)' : 24, alignSelf: 'flex-start', height: 'fit-content' }}>
+                    <ProductFilterSidebar md={3} lg={coveredCatalogue ? 3 : 2.5}>
                         <ProductFilters filters={filters} onFilterChange={handleFilterChange} priceRange={priceRange} />
-                    </Grid>
+                    </ProductFilterSidebar>
                 )}
 
                 <Grid item xs={12} md={showSidebarFilters ? 9 : 12} lg={showSidebarFilters ? coveredCatalogue ? 9 : 9.5 : 12}>

@@ -13,6 +13,7 @@ import { Link as RouterLink, useParams, useSearchParams, useNavigate } from 'rea
 
 import ProductGrid from '../../components/product/ProductGrid';
 import ProductFilters from '../../components/product/ProductFilters';
+import ProductFilterSidebar from '../../components/product/ProductFilterSidebar';
 import CategorySection from '../../components/storefront/sections/CategorySection';
 import PageSEO from '../../components/common/PageSEO';
 import { useSettings, useFeature, useFeatureVisible } from '../../hooks/useSettings';
@@ -424,12 +425,7 @@ const CategoryPage = () => {
             {/* ── Main grid ─────────────────────────────────────────── */}
             <Grid container spacing={isCompact ? 2.5 : 4}>
                 {showSidebarFilters && (
-                    <Grid
-                        item
-                        md={3}
-                        lg={2.5}
-                        sx={{ position: 'sticky', top: 24, alignSelf: 'flex-start', height: 'fit-content' }}
-                    >
+                    <ProductFilterSidebar md={3} lg={2.5}>
                         <ProductFilters
                             filters={filters}
                             onFilterChange={handleFilterChange}
@@ -437,7 +433,7 @@ const CategoryPage = () => {
                             categoryDepth={categoryDepth}
                             categoryExpandMode={categoryExpandMode}
                         />
-                    </Grid>
+                    </ProductFilterSidebar>
                 )}
 
                 <Grid

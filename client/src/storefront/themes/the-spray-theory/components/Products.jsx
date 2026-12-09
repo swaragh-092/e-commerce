@@ -8,6 +8,7 @@ import { wishlistService } from '../../../../services/wishlistService';
 import { getApiErrorMessage } from '../../../../utils/apiErrors';
 import { isReadOnlyStorefrontPreview } from '../../../../utils/previewStorage';
 import { getAvailableStock } from '../../../features/product/availableStock';
+import { getDefaultVariant } from '../../../features/product/variantSelection';
 import { productInfo } from './catalogue';
 
 export function Icon({ name, style = 'solid' }) {
@@ -60,7 +61,7 @@ function Purchase({ product, compact, listing, bottle }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const available = option => getAvailableStock(option, 'stockQty') > 0;
-  const variant = info.options.find(option => option.id === variantId) || info.options.find(available) || info.options[0];
+  const variant = info.options.find(option => option.id === variantId) || getDefaultVariant(product, info.options);
   const selections = info.options.length > 0 && <div className={listing ? 'decant-size-pills' : 'size-pill-group'} role="group" aria-label="Product variants">
     {info.options.map(option => <button key={option.id} type="button" aria-pressed={variant?.id === option.id}
       disabled={!available(option)} className={`${listing ? 'd-size-btn' : 'size-pill'}${variant?.id === option.id ? ' active' : ''}`}
@@ -103,22 +104,25 @@ export function ProductCard({ product, listing = false, bottle = false }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [quickView, setQuickView] = useState(false);
-  const saved = isInWishlist(product.id);
+  const defaultVariantId = getDefaultVariant(product)?.id ?? null;
+  const savedVariantId = isInWishlist(product.id, defaultVariantId) ? defaultVariantId : null;
+  const saved = isInWishlist(product.id, savedVariantId);
   return <article className={listing ? 'decant-card-item' : `product-card${bottle ? ' bottle-card' : ''}`}>
     <div className="tst-card-media">
       <Link className={listing ? 'decant-card-thumb' : 'product-thumb'} to={info.href}>
         <img src={info.image} {...info.imageText} loading="lazy" />
       </Link>
       <div className="tst-card-actions">
-        {enableWishlist && <button type="button" className={listing ? 'decant-wishlist-toggle' : 'btn-wishlist'}
+        {enableWishlist && (product.type !== 'variable' || defaultVariantId) && <button type="button" className={listing ? 'decant-wishlist-toggle' : 'btn-wishlist'}
           aria-label={`${saved ? 'Remove' : 'Save'} ${product.name} ${saved ? 'from' : 'to'} wishlist`}
           aria-pressed={saved} disabled={pending || isReadOnlyStorefrontPreview}
           onClick={async () => {
             setPending(true);
             setError('');
             try {
-              await wishlistService[saved ? 'removeItem' : 'addItem'](product.id);
-              setWishlistItem(product.id, null, !saved);
+              const variantId = saved ? savedVariantId : defaultVariantId;
+              await wishlistService[saved ? 'removeItem' : 'addItem'](product.id, variantId);
+              setWishlistItem(product.id, variantId, !saved);
             } catch (error) {
               setError(getApiErrorMessage(error, 'Your wishlist could not be updated.'));
             } finally { setPending(false); }
