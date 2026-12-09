@@ -30,6 +30,10 @@
   text-decoration: none;
 }
 .editorial-social a:hover { background: #03263020; }
+.editorial-social--inline { min-height: 0; background: none; color: inherit; }
+.editorial-social--inline .editorial-container { width: auto; min-height: 0; justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+.editorial-social--inline a { width: auto; min-width: 44px; padding-inline: 8px; border: 1px solid currentColor; border-radius: 999px; }
+.editorial-social--inline a:is(:hover, :focus-visible) { background: var(--editorial-primary, #2ac2e8); color: var(--editorial-ink, #032630); }
 .editorial-update { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block: 22px 0; min-height: 44px; padding-inline: 16px; border-inline-start: 3px solid var(--editorial-primary, #2ac2e8); background: #e8f5f7; }
 .editorial-update button { align-self: stretch; min-width: 44px; padding: 0; border: 0; color: inherit; background: none; font: inherit; font-size: 20px; cursor: pointer; }
 .editorial-back-to-top { position: fixed; inset: auto 20px 86px auto; z-index: 5; display: grid; place-items: center; width: 50px; height: 66px; padding: 0; background: transparent; border: 0; font-size: 28px; cursor: pointer; }
@@ -315,11 +319,12 @@ a.editorial-button:hover { background: #18b5dc; text-decoration: none; }
   background: var(--editorial-ink, #032630);
   color: #fff;
 }
-.editorial-layout--numbered > .editorial-layout-panel > .editorial-layout-grid > div { display: flex; align-items: center; gap: 10px; }
+.editorial-layout--numbered > .editorial-layout-panel > .editorial-layout-grid > div { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .editorial-layout--numbered > .editorial-layout-panel > .editorial-layout-grid > div::before {
   content: counter(numbered-region, decimal-leading-zero);
   counter-increment: numbered-region;
   display: grid;
+  flex-shrink: 0;
   place-items: center;
   width: 46px;
   height: 46px;
@@ -327,7 +332,7 @@ a.editorial-button:hover { background: #18b5dc; text-decoration: none; }
   background: var(--editorial-primary, #2ac2e8);
   color: var(--editorial-ink, #032630);
 }
-.editorial-layout--numbered h2 { margin: 0; font-size: clamp(15px, 1.6vw, 23px); font-weight: 400; }
+.editorial-layout--numbered h2 { margin: 0; font-size: clamp(15px, 1.6vw, 23px); font-weight: 400; text-align: start; overflow-wrap: anywhere; }
 .editorial-layout--contact > .editorial-layout-panel { max-width: 935px; }
 .editorial-layout--contact > .editorial-layout-panel > .editorial-layout-grid { align-items: center; gap: clamp(18px, 5vw, 60px); }
 .editorial-underlined-form h2 { font-size: clamp(28px, 3.4vw, 42px); }
@@ -615,7 +620,11 @@ a.editorial-button:hover { background: #18b5dc; text-decoration: none; }
   .editorial-story--staggered .editorial-story-inner { gap: 18px; }
   .editorial-story--staggered .editorial-story-photos img:nth-child(even) { transform: none; }
   .editorial-story--staggered .editorial-story-copy { margin-inline-start: 0; }
-  .editorial-layout--numbered > .editorial-layout-panel > .editorial-layout-grid { justify-content: center; }
+  .editorial-layout--numbered > .editorial-layout-panel > .editorial-layout-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+  }
   .editorial-layout--testimonials > .editorial-layout-panel > .editorial-layout-grid { grid-template-columns: minmax(0, 1fr); }
   .editorial-layout--footer-links .editorial-layout-grid > div:nth-child(n) { text-align: center; }
   .editorial-layout--footer-links .editorial-layout-grid > div:last-child:not(:first-child) { text-align: center; }
@@ -630,6 +639,16 @@ a.editorial-button:hover { background: #18b5dc; text-decoration: none; }
   .editorial-slide-control[aria-pressed='true'] { display: flex; }
   .editorial-cover--page { min-height: 320px; }
   .editorial-cover--catalogue { min-height: 235px; }
+}
+@media (max-width: 599px) {
+  .editorial-layout--numbered > .editorial-layout-panel > .editorial-layout-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 12px;
+  }
+  .editorial-layout--numbered > .editorial-layout-panel > .editorial-layout-grid > div { gap: 8px; }
+  .editorial-layout--numbered > .editorial-layout-panel > .editorial-layout-grid > div::before { width: 32px; height: 32px; }
+  .editorial-layout--numbered h2 { font-size: 0.875rem; }
 }
 @media (max-width: 479px) {
   .editorial-story-artwork { max-width: 330px; }

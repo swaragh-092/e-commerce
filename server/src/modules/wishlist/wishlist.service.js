@@ -15,6 +15,7 @@ const {
 } = require('../index');
 const AppError = require('../../utils/AppError');
 const { getActiveCartByOwner } = require('../cart/cart.service');
+const { getDefaultVariant } = require('../product/defaultVariant');
 const { getVariantUnitPrice, serializeProductPricing, serializeVariantPricing } = require('../product/product.pricing');
 const { isBrandVisible, stripBrandFields } = require('../../utils/brandVisibility');
 
@@ -92,6 +93,13 @@ const addWishlistItemToCart = async (userId, sessionId, item, transaction) => {
     if (!variant || variant.isActive === false) {
       throw new AppError('NOT_FOUND', 404, 'Selected variant not found');
     }
+  } else if (product.type === 'variable') {
+    const variants = await ProductVariant.findAll({ where: { productId: item.productId, isActive: true }, transaction });
+    variant = getDefaultVariant(variants);
+    if (!variant) throw new AppError('NOT_FOUND', 404, 'No active variant is available for this product');
+  }
+
+  if (variant) {
     availableStock = Math.max(0, Number(variant.stockQty || 0) - Number(variant.reservedQty || 0));
   }
 
@@ -101,9 +109,10 @@ const addWishlistItemToCart = async (userId, sessionId, item, transaction) => {
 
   const cart = await getActiveCartByOwner(userId, sessionId, transaction);
 
+  const cartLine = { cartId: cart.id, productId: item.productId, variantId: variant?.id ?? null };
   const [cartItem, created] = await CartItem.findOrCreate({
-    where: { cartId: cart.id, productId: item.productId, variantId: item.variantId || null },
-    defaults: { cartId: cart.id, productId: item.productId, variantId: item.variantId || null, quantity: 1 },
+    where: cartLine,
+    defaults: { ...cartLine, quantity: 1 },
     transaction,
   });
 

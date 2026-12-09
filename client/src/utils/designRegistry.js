@@ -121,6 +121,12 @@ const PAGE_CONTROL_SCHEMAS = {
   },
 };
 
+const CATEGORY_SUGGESTION_OPTIONS = [
+  { value: 'selected-path', label: 'Prefer subcategories of the selection' },
+  { value: 'collapsed', label: 'Suggest top-level categories' },
+  { value: 'all', label: 'Suggest from all visible levels' },
+];
+
 Object.assign(PAGE_CONTROL_SCHEMAS, {
   category: {
     groups: [{
@@ -141,7 +147,7 @@ Object.assign(PAGE_CONTROL_SCHEMAS, {
         },
         { key: 'showSubcategories', label: 'Show subcategory navigation chips', type: 'boolean', defaultValue: true },
         { key: 'categoryDepth', label: 'Nested category levels', type: 'select', defaultValue: 3, options: [1, 2, 3, 4, 5].map((value) => ({ value, label: value === 1 ? 'Top-level only' : `${value} levels deep` })) },
-        { key: 'categoryExpandMode', label: 'Open nested categories', type: 'select', defaultValue: 'selected-path', options: [{ value: 'selected-path', label: 'Open selected category path' }, { value: 'collapsed', label: 'Keep collapsed until opened' }, { value: 'all', label: 'Expand all visible levels' }] },
+        { key: 'categoryExpandMode', label: 'Category suggestions', type: 'select', defaultValue: 'selected-path', options: CATEGORY_SUGGESTION_OPTIONS },
         { key: 'gridColumns', label: 'Desktop product columns', type: 'select', defaultValue: 4, options: [2, 3, 4, 5, 6].map((value) => ({ value, label: `${value} columns` })) },
         { key: 'defaultPageSize', label: 'Products per page', type: 'number', defaultValue: 20, min: 1, max: 100 },
         { key: 'showFilters', label: 'Show product filters', type: 'boolean', defaultValue: true },
@@ -209,7 +215,7 @@ Object.assign(PAGE_CONTROL_SCHEMAS, {
             { value: 5, label: '5 levels deep' },
           ],
         },
-        { key: 'categoryExpandMode', label: 'Open nested categories', type: 'select', defaultValue: 'selected-path', visibleWhen: { key: 'showFilters', notEquals: false }, options: [{ value: 'selected-path', label: 'Open selected category path' }, { value: 'collapsed', label: 'Keep collapsed until opened' }, { value: 'all', label: 'Expand all visible levels' }] },
+        { key: 'categoryExpandMode', label: 'Category suggestions', type: 'select', defaultValue: 'selected-path', visibleWhen: { key: 'showFilters', notEquals: false }, options: CATEGORY_SUGGESTION_OPTIONS },
       ],
     }],
   },

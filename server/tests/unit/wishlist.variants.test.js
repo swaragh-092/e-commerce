@@ -31,4 +31,25 @@ describe('wishlist variant identity and availability', () => {
     expect(models.WishlistItem.findOne).toHaveBeenCalledWith(expect.objectContaining({ where: { wishlistId: 'wishlist', productId: 'product', variantId: 'variant' } }));
     expect(destroy).toHaveBeenCalledOnce();
   });
+
+  it('moves an older product-only wishlist entry to the cart with the default variant', async () => {
+    settings.getFeatures.mockResolvedValue({ features: { wishlist: true, cart: true } });
+    models.Product.findByPk.mockResolvedValue({ id: 'product', type: 'variable', status: 'published', isEnabled: true });
+    const destroy = vi.fn();
+    vi.spyOn(models.WishlistItem, 'findOne').mockResolvedValue({ productId: 'product', variantId: null, destroy });
+    vi.spyOn(models.ProductVariant, 'findAll').mockResolvedValue([
+      { id: 'later', sortOrder: 2, stockQty: 5 },
+      { id: 'reserved', sortOrder: 0, stockQty: 5, reservedQty: 5 },
+      { id: 'default', sortOrder: 1, stockQty: 5 },
+    ]);
+    vi.spyOn(models.Cart, 'findOne').mockResolvedValue({ id: 'cart' });
+    const cartItem = { id: 'cart-line', variantId: 'default' };
+    vi.spyOn(models.CartItem, 'findOrCreate').mockResolvedValue([cartItem, true]);
+
+    await expect(service.moveToCart(null, 'session', 'product')).resolves.toBe(cartItem);
+    expect(models.CartItem.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({
+      where: { cartId: 'cart', productId: 'product', variantId: 'default' },
+    }));
+    expect(destroy).toHaveBeenCalledWith({ transaction: t });
+  });
 });

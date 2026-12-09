@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
+    Autocomplete,
     Box,
     Typography,
     Slider,
@@ -10,8 +11,8 @@ import {
     Paper,
     Divider,
     Collapse,
-    IconButton,
     Fade,
+    createFilterOptions,
 } from '@mui/material';
 import {
     ExpandMore,
@@ -23,6 +24,11 @@ import {
 import { useCategories } from '../../context/CategoryContext';
 import { useCurrency, useSettings, useFeature, useFeatureVisible } from '../../hooks/useSettings';
 import brandService from '../../services/brandService';
+import { walkCategoryTree } from '../../utils/categories';
+
+const ALL_PRODUCTS = { slug: '', name: 'All Products', path: 'All Products' };
+const DEFAULT_CATEGORY_OPTION_COUNT = 6;
+const searchCategoryOptions = createFilterOptions({ trim: true, stringify: (category) => category.path });
 
 const FilterSection = ({ title, children, defaultOpen = true, action }) => {
     const [open, setOpen] = useState(defaultOpen);
@@ -76,75 +82,6 @@ const FilterChip = ({ label, selected, onClick, count }) => (
     />
 );
 
-const hasSelectedDescendant = (cat, selectedSlug) => {
-    if (!selectedSlug || !cat.children) return false;
-    return cat.children.some(child =>
-        child.slug === selectedSlug || hasSelectedDescendant(child, selectedSlug)
-    );
-};
-
-const CategoryTree = ({ cats, depth, maxDepth, filters, onFilterChange, expandedCategories, onToggleExpanded, expandMode }) => {
-    if (!cats?.length) return null;
-    return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-            {cats.map((cat) => {
-                const isSelected = filters.category === cat.slug;
-                const hasChildren = cat.children?.length > 0 && depth < maxDepth;
-                const selectedPath = isSelected || hasSelectedDescendant(cat, filters.category);
-                const defaultExpanded = expandMode === 'all' || (expandMode === 'selected-path' && selectedPath);
-                const expanded = expandedCategories[cat.id] ?? defaultExpanded;
-                return (
-                    <Box key={cat.id} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center' }}>
-                        <Button
-                            onClick={() => onFilterChange({ ...filters, category: cat.slug, page: 1 })}
-                            sx={{
-                                justifyContent: 'flex-start',
-                                px: 1 + depth * 0.75,
-                                py: 0.5,
-                                minWidth: 0,
-                                flex: 1,
-                                textAlign: 'left',
-                                borderRadius: 1,
-                                fontSize: depth === 1 ? '0.875rem' : '0.8rem',
-                                fontWeight: isSelected ? 700 : depth === 1 ? 500 : 400,
-                                color: isSelected ? 'primary.main' : 'text.primary',
-                                bgcolor: isSelected ? 'primary.50' : 'transparent',
-                                '&:hover': { bgcolor: isSelected ? 'primary.100' : 'grey.50' },
-                                textTransform: 'none',
-                                transition: 'all 0.15s',
-                            }}
-                        >
-                            {isSelected && <Check fontSize="small" sx={{ mr: 0.75, fontSize: '1rem' }} />}
-                            {cat.name}
-                        </Button>
-                        {hasChildren && <IconButton
-                            size="small"
-                            aria-label={`${expanded ? 'Collapse' : 'Expand'} subcategories for ${cat.name}`}
-                            aria-expanded={expanded}
-                            onClick={() => onToggleExpanded(cat.id, !expanded)}
-                            sx={{ ml: 0.5 }}
-                        >{expanded ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}</IconButton>}
-                        {hasChildren && (
-                            <Collapse in={expanded} sx={{ width: '100%' }}>
-                                <CategoryTree
-                                    cats={cat.children}
-                                    depth={depth + 1}
-                                    maxDepth={maxDepth}
-                                    filters={filters}
-                                    onFilterChange={onFilterChange}
-                                    expandedCategories={expandedCategories}
-                                    onToggleExpanded={onToggleExpanded}
-                                    expandMode={expandMode}
-                                />
-                            </Collapse>
-                        )}
-                    </Box>
-                );
-            })}
-        </Box>
-    );
-};
-
 const ActiveFilterBadge = ({ label, onRemove }) => (
     <Chip
         label={label}
@@ -163,15 +100,27 @@ const ActiveFilterBadge = ({ label, onRemove }) => (
 
 const ProductFilters = ({ filters, onFilterChange, priceRange: externalPriceRange, categoryDepth: categoryDepthOverride, categoryExpandMode: expandModeOverride }) => {
     const { categories } = useCategories();
-    const { formatPrice, symbol } = useCurrency();
+    const { symbol } = useCurrency();
     const { settings } = useSettings();
     const pricingEnabled = useFeatureVisible('pricing', 'storefront');
     const showPrice = useFeature('showPrice');
     const brandsEnabled = useFeature('brands');
     const categoryDepth = Math.min(5, Math.max(1, Number.parseInt(categoryDepthOverride ?? settings?.catalog?.categoryDepth, 10) || 3));
-    const expandMode = expandModeOverride || settings?.catalog?.categoryExpandMode || 'selected-path';
-    const [expandedCategories, setExpandedCategories] = useState({});
-    const toggleExpanded = (id, open) => setExpandedCategories(current => ({ ...current, [id]: open }));
+    const suggestionMode = expandModeOverride || settings?.catalog?.categoryExpandMode || 'selected-path';
+    const categoryTree = useMemo(() => walkCategoryTree(categories, (category, { depth, path }) => ({
+        slug: category.slug, name: category.name, children: category.children, depth, path,
+    })), [categories]);
+    const selectedCategory = filters.category ? categoryTree.find(({ slug }) => slug === filters.category) ?? null : ALL_PRODUCTS;
+    const visibleCategories = categoryTree.filter((category) => category.depth < categoryDepth || category === selectedCategory);
+    const categoryOptions = [ALL_PRODUCTS, ...visibleCategories];
+    const selectedChildren = new Set(selectedCategory?.children?.map(({ slug }) => slug));
+    const preferredCategories = suggestionMode === 'selected-path'
+        ? visibleCategories.filter(({ slug }) => selectedChildren.has(slug))
+        : [];
+    const defaultCategories = suggestionMode === 'all' ? visibleCategories : visibleCategories.filter(({ depth }) => depth === 0);
+    const categorySuggestions = [...new Set([selectedCategory, ALL_PRODUCTS, ...preferredCategories, ...defaultCategories])]
+        .filter(Boolean)
+        .slice(0, DEFAULT_CATEGORY_OPTION_COUNT);
 
     const priceRangeMin = externalPriceRange?.min ?? 0;
     const priceRangeMax = externalPriceRange?.max ?? 0;
@@ -211,17 +160,8 @@ const ProductFilters = ({ filters, onFilterChange, priceRange: externalPriceRang
     }, [filters.minPrice, filters.maxPrice, priceRangeMin, priceRangeMax]);
 
     const activeFilters = [];
-    if (filters.category) {
-        const findCat = (cats) => {
-            for (const c of cats || []) {
-                if (c.slug === filters.category) return c;
-                const found = findCat(c.children);
-                if (found) return found;
-            }
-            return null;
-        };
-        const cat = findCat(categories);
-        if (cat) activeFilters.push({ key: 'category', label: cat.name, remove: () => onFilterChange({ ...filters, category: '', page: 1 }) });
+    if (selectedCategory?.slug) {
+        activeFilters.push({ key: 'category', label: selectedCategory.name, remove: () => onFilterChange({ ...filters, category: '', page: 1 }) });
     }
     if (brandsEnabled && filters.brand) {
         const brand = brands.find(b => b.slug === filters.brand);
@@ -279,7 +219,6 @@ const ProductFilters = ({ filters, onFilterChange, priceRange: externalPriceRang
             {/* Categories */}
             <FilterSection
                 title="Categories"
-                defaultOpen={!filters.category}
                 action={filters.category && (
                     <Button
                         size="small"
@@ -290,39 +229,24 @@ const ProductFilters = ({ filters, onFilterChange, priceRange: externalPriceRang
                     </Button>
                 )}
             >
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-                    <Button
-                        onClick={() => onFilterChange({ ...filters, category: '', page: 1 })}
-                        sx={{
-                            justifyContent: 'flex-start',
-                            px: 1,
-                            py: 0.5,
-                            minWidth: 0,
-                            width: '100%',
-                            textAlign: 'left',
-                            borderRadius: 1,
-                            fontSize: '0.875rem',
-                            fontWeight: !filters.category ? 700 : 500,
-                            color: !filters.category ? 'primary.main' : 'text.primary',
-                            bgcolor: !filters.category ? 'primary.50' : 'transparent',
-                            '&:hover': { bgcolor: !filters.category ? 'primary.100' : 'grey.50' },
-                            textTransform: 'none',
-                        }}
-                    >
-                        {!filters.category && <Check fontSize="small" sx={{ mr: 0.75, fontSize: '1rem' }} />}
-                        All Products
-                    </Button>
-                    <CategoryTree
-                        cats={categories}
-                        depth={1}
-                        maxDepth={categoryDepth}
-                        filters={filters}
-                        onFilterChange={onFilterChange}
-                        expandedCategories={expandedCategories}
-                        onToggleExpanded={toggleExpanded}
-                        expandMode={expandMode}
-                    />
-                </Box>
+                <Autocomplete
+                    size="small"
+                    fullWidth
+                    openOnFocus
+                    disableClearable
+                    options={categoryOptions}
+                    value={selectedCategory}
+                    getOptionKey={(category) => category.slug}
+                    getOptionLabel={(category) => category.name}
+                    filterOptions={(options, state) => state.inputValue.trim() ? searchCategoryOptions(options, state) : categorySuggestions}
+                    onChange={(_, category) => onFilterChange({ ...filters, category: category.slug, page: 1 })}
+                    noOptionsText="No matching categories"
+                    ListboxProps={{ sx: { maxHeight: 'min(280px, 40vh)', overscrollBehaviorY: 'contain' } }}
+                    renderOption={({ key, ...props }, category) => (
+                        <Box component="li" key={key} {...props} sx={{ overflowWrap: 'anywhere' }}>{category.path}</Box>
+                    )}
+                    renderInput={(params) => <TextField {...params} label="Search categories" />}
+                />
             </FilterSection>
 
             {/* Brands */}

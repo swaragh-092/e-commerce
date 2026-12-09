@@ -18,6 +18,19 @@ it('hides historical Simple variants from the storefront while retaining them fo
   expect(serializeProductPricing(product, { adminView: true }).variants).toHaveLength(1);
 });
 
+it('publishes the first in-stock active variant in catalogue order, even with prices hidden', () => {
+  const product = {
+    type: 'variable', price: 100,
+    variants: [
+      { id: 'later', sortOrder: 3, stockQty: 5, price: 100 },
+      { id: 'reserved', sortOrder: 0, stockQty: 2, reservedQty: 2, price: 100 },
+      { id: 'disabled', sortOrder: 1, stockQty: 5, isActive: false, price: 100 },
+      { id: 'default', sortOrder: 2, stockQty: 5, price: 100 },
+    ],
+  };
+  expect(serializeProductPricing(product, { features: { showPrice: false } }).defaultVariantId).toBe('default');
+});
+
 describe('Product Pricing & Variant Sale Logic', () => {
   describe('P0: Variant products sale price calculations', () => {
     it('applies product sale discount to variant with same MRP', () => {

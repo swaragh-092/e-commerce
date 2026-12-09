@@ -5,6 +5,7 @@ import { addEnquiryLine } from '../../../services/enquiryList';
 import { getVariantOptionLabel } from '../../../utils/variantOptions';
 import { getVariantUnitPrice } from '../../../utils/variantPricing';
 import { getAvailableStock } from './availableStock';
+import { getActiveVariants, getDefaultVariant } from './variantSelection';
 
 export function useProductPurchase(product) {
     const location = useLocation();
@@ -16,13 +17,12 @@ export function useProductPurchase(product) {
     const hasVariants = product?.type === 'variable';
 
     const activeVariants = useMemo(
-        () => (product?.type === 'variable' && Array.isArray(product?.variants) ? product.variants.filter((variant) => variant?.isActive !== false) : []),
-        [product]
+        () => (hasVariants ? getActiveVariants(product) : []),
+        [hasVariants, product]
     );
     const requestedVariant = new URLSearchParams(location.search).get('variant');
     const selectedVariant = activeVariants.find(({ id, sku }) => requestedVariant === String(id) || requestedVariant === String(sku || ''))
-        || activeVariants.find((variant) => getAvailableStock(variant, 'stockQty') > 0)
-        || activeVariants[0] || null;
+        || getDefaultVariant(product, activeVariants);
 
     useEffect(() => {
         setQty(1);

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SettingsContext } from '../../../context/ThemeContext';
 import { StorefrontTemplate, TemplateBlocks } from '../../../components/storefront/TemplateBlocks';
 import ComposedProductTemplate from '../../../components/product/ComposedProductTemplate';
-import { getPageTemplate } from '../../../utils/storefrontDesign';
+import { getPageTemplate, getStorefrontDesign } from '../../../utils/storefrontDesign';
 import PageService from '../../../services/pageService';
 
 const core = { id: 'core', type: 'page-content' };
@@ -29,6 +29,28 @@ const view = (element, document = design) => render(
 );
 
 describe('TemplateBlocks', () => {
+  it('renders icon links on an installed Orbi contact page and preserves custom links', () => {
+    const facebook = { id: 'facebook', type: 'link', props: { label: 'Facebook', url: 'https://www.facebook.com/OrbiSeeds/' } };
+    const linkedin = { id: 'linkedin', type: 'link', props: { label: 'LinkedIn', url: 'https://www.linkedin.com/company/orbi/' } };
+    const custom = { id: 'custom', type: 'link', props: { label: 'Contact details', url: '/details' } };
+    const offices = { id: 'offices', type: 'group', children: [facebook, linkedin, custom] };
+    const legacy = { schemaVersion: 1, shell: { footer: 'seed-footer' }, pages: {
+      'contact-us': { blocks: [{ id: 'contact', type: 'group', props: { panelStyle: 'illustrated' }, children: [offices] }] },
+    } };
+
+    const document = getStorefrontDesign({ storefrontDesign: { document: legacy } });
+    view(<TemplateBlocks blocks={document.pages['contact-us'].blocks} document={document} region="body" />, legacy);
+    const socials = within(screen.getByRole('complementary', { name: 'Social media' }));
+    for (const block of [facebook, linkedin]) {
+      const link = socials.getByRole('link', { name: block.props.label });
+      expect(link).toHaveAttribute('href', block.props.url);
+      expect(link.querySelector('svg')).toBeInTheDocument();
+      expect(link.textContent).toBe('');
+    }
+    expect(screen.getByRole('link', { name: 'Contact details' })).toHaveTextContent('Contact details');
+    expect(offices.children).toEqual([facebook, linkedin, custom]);
+  });
+
   it('uses the published Pages footer group and builds links from the current page slugs and titles', async () => {
     const getPages = vi.spyOn(PageService, 'getPublicPages').mockResolvedValue({ data: [
       { slug: 'privacy-notice', title: 'Updated privacy notice', linkPlacement: ' policies ' },

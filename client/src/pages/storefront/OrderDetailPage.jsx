@@ -56,7 +56,7 @@ const OrderDetailPage = () => {
   const navigate = useNavigate();
   const { formatPrice } = useCurrency();
   const { settings } = useSettings();
-  const { hasPermission } = useContext(AuthContext);
+  const { user, hasPermission } = useContext(AuthContext);
   const ordersEnabled = useFeatureVisible('orders', 'storefront');
   const featuresResolved = useFeaturesResolved();
 
@@ -113,7 +113,8 @@ const OrderDetailPage = () => {
   const { isCancelable } = useOrderStatusTransitions(order?.status);
   const isPendingOnlinePayment = order?.status === 'pending_payment' && order?.paymentMethod !== 'cod';
   const canRetryPayment = isPendingOnlinePayment && RETRYABLE_PAYMENT_STATUSES.includes(payment?.status);
-  const canCancel = isCancelable && !isPendingOnlinePayment && !hasPermission(PERMISSIONS.ORDERS_READ);
+  const isOrderOwner = Boolean(user?.id) && order?.userId === user.id;
+  const canCancel = isOrderOwner && isCancelable && !isPendingOnlinePayment && hasPermission(PERMISSIONS.ACCOUNT_SELF);
   const pendingPaymentExpiresAt = isPendingOnlinePayment && order?.createdAt
     ? new Date(new Date(order.createdAt).getTime() + 15 * 60 * 1000)
     : null;

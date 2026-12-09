@@ -10,6 +10,7 @@ import WishlistButton from '../common/WishlistButton';
 import ShareButton from '../common/ShareButton';
 import { useCart } from '../../hooks/useCart';
 import { useNotification } from '../../context/NotificationContext';
+import { getDefaultVariant } from '../../storefront/features/product/variantSelection';
 
 
 const ratioToCss = (ratio, fallback) => String(ratio || fallback).replace('/', ' / ');
@@ -53,7 +54,9 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
   const showBrand = brandsEnabled && productCardStyle.showBrand !== false && !effectiveCompact;
   const showCategory = productCardStyle.showCategory !== false;
   const showRating = productCardStyle.showRating !== false && !effectiveCompact;
-  const showWishlist = productCardStyle.showWishlist !== false && !effectiveCompact;
+  const wishlistVariantId = getDefaultVariant(product)?.id ?? null;
+  const showWishlist = productCardStyle.showWishlist !== false && !effectiveCompact
+    && (product.type !== 'variable' || wishlistVariantId !== null);
   const showShare = productCardStyle.showShare === true && !effectiveCompact;
   const showSaleCountdown = productCardStyle.showSaleCountdown !== false;
   const cardRadius = resolveRadius(productCardStyle.radius);
@@ -270,7 +273,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
           >
             {showWishlist && (
               <Box sx={{ '& .MuiIconButton-root': overlayIconSx }}>
-                <WishlistButton productId={product.id} />
+                <WishlistButton productId={product.id} variantId={wishlistVariantId} includeProductOnly />
               </Box>
             )}
             {showShare && (
@@ -406,7 +409,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
       <CardActions sx={{ display: showFooterActions ? 'flex' : 'none', px: { xs: 1.25, sm: 1.5 }, pb: 1.25, pt: 0, gap: 1, width: '100%', boxSizing: 'border-box' }}>
         {!overlayActions && showWishlist && (
           <Box sx={{ '& .MuiIconButton-root': footerIconSx }}>
-            <WishlistButton productId={product.id} />
+            <WishlistButton productId={product.id} variantId={wishlistVariantId} includeProductOnly />
           </Box>
         )}
         {!overlayActions && showShare && (
