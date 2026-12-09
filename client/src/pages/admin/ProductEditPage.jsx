@@ -80,6 +80,7 @@ import ProductComboBuilder from '../../components/admin/ProductComboBuilder';
 import ProductRelatedPicker from '../../components/admin/ProductRelatedPicker';
 import TaxConfigSection from '../../components/admin/ProductTaxConfig';
 import VariantsPanel from '../../components/admin/ProductVariantsPanel';
+import ProductDigitalFiles from '../../components/admin/ProductDigitalFiles';
 import InventoryStockSummary from '../../components/admin/InventoryStockSummary';
 import ProductAssistantPanel from '../../components/admin/ProductAssistantPanel';
 import UnitSelector from '../../components/admin/UnitSelector';
@@ -1338,6 +1339,13 @@ const ProductEditPage = () => {
                 )}
               </Paper>
             )}
+
+            {pricingCapability && canSaveProduct && canUploadMedia && !isNew
+              && dbProduct?.requiresShipping === false && formData.requiresShipping === false
+              && formData.type === dbProduct.type && dbProduct.type !== 'combo' && (
+                <ProductDigitalFiles key={id} productId={id}
+                  variants={dbProduct.type === 'variable' ? inventoryVariants : undefined} />
+              )}
 
             <Paper {...editorSection('media', 'Media')} variant="outlined" sx={editorPanelSx}>
               <Typography variant="h6" component="h2" gutterBottom>

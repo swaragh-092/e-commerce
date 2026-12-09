@@ -1356,6 +1356,8 @@ const handleWebhook = async (rawOrParsedBody, signature) => {
     const dispute = payload.payload?.dispute?.entity;
     if (event === 'payment.dispute.created' && dispute?.payment_id && dispute.id) {
         await require('../giftCard/giftCard.service').dispute(dispute.payment_id, dispute.id);
+    }
+    if (await require('../digitalDownload/downloadDispute').handleRazorpayDispute(event, dispute)) {
         return { received: true };
     }
     const paymentEntity = payload.payload?.payment?.entity;
