@@ -162,7 +162,7 @@ const initiateProviderRefund = async ({ payment, order, refundId, amount, reason
     if (provider === 'razorpay') {
         const paymentId = payment.transactionId;
         if (!paymentId || !paymentId.startsWith('pay_')) throw refundNotSent('The captured Razorpay payment ID is unavailable; refund was not sent.');
-        const razorpay = await getRazorpayClient();
+        const razorpay = await getRazorpayClient(order?.shippingAddressSnapshot?.downloadSandbox === true);
         const result = await razorpay.payments.refund(paymentId, {
             amount: Math.round(Number(amount) * 100),
             notes: { refund_id: refundId, reason: String(reason || '').slice(0, 200) },
@@ -302,9 +302,13 @@ const getErrorMessage = (error, fallback = 'Unexpected payment provider error') 
     );
 };
 
-const getRazorpayClient = async () => {
+const getRazorpayClient = async (sandboxOnly = false) => {
     const keyId     = await getCredential('razorpay.keyId', 'RAZORPAY_KEY_ID');
     const keySecret = await getCredential('razorpay.keySecret', 'RAZORPAY_KEY_SECRET');
+
+    if (sandboxOnly && !/^rzp_test_[A-Za-z0-9]+$/.test(keyId || '')) {
+        throw new AppError('DIGITAL_SANDBOX_GATEWAY', 409, 'Configure Razorpay test credentials before running a sandbox order.');
+    }
 
     if (!keyId || !keySecret) {
         throw new AppError('PAYMENT_UNAVAILABLE', 503, 'Razorpay configuration missing. Add your Key ID and Secret in Payment Gateways settings.');
@@ -326,7 +330,8 @@ const getRazorpayClient = async () => {
 const razorpayDuePaise = (order) => Math.round(Number(order.total) * 100) - (order.giftCardAmountPaise || 0);
 
 const createRazorpayOrder = async (userId, order) => {
-    const razorpay = await getRazorpayClient();
+    const sandbox = order.shippingAddressSnapshot?.downloadSandbox === true;
+    const razorpay = await getRazorpayClient(sandbox);
 
     // Read currency from settings, fallback to 'INR'
     const currencySetting = await Setting.findOne({ where: { group: 'general', key: 'currency' } });
@@ -344,7 +349,7 @@ const createRazorpayOrder = async (userId, order) => {
         if (transaction && existing?.transactionId?.startsWith('order_')) {
             return {
                 provider: 'razorpay', id: existing.transactionId, amount: amountInSubunits, currency,
-                keyId: await getCredential('razorpay.keyId', 'RAZORPAY_KEY_ID'),
+                keyId: sandbox ? razorpay.key_id : await getCredential('razorpay.keyId', 'RAZORPAY_KEY_ID'),
             };
         }
         const razorpayOrder = await razorpay.orders.create({
@@ -374,7 +379,7 @@ const createRazorpayOrder = async (userId, order) => {
             id: razorpayOrder.id,
             amount: razorpayOrder.amount,
             currency: razorpayOrder.currency,
-            keyId: await getCredential('razorpay.keyId', 'RAZORPAY_KEY_ID'),
+            keyId: sandbox ? razorpay.key_id : await getCredential('razorpay.keyId', 'RAZORPAY_KEY_ID'),
         };
     };
 
@@ -852,7 +857,7 @@ const verifyRazorpayPayment = async (userId, orderId, paymentData, guestSessionI
     // A signature proves this payment was created by Razorpay; it does not
     // prove that the captured amount and currency match this order.
     try {
-        const razorpay = await getRazorpayClient();
+        const razorpay = await getRazorpayClient(order.shippingAddressSnapshot?.downloadSandbox === true);
         const providerPayment = await razorpay.payments.fetch(razorpay_payment_id);
         validateRazorpayPayment(providerPayment, { order, payment, expectedOrderId: razorpay_order_id });
     } catch (err) {

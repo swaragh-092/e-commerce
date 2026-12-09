@@ -1,9 +1,11 @@
 import { createRequire } from 'node:module';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { sequelize } = require('../../src/modules');
+const { Setting, sequelize } = require('../../src/modules');
 const downloads = require('../../src/modules/digitalDownload/digitalDownload.service');
+
+beforeEach(() => vi.spyOn(Setting, 'findOne').mockResolvedValue(null));
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -82,4 +84,19 @@ it('rejects explicitly configured downloads when access is disabled or the selec
   expect(query).not.toHaveBeenCalled();
   vi.stubEnv('DIGITAL_DOWNLOAD_BUYER_ACCESS', 'true');
   await expect(downloads.findCheckoutAsset(product, 'variant')).rejects.toMatchObject({ code: 'DIGITAL_DOWNLOAD_UNAVAILABLE' });
+});
+
+it('permits an explicit sandbox file lookup while keeping public checkout off', async () => {
+  vi.spyOn(Setting, 'findOne').mockResolvedValue({ value: { checkout: false, buyerAccess: true } });
+  vi.spyOn(sequelize, 'query').mockResolvedValue([[{ id: 'file' }]]);
+  const product = { id: 'test-product', downloadEnabled: true, requiresShipping: false };
+  await expect(downloads.findCheckoutAsset(product, null)).rejects.toMatchObject({ code: 'DIGITAL_DOWNLOAD_UNAVAILABLE' });
+  await expect(downloads.findCheckoutAsset(product, null, null, { sandboxDownload: true })).resolves.toBe('file');
+});
+
+it('rejects live Razorpay credentials for sandbox orders', async () => {
+  vi.stubEnv('RAZORPAY_KEY_ID', 'rzp_live_example');
+  vi.stubEnv('RAZORPAY_KEY_SECRET', 'example');
+  const { getRazorpayClient } = require('../../src/modules/payment/payment.service');
+  await expect(getRazorpayClient(true)).rejects.toMatchObject({ code: 'DIGITAL_SANDBOX_GATEWAY' });
 });

@@ -31,6 +31,7 @@ import {
 } from '@mui/material';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import PublicIcon from '@mui/icons-material/Public';
+import DigitalDownloadsSettings from './DigitalDownloadsSettings';
 import CssVarsPanel from './CssVarsPanel';
 import StoreDesignSummary from './StoreDesignSummary';
 import { INDIAN_STATES } from '../../../utils/indianStates';
@@ -52,6 +53,12 @@ export default function buildSettingsPanels(ctx) {
   return [
     // ─── 0: Store ───────────────────────────────────────────────────────
     [
+      ...(ctx.hasPermission?.(PERMISSIONS.SETTINGS_MANAGE) ? [section(
+        'Digital Downloads',
+        'Manage private files, buyer access, delivery emails, and sandbox orders.',
+        <DigitalDownloadsSettings />,
+        ['downloads', 'digital', 'sandbox'],
+      )] : []),
       section(
         'Store Identity',
         'Manage your store name, description, and the regional basics customers see across the storefront.',

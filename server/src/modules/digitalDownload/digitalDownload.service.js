@@ -7,6 +7,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { promisify } = require('node:util');
 const { sequelize, Product, ProductVariant, Setting, Order, OrderRefund } = require('../index');
+const { getPolicy } = require('./downloadSettings');
 const AppError = require('../../utils/AppError');
 
 const scan = promisify(execFile);
@@ -77,9 +78,11 @@ async function listCurrentAssets(productId) {
   return rows;
 }
 
-async function findCheckoutAsset(product, variantId, transaction) {
+async function findCheckoutAsset(product, variantId, transaction, { sandboxDownload = false } = {}) {
   if (!product.downloadEnabled) return null;
-  if (!salesEnabled() || product.requiresShipping !== false || product.type === 'combo') {
+  const policy = await getPolicy(transaction);
+  const available = policy.buyerAccess && (sandboxDownload ? !policy.checkout : policy.checkout);
+  if (!available || product.requiresShipping !== false || product.type === 'combo') {
     throw new AppError('DIGITAL_DOWNLOAD_UNAVAILABLE', 409, 'This download is unavailable for purchase.');
   }
   const [[asset]] = await sequelize.query(`
@@ -94,8 +97,10 @@ async function findCheckoutAsset(product, variantId, transaction) {
   return asset.id;
 }
 
-const salesEnabled = () => process.env.DIGITAL_DOWNLOAD_CHECKOUT === 'true'
-  && process.env.DIGITAL_DOWNLOAD_BUYER_ACCESS === 'true';
+async function salesEnabled(transaction) {
+  const policy = await getPolicy(transaction);
+  return policy.checkout && policy.buyerAccess;
+}
 
 async function validateDownloadProduct(data, product, pricingEnabled, transaction) {
   if (!pricingEnabled) {
@@ -125,13 +130,12 @@ async function validateDownloadProduct(data, product, pricingEnabled, transactio
     ) END AS ready
   `, { bind: { productId: product.id, variable: type === 'variable' }, transaction, logging: false });
   if (!readiness?.ready) throw new AppError('DIGITAL_FILE_REQUIRED', 422, 'Upload a scanned file for this product and each active variant before publishing.');
-  if (!salesEnabled()) throw new AppError('DIGITAL_SALES_DISABLED', 409, 'Digital sales are disabled. Keep this product as a draft.');
+  if (!await salesEnabled(transaction)) throw new AppError('DIGITAL_SALES_DISABLED', 409, 'Digital sales are disabled. Keep this product as a draft.');
 }
 
 async function markUnlimitedStock(products, transaction) {
-  if (!salesEnabled()) return;
   const eligible = products.filter((product) => product.downloadEnabled && product.requiresShipping === false && product.type !== 'combo');
-  if (!eligible.length) return;
+  if (!eligible.length || !await salesEnabled(transaction)) return;
   const [rows] = await sequelize.query(`
     SELECT product_id AS "productId", variant_id AS "variantId"
     FROM digital_download_assets WHERE active AND product_id = ANY(CAST($ids AS uuid[]))

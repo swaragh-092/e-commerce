@@ -1,5 +1,6 @@
 'use strict';
 
+const { getPolicy } = require('../modules/digitalDownload/downloadSettings');
 const cron = require('node-cron');
 const { processDeliveries } = require('../modules/digitalDownload/downloadDelivery');
 const logger = require('../utils/logger');
@@ -7,11 +8,11 @@ const logger = require('../utils/logger');
 function run() {
   let running = false;
   cron.schedule('* * * * *', async () => {
-    if (running || process.env.DIGITAL_DOWNLOAD_BUYER_ACCESS !== 'true'
-      || process.env.DIGITAL_DOWNLOAD_AUTO_EMAIL !== 'true') return;
+    if (running) return;
     running = true;
     try {
-      await processDeliveries();
+      const policy = await getPolicy();
+      if (policy.buyerAccess && policy.autoEmail) await processDeliveries();
     } catch (error) {
       logger.error('Digital download delivery worker failed', { type: error.name });
     } finally {
