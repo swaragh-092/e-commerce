@@ -1359,13 +1359,12 @@ exports.getRelatedProducts = async (productId, limit = 6) => {
       ...extraWhere,
     },
     include: [
-      { model: ProductImage, as: 'images' },
+      { model: ProductImage, as: 'images', separate: true },
       ...(brandsVisible ? [{ model: Brand, as: 'brand' }] : []),
       ...(categoryInclude ? [categoryInclude] : [{ model: Category, as: 'categories' }]),
       { model: Tag, as: 'tags', attributes: { exclude: ['description'] } },
     ],
     order: [['createdAt', 'DESC']],
-    distinct: true,
   });
 
   const product = await Product.findByPk(productId, {
@@ -1392,7 +1391,7 @@ exports.getRelatedProducts = async (productId, limit = 6) => {
 
   const categoryIds = (product.categories || []).map((c) => c.id);
   if (remaining() > 0 && categoryIds.length > 0) {
-    const result = await Product.findAndCountAll({
+    const matches = await Product.findAll({
       ...baseQuery({ id: { [Op.notIn]: excludeIds() } }, {
         model: Category,
         as: 'categories',
@@ -1401,20 +1400,20 @@ exports.getRelatedProducts = async (productId, limit = 6) => {
       }),
       limit: remaining(),
     });
-    rows.push(...result.rows);
+    rows.push(...matches);
   }
 
   if (remaining() > 0 && brandsVisible && product.brandId) {
-    const result = await Product.findAndCountAll({
+    const matches = await Product.findAll({
       ...baseQuery({ id: { [Op.notIn]: excludeIds() }, brandId: product.brandId }),
       limit: remaining(),
     });
-    rows.push(...result.rows);
+    rows.push(...matches);
   }
 
   if (rows.length === 0) {
-    const result = await Product.findAndCountAll({ ...baseQuery({ id: { [Op.ne]: productId } }), limit });
-    rows.push(...result.rows);
+    const matches = await Product.findAll({ ...baseQuery({ id: { [Op.ne]: productId } }), limit });
+    rows.push(...matches);
   }
 
   const labelPresets = await getLabelPresets();
