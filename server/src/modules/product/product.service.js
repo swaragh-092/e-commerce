@@ -469,7 +469,7 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
   const { features } = await SettingsService.getFeatures();
   const brandsVisible = isBrandVisible(features, { adminView: isAdmin });
   const include = [
-    getGlobalImageInclude(),
+    { ...getGlobalImageInclude(), separate: true },
     { model: Tag, as: 'tags', attributes: { exclude: ['description'] } },
     ...(brandsVisible ? [{ model: Brand, as: 'brand' }] : []),
   ];
@@ -635,13 +635,13 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
   const requestedIncludes = filters.include && typeof filters.include === 'string' ? filters.include.split(',').map(s => s.trim()).filter(Boolean) : [];
 
   if (requestedIncludes.includes('variants')) {
-    include.push(getVariantInclude());
+    include.push({ ...getVariantInclude(), separate: true });
   } else {
-    include.push({ model: ProductVariant, as: 'variants' });
+    include.push({ model: ProductVariant, as: 'variants', separate: true });
   }
 
   if (requestedIncludes.includes('attributes')) {
-    include.push(getAttributeInclude());
+    include.push({ ...getAttributeInclude(), separate: true });
   }
 
   const shouldIncludeSubcategories = (() => {
