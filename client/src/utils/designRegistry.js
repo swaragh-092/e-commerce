@@ -1,4 +1,5 @@
 import productRow from '../../../shared/product-row.json';
+import storefrontDesign from '../../../shared/storefront-design.json';
 
 /**
  * Canonical metadata for the visual design editor.
@@ -1182,6 +1183,7 @@ export const DESIGNER_OWNED_GROUPS = Object.freeze([
       .filter((component) => component.ownership === 'group')
       .map((component) => component.settingsGroup),
     'homepage',
+    storefrontDesign.group,
   ]),
 ]);
 

@@ -56,6 +56,23 @@ describe('Settings follow platform features and permissions', () => {
     expect(screen.getByText(/Store Designer may include unpublished draft changes/)).toBeInTheDocument();
   });
 
+  it('excludes Store Designer layouts from Save All', async () => {
+    getAllSettings.mockResolvedValueOnce({
+      general: { storeName: 'Test Shop' },
+      storefrontDesign: { home: { sections: [] } },
+    });
+
+    render(view());
+    const name = await screen.findByDisplayValue('Test Shop');
+    fireEvent.change(name, { target: { value: 'Updated Shop' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save All' }));
+
+    await waitFor(() => expect(updateSettings).toHaveBeenCalled());
+    const [payload] = updateSettings.mock.calls[0];
+    expect(payload).toContainEqual({ group: 'general', key: 'storeName', value: 'Updated Shop' });
+    expect(payload).not.toContainEqual(expect.objectContaining({ group: 'storefrontDesign' }));
+  });
+
   it('opens the independent security editor and excludes its policy from Save All', async () => {
     getAllSettings.mockResolvedValueOnce({ general: { storeName: 'Test Shop' }, auth: { mfaPolicy: {
       requireAdministrators: false, staffMode: 'optional', requiredRoleIds: [],
