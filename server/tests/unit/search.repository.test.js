@@ -11,7 +11,8 @@ afterEach(() => {
 
 describe('search relevance', () => {
   it('returns an exact variant SKU match without adding fuzzy neighbors', async () => {
-    const product = { id: 'tomato', sku: 'SEED-TOMATO' };
+    const product = { id: 'tomato', sku: 'SEED-TOMATO', setDataValue: vi.fn() };
+    vi.spyOn(db.Product, 'findAll').mockResolvedValue([product]);
     const findProducts = vi.spyOn(db.Product, 'findAndCountAll').mockResolvedValue({ rows: [product], count: 1 });
 
     expect(await SearchRepository.searchProducts('SEED-TOMATO-50', 10, 0)).toEqual({ rows: [product], count: 1 });
@@ -20,6 +21,40 @@ describe('search relevance', () => {
     expect(query.bind.queryText).toBe('SEED-TOMATO-50');
     expect(query.where[db.Sequelize.Op.and][0].val).toContain('LOWER("search_variants"."sku") = LOWER($queryText)');
     expect(query.where[db.Sequelize.Op.and][0].val).toContain('"search_variants"."is_active" = TRUE');
+  });
+
+  it('paginates ranked IDs without joins and preserves rank order after hydration', async () => {
+    const first = { id: 'first', setDataValue: vi.fn() };
+    const second = { id: 'second', setDataValue: vi.fn() };
+    const rank = vi.spyOn(db.Product, 'findAndCountAll').mockResolvedValue({
+      rows: [{ id: first.id, relevance: 30 }, { id: second.id, relevance: 20 }],
+      count: 8,
+    });
+    const hydrate = vi.spyOn(db.Product, 'findAll').mockResolvedValue([second, first]);
+
+    expect(await SearchRepository.searchProducts('seeds', 2, 2)).toEqual({ rows: [first, second], count: 8 });
+    expect(rank.mock.calls[0][0]).toMatchObject({ limit: 2, offset: 2, raw: true });
+    expect(rank.mock.calls[0][0].include).toBeUndefined();
+    expect(hydrate.mock.calls[0][0].where.id[db.Sequelize.Op.in]).toEqual([first.id, second.id]);
+    expect(first.setDataValue).toHaveBeenCalledWith('relevance', 30);
+    expect(second.setDataValue).toHaveBeenCalledWith('relevance', 20);
+  });
+
+  it('hydrates only the final page after merging full-text and fuzzy results', async () => {
+    const exact = { id: 'exact', setDataValue: vi.fn() };
+    const fuzzy = { id: 'fuzzy', setDataValue: vi.fn() };
+    vi.spyOn(db.Product, 'findAndCountAll')
+      .mockResolvedValueOnce({ rows: [{ id: exact.id, relevance: 10 }], count: 1 })
+      .mockResolvedValueOnce({
+        rows: [{ id: exact.id, relevance: 8 }, { id: fuzzy.id, relevance: 5 }],
+        count: 2,
+      });
+    const hydrate = vi.spyOn(db.Product, 'findAll').mockResolvedValue([fuzzy, exact]);
+
+    expect(await SearchRepository.searchProducts('seed', 2, 0)).toEqual({ rows: [exact, fuzzy], count: 2 });
+    expect(hydrate).toHaveBeenCalledTimes(1);
+    expect(exact.setDataValue).toHaveBeenCalledWith('relevance', 10);
+    expect(fuzzy.setDataValue).toHaveBeenCalledWith('relevance', 5);
   });
 
   it('applies the category and descendant restriction to full-text and fuzzy search', async () => {
@@ -83,10 +118,11 @@ describe('brand visibility', () => {
       count: 4,
     });
 
+    const hydrate = vi.spyOn(db.Product, 'findAll').mockResolvedValue([]);
     await SearchRepository.searchProducts('acme', 10, 0, { includeBrands: false });
 
     const options = db.Product.findAndCountAll.mock.calls[0][0];
-    expect(options.include.map((entry) => entry.as)).not.toContain('brand');
+    expect(hydrate.mock.calls[0][0].include.map((entry) => entry.as)).not.toContain('brand');
     expect(options.where[db.Sequelize.Op.and][0].val).not.toContain('"brands"');
   });
 });
