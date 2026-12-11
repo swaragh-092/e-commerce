@@ -36,6 +36,7 @@ const { Op } = Sequelize;
 const PRODUCT_IMAGE_INCLUDE = {
   model: ProductImage,
   as: 'images',
+  separate: true,
   attributes: ['id', 'url', 'alt', 'isPrimary', 'sortOrder', 'mediaId'],
   include: [{ model: Media, as: 'media', attributes: ['url', 'alt', 'title'], required: false }],
 };
@@ -189,21 +190,36 @@ const baseQueryOptions = (queryText, limit, offset, relevanceAttr, whereClause, 
       WHERE "product_id" = "Product"."id" AND "category_id" = ANY(CAST($categoryIds AS uuid[]))
     )`)],
   } : whereClause,
-  attributes: {
-    exclude: ['search_vector'],
-    include: [relevanceAttr],
-  },
-  include: buildIncludes(includeBrands),
+  attributes: ['id', relevanceAttr],
   bind: { queryText, queryPattern: buildSearchPattern(queryText), ...(categoryIds && { categoryIds }) },
   order: [
     [Sequelize.literal('"relevance"'), 'DESC'],
     ['createdAt', 'DESC'],
+    ['id', 'ASC'],
   ],
   limit,
   offset,
-  distinct: true,
-  subQuery: false,
+  raw: true,
 });
+
+// Rank and page unique products before loading display associations.
+const hydrateResults = async ({ rows, count }, includeBrands) => {
+  if (!rows.length) return { rows, count };
+  const products = await Product.unscoped().findAll({
+    where: { ...PUBLISHED_WHERE, id: { [Op.in]: rows.map(row => row.id) } },
+    attributes: { exclude: ['search_vector'] },
+    include: buildIncludes(includeBrands),
+  });
+  const byId = new Map(products.map(product => [product.id, product]));
+  const hydrated = [];
+  for (const { id, relevance } of rows) {
+    const product = byId.get(id);
+    if (!product) continue;
+    product.setDataValue('relevance', relevance);
+    hydrated.push(product);
+  }
+  return { rows: hydrated, count };
+};
 
 /**
  * Search products using PostgreSQL Full-Text Search with trigram fallback.
@@ -237,7 +253,7 @@ const searchProducts = async (queryText, limit, offset, { includeBrands = true, 
       queryText, limit, offset, [Sequelize.literal('1'), 'relevance'],
       { ...PUBLISHED_WHERE, [Op.and]: [exactSku] }, { includeBrands, categoryIds },
     ));
-    if (exact.count > 0) return exact;
+    if (exact.count > 0) return hydrateResults(exact, includeBrands);
   }
   const ftsResults = await Product.unscoped().findAndCountAll(
     baseQueryOptions(
@@ -252,7 +268,7 @@ const searchProducts = async (queryText, limit, offset, { includeBrands = true, 
 
   // Fast path: FTS returned enough results — no fallback needed
   if (ftsResults.count > TRIGRAM_FALLBACK_THRESHOLD) {
-    return { rows: ftsResults.rows, count: ftsResults.count };
+    return hydrateResults(ftsResults, includeBrands);
   }
 
   // Trigram fallback: FTS returned few results — try fuzzy matching
@@ -269,7 +285,7 @@ const searchProducts = async (queryText, limit, offset, { includeBrands = true, 
     );
 
     if (trigramResults.rows.length === 0) {
-      return { rows: ftsResults.rows, count: ftsResults.count };
+      return hydrateResults(ftsResults, includeBrands);
     }
 
     // Merge results, preferring FTS results, deduplicating by ID
@@ -284,13 +300,13 @@ const searchProducts = async (queryText, limit, offset, { includeBrands = true, 
     // the trigram count is the better estimate. Using max avoids undercounting.
     // Note: ftsResults.rows.length is page-level (≤ limit) and must NOT be
     // subtracted from total counts — that mixes page and aggregate scopes.
-    return {
+    return hydrateResults({
       rows: merged.slice(0, limit),
       count: Math.max(ftsResults.count, trigramResults.count),
-    };
+    }, includeBrands);
   } catch (err) {
     logger.error('Trigram fallback search failed (pg_trgm may be missing):', err);
-    return { rows: ftsResults.rows, count: ftsResults.count };
+    return hydrateResults(ftsResults, includeBrands);
   }
 };
 
