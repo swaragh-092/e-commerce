@@ -816,9 +816,9 @@ exports.getProductBySlug = async (slug, { adminView = false } = {}) => {
   const product = await Product.findOne({
     where,
     include: [
-      getGlobalImageInclude(),
-      getVariantInclude(),
-      getAttributeInclude(),
+      { ...getGlobalImageInclude(), separate: true },
+      { ...getVariantInclude(), separate: true },
+      { ...getAttributeInclude(), separate: true },
       { model: Category, as: 'categories' },
       { model: Tag, as: 'tags', attributes: { exclude: ['description'] } },
       ...(brandsVisible ? [{ model: Brand, as: 'brand' }] : []),
@@ -827,11 +827,9 @@ exports.getProductBySlug = async (slug, { adminView = false } = {}) => {
         model: ProductTab,
         as: 'tabs',
         where: { isActive: true },
-        required: false,
+        separate: true,
+        order: [['sortOrder', 'ASC']],
       },
-    ],
-    order: [
-      ['tabs', 'sort_order', 'ASC'],
     ],
   });
   if (!product) throw new AppError('NOT_FOUND', 404, 'Product not found');
