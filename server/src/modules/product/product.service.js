@@ -844,9 +844,10 @@ exports.getProductBySlug = async (slug, { adminView = false } = {}) => {
 exports.getProductById = async (id) => {
   const product = await Product.findByPk(id, {
     include: [
-      getGlobalImageInclude(),
-      getVariantInclude(),
-      getAttributeInclude(),
+      // Fetch has-many collections independently to avoid multiplying product rows.
+      { ...getGlobalImageInclude(), separate: true },
+      { ...getVariantInclude(), separate: true },
+      { ...getAttributeInclude(), separate: true },
       { model: Category, as: 'categories' },
       { model: Tag, as: 'tags', attributes: { exclude: ['description'] } },
       { model: Brand, as: 'brand' },
@@ -854,11 +855,9 @@ exports.getProductById = async (id) => {
       {
         model: ProductTab,
         as: 'tabs',
-        required: false,
+        separate: true,
+        order: [['sortOrder', 'ASC']],
       },
-    ],
-    order: [
-      ['tabs', 'sort_order', 'ASC'],
     ],
   });
   if (!product) throw new AppError('NOT_FOUND', 404, 'Product not found');
