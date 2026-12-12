@@ -26,6 +26,11 @@ module.exports = (sequelize, DataTypes) => {
             type: DataTypes.DECIMAL(10, 2),
             allowNull: false,
         },
+        variantDiscountPercent: {
+            type: DataTypes.SMALLINT,
+            allowNull: true,
+            validate: { min: 1, max: 99 },
+        },
         stockQty: {
             type: DataTypes.INTEGER,
             defaultValue: 0,

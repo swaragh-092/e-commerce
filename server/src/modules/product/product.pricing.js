@@ -168,6 +168,12 @@ const getVariantPricing = (product, variant, referenceDate = new Date()) => {
     };
   }
 
+  const variantDiscount = Number(variant.variantDiscountPercent);
+  if (rawVariantPrice > 0 && variantDiscount > 0 && variantDiscount < 100) {
+    const unitPrice = Math.max(0.01, Math.round(Math.round(rawVariantPrice * 100) * (100 - variantDiscount) / 100) / 100);
+    return { regularPrice: rawVariantPrice, unitPrice, savingsAmount: roundMoney(rawVariantPrice - unitPrice) };
+  }
+
   let regularPrice = rawVariantPrice;
   let unitPrice = rawVariantPrice;
 
@@ -305,6 +311,7 @@ const serializeProductPricing = (product, { adminView = false, features = {} } =
               const v = serializeVariantPricing(product, variant);
               delete v.price;
               delete v.salePrice;
+              delete v.variantDiscountPercent;
               delete v.costPrice;
               delete v.unitPrice;
               delete v.regularPrice;

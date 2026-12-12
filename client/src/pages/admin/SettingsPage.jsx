@@ -118,6 +118,7 @@ const parseDashboardOrder = (value) => {
 const SettingsPage = () => {
   const [tab, setTab] = useState('Store');
   const [form, setForm] = useState({});
+  const [savedForm, setSavedForm] = useState({});
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
@@ -165,7 +166,8 @@ const SettingsPage = () => {
         flat['tax.originState'] = match || '';
       }
 
-      setForm((f) => ({
+      setSavedForm(flat);
+      setForm({
         ...flat,
         // Patch features.* with the mode-resolved map from ThemeContext.
         // This ensures features that are OFF by default in catalog mode render
@@ -173,7 +175,7 @@ const SettingsPage = () => {
         ...Object.fromEntries(
           Object.entries(resolvedFeatures || {}).map(([k, v]) => [`features.${k}`, v])
         ),
-      }));
+      });
     });
   }, []);
 
@@ -238,7 +240,7 @@ const SettingsPage = () => {
 
     setSaving(true);
     try {
-      const payload = Object.entries(form).map(([flatKey, value]) => {
+      const payload = Object.entries(form).filter(([key, value]) => !Object.is(value, savedForm[key])).map(([flatKey, value]) => {
         const [group, ...keyParts] = flatKey.split('.');
         return { group, key: keyParts.join('.'), value };
       }).filter(({ group, key, value }) => (
@@ -252,14 +254,21 @@ const SettingsPage = () => {
         && !isMaskedSecret(value)
         && (canManageAdvancedSettings || !['advanced', 'ai', 'ai_credentials'].includes(group))
       ));
-      await updateSettings(payload);
+      if (payload.length > 0) {
+        await updateSettings(payload);
+        setSavedForm((previous) => ({
+          ...previous,
+          ...Object.fromEntries(payload.map(({ group, key, value }) => [`${group}.${key}`, value])),
+        }));
+      }
       notify('Settings saved successfully.', 'success');
       // Refresh theme settings in real-time
       if (refreshSettings) {
         await refreshSettings();
       }
     } catch (e) {
-      notify('Failed to save settings.', 'error');
+      const message = e.response?.data?.error?.message || e.response?.data?.message;
+      notify(typeof message === 'string' ? message : 'Failed to save settings.', 'error');
     } finally {
       setSaving(false);
     }

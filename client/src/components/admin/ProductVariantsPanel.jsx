@@ -214,7 +214,8 @@ const VariantsPanel = ({
   const skuCounts = variants.reduce((counts, variant) => { const sku = variant.sku?.trim(); if (sku) counts.set(sku, (counts.get(sku) || 0) + 1); return counts; }, new Map());
   const duplicateSku = (variant) => (skuCounts.get(variant.sku?.trim()) || 0) > 1;
   const validCost = (value) => value == null || value === "" || validPrice(value);
-  const hasInvalidChanges = variants.some((variant) => variant._dirty && ((pricingEnabled && (!validPrice(variant.price) || !validCost(variant.costPrice))) || !validStock(variant) || duplicateSku(variant)));
+  const validDiscount = (value) => value == null || value === '' || (Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 99);
+  const hasInvalidChanges = variants.some((variant) => variant._dirty && ((pricingEnabled && (!validPrice(variant.price) || !validCost(variant.costPrice) || !validDiscount(variant.variantDiscountPercent))) || !validStock(variant) || duplicateSku(variant)));
   const variantBusy = saving || generating || cloning || deleting;
   const canEditVariants = canManageVariants && !variantBusy && !loading && !loadError;
 
@@ -238,6 +239,9 @@ const VariantsPanel = ({
           sku: variant.sku?.trim() || null,
           ...(pricingEnabled ? { price: Number(variant.price || 0) } : {}),
           ...(pricingEnabled ? { costPrice: variant.costPrice == null || variant.costPrice === "" ? null : Number(variant.costPrice) } : {}),
+          ...(pricingEnabled && variant.variantDiscountPercent !== undefined ? {
+            variantDiscountPercent: variant.variantDiscountPercent ? Number(variant.variantDiscountPercent) : null,
+          } : {}),
           stockQty: Number(variant.stockQty || 0),
           weightGrams: variant.weightGrams !== '' && variant.weightGrams != null ? Number(variant.weightGrams) : null,
           lengthCm: variant.lengthCm !== '' && variant.lengthCm != null ? Number(variant.lengthCm) : null,
@@ -429,9 +433,10 @@ const VariantsPanel = ({
                 <Typography variant="body2" color="text.secondary">{loadError ? 'Retry loading product options before making changes.' : 'Your variants will appear here after you create them.'}</Typography>
               </Box>
             ) : (
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              <Box role="region" aria-label="Product variants" tabIndex={0}
+                sx={{ display: 'flex', flexDirection: 'column', gap: 1, maxHeight: 'min(65vh, 42rem)', overflow: 'auto' }}>
                 {variants.map((variant, index) => (
-                  <Accordion key={variant.id} variant="outlined" sx={{ m: '0 !important' }}>
+                  <Accordion key={variant.id} variant="outlined" sx={{ m: '0 !important', flexShrink: 0 }}>
                     <AccordionSummary
                       aria-label={getVariantOptionLabel(variant) || 'Variant SKU'}
                       expandIcon={<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}><Typography variant="caption">Edit</Typography><ExpandMoreIcon className="variant-expand-arrow" /></Box>}
@@ -553,6 +558,16 @@ const VariantsPanel = ({
                             </Button>
                           </Box>
                         </Grid>
+                        {pricingEnabled && <Grid item xs={12} sm={6}>
+                          <TextField fullWidth size="small" label="Variant discount (%)" type="number"
+                            value={variant.variantDiscountPercent ?? ''}
+                            onChange={(event) => handleVariantChange(index, 'variantDiscountPercent', event.target.value)}
+                            disabled={!canEditVariants}
+                            inputProps={{ min: 1, max: 99, step: 1 }}
+                            error={!validDiscount(variant.variantDiscountPercent)}
+                            helperText="Enter 1–99 to override the product sale. Leave blank to use product pricing."
+                          />
+                        </Grid>}
                         {pricingEnabled && <Grid item xs={12} sm={6}>
                           <TextField fullWidth size="small" label="Unit cost" type="number"
                             value={variant.costPrice ?? ''}

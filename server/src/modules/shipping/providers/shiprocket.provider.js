@@ -814,7 +814,7 @@ class ShiprocketProvider extends BaseShippingProvider {
             };
         }
 
-        if (!line1 || !postalCode || !address.city || !address.state || phone.length !== 10) {
+        if (!line1.trim() || !/^\d{6}$/.test(postalCode) || !address.city?.trim() || !address.state?.trim() || !/^[6-9]\d{9}$/.test(phone)) {
             throw new Error('Shiprocket shipment requires address line, city, state, 6-digit pincode, and a valid 10-digit phone number.');
         }
 

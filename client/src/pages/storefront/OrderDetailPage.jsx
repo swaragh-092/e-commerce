@@ -114,7 +114,8 @@ const OrderDetailPage = () => {
   const isPendingOnlinePayment = order?.status === 'pending_payment' && order?.paymentMethod !== 'cod';
   const canRetryPayment = isPendingOnlinePayment && RETRYABLE_PAYMENT_STATUSES.includes(payment?.status);
   const isOrderOwner = Boolean(user?.id) && order?.userId === user.id;
-  const canCancel = isOrderOwner && isCancelable && !isPendingOnlinePayment && hasPermission(PERMISSIONS.ACCOUNT_SELF);
+  const customerDisplayStatus = getCustomerOrderDisplayStatus(order || {});
+  const canCancel = ['placed', 'processing'].includes(customerDisplayStatus) && isOrderOwner && isCancelable && !isPendingOnlinePayment && hasPermission(PERMISSIONS.ACCOUNT_SELF);
   const pendingPaymentExpiresAt = isPendingOnlinePayment && order?.createdAt
     ? new Date(new Date(order.createdAt).getTime() + 15 * 60 * 1000)
     : null;
@@ -151,7 +152,6 @@ const OrderDetailPage = () => {
   const deliveredProducts = productTrackingItems.filter((product) => product.status === 'delivered').length;
   const shipmentRecords = order?.fulfillments || [];
   const dispatchedShipments = shipmentRecords.filter((fulfillment) => fulfillment.status !== 'pending').length;
-  const customerDisplayStatus = getCustomerOrderDisplayStatus(order || {});
   const expectedDeliveryDate = useMemo(() => {
     const dates = shipmentRecords
       .flatMap((fulfillment) => fulfillment.shipments || [])

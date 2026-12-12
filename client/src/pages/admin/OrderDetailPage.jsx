@@ -26,7 +26,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import { useLocation, useParams, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useParams, useNavigate } from 'react-router-dom';
 import PrintIcon from '@mui/icons-material/Print';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
@@ -43,7 +43,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import { useCurrency, useFeature } from '../../hooks/useSettings';
 import { PAYMENT_SETTLED_STATUSES } from '../../utils/constants';
 import ShipmentTrackingTimeline from '../../components/orders/order-detail/ShipmentTrackingTimeline';
-import { getTaxRows } from '../../components/orders/order-detail/orderDetailUtils';
+import { getProductImageUrl, getTaxRows } from '../../components/orders/order-detail/orderDetailUtils';
 import { formatDateOnly, formatDateTime } from '../../utils/dates';
 import { getOrderById, updateOrderStatus, updateOrderContactEmail, updateOrderDetails, createFulfillment, updateFulfillmentStatus, updateShipment, retryShippingOperation, confirmCodPayment, getShippingProviders, addOrderNote, updateReturnStatus, processRefund } from '../../services/adminService';
 import { getSettingsGroup } from '../../services/settingsService';
@@ -64,7 +64,7 @@ import {
 import AppliedDiscountsSummary from '../../components/orders/AppliedDiscountsSummary';
 import { useAuth } from '../../hooks/useAuth';
 import { PERMISSIONS } from '../../utils/permissions';
-import { getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import {
   getOrderProgressSteps,
@@ -1734,13 +1734,16 @@ const OrderDetailPage = () => {
               >
                   <Box
                     component="img"
-                    src={item.snapshotImage ? getMediaUrl(item.snapshotImage) : PLACEHOLDER_PRODUCT}
+                    src={getProductImageUrl(item) || PLACEHOLDER_PRODUCT}
                     alt={item.snapshotName}
                     onError={onImageError(PLACEHOLDER_PRODUCT)}
                     sx={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 1 }}
                   />
                 <Box sx={{ flexGrow: 1 }}>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="body2" fontWeight={600}
+                    {...(item.product?.id && hasPermission(PERMISSIONS.PRODUCTS_UPDATE) ? {
+                      component: RouterLink, to: `/admin/products/${item.product.id}/edit`, color: 'primary.main',
+                    } : {})}>
                     {item.snapshotName}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">

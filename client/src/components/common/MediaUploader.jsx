@@ -99,7 +99,10 @@ export default function MediaUploader({ onUploadSuccess, onAllUploadsComplete, m
       } catch (err) {
         if (controller.signal.aborted || !mounted.current) break;
         failed = true;
-        update(row.id, { status: 'Failed', error: err.response?.data?.error?.message || err.message || 'Upload failed. Please retry.' });
+        const error = err.response?.status === 413
+          ? 'The server rejected this image size. Resize the image and retry.'
+          : err.response?.data?.error?.message || err.message || 'Upload failed. Please retry.';
+        update(row.id, { status: 'Failed', error });
       }
       completed += 1;
       if (mounted.current) setProgress({ done: completed, total: queue.length });
