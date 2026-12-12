@@ -131,6 +131,8 @@ const OrdersManagePage = () => {
   const { searchInput, setSearchInput, applySearch } = useAdminListSearch(search, updateQuery, 350);
   const [counts, setCounts] = useState({});
   const [pageRevenue, setPageRevenue] = useState(0);
+  const [cancellationOrder, setCancellationOrder] = useState(null);
+  const [cancellationReason, setCancellationReason] = useState('');
   const [codCollectionOrder, setCodCollectionOrder] = useState(null);
   const [codCollectionAmount, setCodCollectionAmount] = useState('');
   const hasActiveFilters = Boolean(search || status || shippingStatus);
@@ -181,25 +183,40 @@ const OrdersManagePage = () => {
     });
   }, [counts]);
 
-  const handleQuickStatusUpdate = async (order, nextStatus) => {
-    if (!order || nextStatus === order.status) return;
-
-    const confirmed = await confirm(
-      'Update Order Status',
-      `Change ${order.orderNumber} from ${getOrderStatusLabel(order.status)} to ${getOrderStatusLabel(nextStatus)}?`,
-      'primary'
-    );
-    if (!confirmed) return;
-
+  const saveOrderStatus = async (order, nextStatus, reason) => {
     setActionLoadingId(`${order.id}:status`);
     try {
-      await updateOrderStatus(order.id, nextStatus);
+      await updateOrderStatus(order.id, nextStatus, reason);
+      if (nextStatus === 'cancelled') setCancellationOrder(null);
       notify('Order status updated.', 'success');
       fetchOrders();
     } catch (updateError) {
       notify(getApiErrorMessage(updateError, 'Failed to update order status.'), 'error');
     } finally {
       setActionLoadingId(null);
+    }
+  };
+
+  const handleQuickStatusUpdate = async (order, nextStatus) => {
+    if (!order || nextStatus === order.status) return;
+    if (nextStatus === 'cancelled') {
+      setCancellationReason('');
+      setCancellationOrder(order);
+      return;
+    }
+
+    const confirmed = await confirm(
+      'Update Order Status',
+      `Change ${order.orderNumber} from ${getOrderStatusLabel(order.status)} to ${getOrderStatusLabel(nextStatus)}?`,
+      'primary'
+    );
+    if (confirmed) await saveOrderStatus(order, nextStatus);
+  };
+
+  const handleCancelOrder = () => {
+    const reason = cancellationReason.trim();
+    if (cancellationOrder && reason && !actionLoadingId) {
+      return saveOrderStatus(cancellationOrder, 'cancelled', reason);
     }
   };
 
@@ -616,6 +633,40 @@ const OrdersManagePage = () => {
           }}
         />
       </Box>
+
+      <Dialog
+        open={Boolean(cancellationOrder)}
+        onClose={() => !actionLoadingId && setCancellationOrder(null)}
+        aria-labelledby="cancel-order-title"
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle id="cancel-order-title">Cancel order {cancellationOrder?.orderNumber}</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            label="Cancellation reason"
+            value={cancellationReason}
+            onChange={(event) => setCancellationReason(event.target.value)}
+            helperText="The customer will see this on their order."
+            inputProps={{ maxLength: 500 }}
+            minRows={2}
+            multiline
+            fullWidth
+            required
+            disabled={Boolean(actionLoadingId)}
+            sx={{ mt: 1 }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCancellationOrder(null)} disabled={Boolean(actionLoadingId)}>
+            Keep order
+          </Button>
+          <Button variant="contained" color="error" onClick={handleCancelOrder} disabled={Boolean(actionLoadingId) || !cancellationReason.trim()}>
+            {actionLoadingId ? 'Cancelling…' : 'Cancel order'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog
         open={Boolean(codCollectionOrder)}

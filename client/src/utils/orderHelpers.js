@@ -38,6 +38,13 @@ export const hasLegacyDeliveryReport = (order) => (
     Array.isArray(order.fulfillments) && order.fulfillments.length === 0
 );
 
+export const getOrderCancellationReason = (order) => {
+    if (order?.status !== 'cancelled') return undefined;
+    return order.statusHistory?.find((entry) => (
+        entry.statusGroup === 'order' && entry.toStatus === 'cancelled' && entry.metadata?.cancellationReason
+    ))?.metadata.cancellationReason;
+};
+
 export const getCustomerOrderDisplayStatus = (order = {}) => {
     const orderStatus = order.status;
     // Legacy fallback: older orders may only have shipmentStatus. Remove once migration is confirmed.

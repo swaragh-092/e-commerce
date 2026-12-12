@@ -58,7 +58,7 @@ const deleteCoupon = (id) => api.delete(`/coupons/${id}`);
 const getAllOrders = (params = {}) => api.get(withQueryString('/orders', params));
 const getOrderById = (id) => api.get(`/orders/${id}`);
 const getOrderTracking = (id) => api.get(`/orders/${id}/tracking`);
-const updateOrderStatus = (id, status) => api.put(`/orders/${id}/status`, { status });
+const updateOrderStatus = (id, status, cancellationReason) => api.put(`/orders/${id}/status`, { status, cancellationReason });
 const updateOrderContactEmail = (id, email) => api.patch(`/orders/${id}/contact-email`, { email });
 const updateOrderDetails = (id, data) => api.patch(`/orders/${id}`, data);
 const createFulfillment = (orderId, data) => api.post(`/orders/${orderId}/fulfillments`, data);
