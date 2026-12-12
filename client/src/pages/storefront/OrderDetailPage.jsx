@@ -1,3 +1,4 @@
+import SupportLink from '../../components/support/SupportLink';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -266,6 +267,7 @@ const OrderDetailPage = () => {
         </Typography>
 
         <Box sx={{ ml: 'auto', display: 'flex', gap: 1, alignItems: 'center' }}>
+          <SupportLink placement="order" orderId={order.id} />
           {canRetryPayment && (
             <Button
               size="small"

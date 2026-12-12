@@ -93,6 +93,7 @@ const MENU_STRUCTURE = [
     icon: <ShoppingCartIcon />,
     items: [
       { text: 'Orders', path: '/admin/orders', icon: <ShoppingCartIcon />, feature: 'orders', permission: PERMISSIONS.ORDERS_READ },
+      { text: 'Support', path: '/admin/support', icon: <HelpOutlineIcon />, permission: PERMISSIONS.SUPPORT_READ },
       { text: 'Enquiries', path: '/admin/enquiries', icon: <HelpOutlineIcon />, permission: PERMISSIONS.ENQUIRIES_READ },
       { text: 'Customers', path: '/admin/customers', icon: <PeopleIcon />, feature: 'customers', permission: PERMISSIONS.CUSTOMERS_READ },
       { text: 'Coupons', path: '/admin/coupons', icon: <LocalOfferIcon />, permission: PERMISSIONS.COUPONS_READ, mode: 'ecommerce' },
@@ -126,6 +127,7 @@ const MENU_STRUCTURE = [
     icon: <SettingsIcon />,
     items: [
       { text: 'Platform Features', path: '/admin/features', icon: <AdminPanelSettingsIcon />, role: 'super_admin' },
+      { text: 'Support Settings', path: '/admin/support-settings', icon: <SettingsIcon />, permission: PERMISSIONS.SETTINGS_MANAGE },
       { text: 'General', path: '/admin/settings', icon: <SettingsIcon />, permission: PERMISSIONS.SETTINGS_READ },
       { text: 'Store Templates', path: '/admin/themes', icon: <PhotoLibraryIcon />, feature: 'themes', permission: PERMISSIONS.SETTINGS_READ },
       { text: 'Store Designer', path: '/admin/store-designer', icon: <PhotoLibraryIcon />, feature: 'themes', permission: PERMISSIONS.SETTINGS_MANAGE, newTab: true },

@@ -25,6 +25,9 @@ const ReviewsPage = lazy(() => import('../pages/admin/ReviewsPage'));
 const MediaPage = lazy(() => import('../pages/admin/MediaPage'));
 const GalleryPage = lazy(() => import('../pages/admin/GalleryPage'));
 const SettingsPage = lazy(() => import('../pages/admin/SettingsPage'));
+const SupportQueue = lazy(() => import('../pages/admin/SupportAdminPage').then((module) => ({ default: module.SupportQueue })));
+const StaffSupportThread = lazy(() => import('../pages/admin/SupportAdminPage').then((module) => ({ default: module.StaffSupportThread })));
+const SupportSettings = lazy(() => import('../pages/admin/SupportAdminPage').then((module) => ({ default: module.SupportSettings })));
 const FeaturesPage = lazy(() => import('../pages/admin/FeaturesPage'));
 const PaymentGatewaysPage = lazy(() => import('../pages/admin/PaymentGatewaysPage'));
 const ShippingPage = lazy(() => import('../pages/admin/ShippingPage'));
@@ -147,6 +150,13 @@ export const adminRoutes = (
         {/* Staff can manage existing campaigns after customer coupon use is disabled. */}
         <Route element={<ProtectedRoute permission={PERMISSIONS.COUPONS_READ} />}>
           <Route path="coupons" element={<CouponsPage />} />
+        </Route>
+        <Route element={<ProtectedRoute permission={PERMISSIONS.SUPPORT_READ} />}>
+          <Route path="support" element={<SupportQueue />} />
+          <Route path="support/:id" element={<StaffSupportThread />} />
+        </Route>
+        <Route element={<ProtectedRoute permission={PERMISSIONS.SETTINGS_MANAGE} />}>
+          <Route path="support-settings" element={<SupportSettings />} />
         </Route>
         <Route element={<ProtectedRoute permission={PERMISSIONS.ENQUIRIES_READ} />}>
           <Route path="enquiries" element={<EnquiriesPage />} />

@@ -1,3 +1,4 @@
+import SupportLink from '../components/support/SupportLink';
 import { FooterPageLinks } from '../components/storefront/TemplateContentBlocks';
 import ReactThemeView, { getThemeConfig } from '../storefront/themes/ReactThemeView';
 import { getReactTheme, themeAppearance } from '../storefront/themes/registry';
@@ -758,6 +759,12 @@ const StoreLayout = () => {
           template: legacyFooter,
           policies: title => <FooterPageLinks title={title} footerPageGroup={themeConfig.settings.policyGroup} />,
         }} /> : legacyFooter)}
+      {!isAuthPage && settings?.footer?.enabled !== false && (
+        <SupportLink placement="footer" sx={{
+          alignSelf: 'center', my: 1.5,
+          color: settings?.footer?.fgColor || 'var(--store-color-text-muted, currentColor)',
+        }} />
+      )}
     </Box>
   );
 };

@@ -33,6 +33,21 @@ describe('Platform optional feature catalog', () => {
     for (const name of ['Newsletter', 'Gallery', 'Blogs', 'Pages', 'Customers', 'Customer Account Deletion', 'Require Login for Enquiries']) expect(screen.getByRole('checkbox', { name, exact: true })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save Platform Features' })).toBeDisabled();
   });
+  it.each(['ecommerce', 'catalog'])('can enable new support intake in %s mode', async (mode) => {
+    getAllSettings.mockResolvedValue({ general: { mode }, features: {} });
+    view();
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Store mode' }))
+      .toHaveTextContent(mode === 'catalog' ? 'CATALOG' : 'E-COMMERCE'));
+    const control = screen.getByRole('checkbox', { name: 'Customer Support' });
+    expect(control).not.toBeChecked();
+    fireEvent.click(control);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Platform Features' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, Save Features' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(expect.arrayContaining([
+      { group: 'features', key: 'customerSupport', value: true },
+    ])));
+  });
+
   it.each([['ecommerce', undefined, true], ['catalog', true, false]])(
     'can save the enquiry login preference in %s mode',
     async (mode, currentValue, nextValue) => {

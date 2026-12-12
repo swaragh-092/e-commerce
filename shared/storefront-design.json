@@ -3,7 +3,7 @@
   "group": "storefrontDesign",
   "key": "document",
   "templateSourceKey": "templateSource",
-  "reservedPageSlugs": ["admin", "api", "uploads", "assets", "themes", "product", "newsletter", "oauth", "pms", "tags", "thank-you", "resources", "gift-cards", "register", "forgot-password", "reset-password", "verify-email", "verify-email-change", "profile"],
+  "reservedPageSlugs": ["admin", "api", "uploads", "assets", "themes", "product", "newsletter", "oauth", "pms", "tags", "thank-you", "resources", "gift-cards", "register", "forgot-password", "reset-password", "verify-email", "verify-email-change", "profile", "help"],
   "reservedCmsPageSlugs": ["health", "healthz", "demo-orbis-seeds-v1-html"],
   "routes": {
     "home": { "label": "Home", "path": "/" },

@@ -178,6 +178,7 @@ const menuRoutes = require('./modules/menu/menu.routes');
 const notificationRoutes = require('./modules/notification/notification.routes');
 const shippingAdminRoutes = require('./modules/shipping/shipping.admin.routes');
 const shippingWebhookRoutes = require('./modules/shipping/shipping.webhook.routes');
+const supportRoutes = require('./modules/support/support.routes');
 const enquiryRoutes = require('./modules/enquiry/enquiry.routes');
 const enquiryAdminRoutes = require('./modules/enquiry/enquiry.admin.routes');
 const searchRoutes = require('./modules/search/search.routes');
@@ -217,6 +218,7 @@ app.use('/api', reviewRoutes);
 // Set ADMIN_ROUTE_PREFIX in .env — e.g. /api/mgmt-xK9mP2 — to mask the endpoint.
 // Falls back to /api/admin in development if not set.
 const adminPrefix = process.env.ADMIN_ROUTE_PREFIX || '/api/admin';
+app.use(`${adminPrefix}/support`, supportRoutes.admin);
 app.use(adminPrefix, adminRoutes);
 app.use(adminPrefix, shippingAdminRoutes);
 app.use(adminPrefix, productAssistantRoutes);
@@ -232,6 +234,7 @@ app.use('/api/products', productComboRoutes);       // Product combo items sub-r
 app.use('/api/pages', pageRoutes);
 app.use('/api/menus', menuRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/support', supportRoutes.customer);
 app.use('/api/enquiries', enquiryRoutes);
 app.use('/api/contact', require('./modules/contact/contact.routes'));
 app.use('/api/search', searchRoutes);
