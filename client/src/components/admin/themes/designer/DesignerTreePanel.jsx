@@ -762,6 +762,10 @@ const DesignerTreePanel = ({
                     ))}
                   </Stack>}
                 </>)}
+                {activePage === 'product' && position === 'below' && sections.filter(({ type }) => type === 'product-reviews').map((section) => (
+                  <FixedNode key={section.id} icon={<StorefrontIcon fontSize="small" />} label="Edit Product Reviews"
+                    description="Heading, visibility, and photos" onClick={() => onSectionClick(section)} />
+                ))}
                 {activePage === 'product' && position === 'below' && sections.filter(({ type, placement }) =>
                   (type === 'recently-viewed' || type === 'composed-hero') && !placement).map(section => (
                   <FixedNode key={section.id} icon={<StorefrontIcon fontSize="small" />} label={section.title || getSectionLabel(section)}

@@ -105,3 +105,15 @@ export function findAssignedPageTemplate(settings, page, slug) {
     && template[assignmentKey].includes(slug)
     && template.settings);
 }
+
+// Templates saved before Product Reviews was editable still get a Designer control.
+export const getEditablePageSections = (settings, page) => {
+  const sections = getPageSections(settings, page);
+  if (page !== 'product' || sections.some((section) => section.type === 'product-reviews')) return sections;
+  const insertion = sections.findIndex((section) => section.type === 'product-info') + 1;
+  return [
+    ...sections.slice(0, insertion),
+    { id: 'prod-reviews', type: 'product-reviews', enabled: true },
+    ...sections.slice(insertion),
+  ];
+};

@@ -90,4 +90,11 @@ describe('ReviewsPage', () => {
     expect(dialog.getByRole('button', { name: 'Close' })).toBeEnabled();
     expect(dialog.queryByRole('button', { name: /approve|reject/i })).not.toBeInTheDocument();
   });
+  it('requests the pending-photo moderation queue', async () => {
+    render(<MemoryRouter><ReviewsPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'With pending photos' }));
+    await waitFor(() => expect(getAdminReviews).toHaveBeenLastCalledWith(expect.objectContaining({
+      pendingImages: true, status: '', page: 1,
+    })));
+  });
 });

@@ -16,6 +16,7 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
+  TextField,
 } from '@mui/material';
 import { updateSettings } from '../../services/adminService';
 import { getAllSettings } from '../../services/settingsService';
@@ -25,6 +26,9 @@ import { useIsSuperAdmin } from '../../hooks/useAuth';
 import { useMode } from '../../hooks/useSettings';
 import platformFeatures from '../../../../shared/platform-features.json';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
+
+const reviewImageFields = ['enabled', 'maxImages', 'maxImageMb', 'formats'];
+const reviewFormats = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP' };
 
 const FeaturesPage = () => {
   const [form, setForm] = useState({});
@@ -114,7 +118,10 @@ const FeaturesPage = () => {
         });
       }
 
-      await updateSettings([...featureKeys, ...visibilityKeys]);
+      const reviewMedia = reviewImageFields
+        .filter((key) => form[`reviewMedia.${key}`] !== undefined)
+        .map((key) => ({ group: 'reviewMedia', key, value: form[`reviewMedia.${key}`] }));
+      await updateSettings([...featureKeys, ...visibilityKeys, ...reviewMedia]);
       notify('Platform features saved successfully.', 'success');
       if (refreshSettings) await refreshSettings();
     } catch (e) {
@@ -345,6 +352,37 @@ const FeaturesPage = () => {
             })}
           </Paper>
         </Box>
+
+        <Paper component="section" aria-labelledby="review-images-heading" variant="outlined" sx={{ p: 2.5, mb: 3 }}>
+          <Typography id="review-images-heading" variant="h6" component="h2" fontWeight={700}>Review photos</Typography>
+          <FormControlLabel
+            label="Allow review photos"
+            control={<Switch checked={form['reviewMedia.enabled'] === true} disabled={saving || !isSuperAdmin}
+              onChange={(event) => set('reviewMedia.enabled', event.target.checked)}
+            />}
+          />
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mt: 1 }}>
+            <TextField select size="small" label="Photos per review" disabled={saving || !isSuperAdmin}
+              value={form['reviewMedia.maxImages'] ?? 5} onChange={(event) => set('reviewMedia.maxImages', Number(event.target.value))}
+            >
+              {[1, 2, 3, 4, 5].map((count) => <MenuItem key={count} value={count}>{count}</MenuItem>)}
+            </TextField>
+            <TextField select size="small" label="Maximum size per photo" disabled={saving || !isSuperAdmin}
+              value={form['reviewMedia.maxImageMb'] ?? 10} onChange={(event) => set('reviewMedia.maxImageMb', Number(event.target.value))}
+            >
+              {Array.from({ length: 10 }, (_, index) => index + 1).map((size) => <MenuItem key={size} value={size}>{size} MB</MenuItem>)}
+            </TextField>
+            <TextField select size="small" label="Allowed image formats" disabled={saving || !isSuperAdmin}
+              value={form['reviewMedia.formats'] || Object.keys(reviewFormats)}
+              SelectProps={{ multiple: true, renderValue: (values) => values.map((value) => reviewFormats[value]).join(', ') }}
+              onChange={(event) => {
+                if (event.target.value.length) set('reviewMedia.formats', event.target.value);
+              }}
+            >
+              {Object.entries(reviewFormats).map(([type, label]) => <MenuItem key={type} value={type}>{label}</MenuItem>)}
+            </TextField>
+          </Box>
+        </Paper>
 
         <Paper variant="outlined" sx={{ position: 'sticky', bottom: 0, zIndex: 2, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2, p: 2, borderRadius: 2, bgcolor: 'background.paper' }}>
           <Typography variant="body2" color="text.secondary">Changes apply to your store after you save.</Typography>

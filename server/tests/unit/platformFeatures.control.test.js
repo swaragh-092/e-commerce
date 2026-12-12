@@ -107,6 +107,24 @@ describe('Platform Features Control Suite', () => {
       });
     });
 
+    it('allows a regular admin to publish theme.mode while protecting unscoped mode', async () => {
+      vi.spyOn(db.Setting, 'findOne').mockResolvedValue(null);
+      vi.spyOn(db.Setting, 'create').mockResolvedValue({});
+      vi.spyOn(db.sequelize, 'transaction').mockImplementation(async (callback) => callback({}));
+
+      await expect(SettingsService.bulkUpdate([
+        { group: 'theme', key: 'mode', value: 'dark' },
+      ], regularAdminUser.id, regularAdminUser)).resolves.toBe(true);
+      expect(db.Setting.create).toHaveBeenCalledWith(
+        expect.objectContaining({ group: 'theme', key: 'mode', value: 'dark' }),
+        expect.anything(),
+      );
+
+      await expect(SettingsService.bulkUpdate([
+        { key: 'mode', value: 'catalog' },
+      ], regularAdminUser.id, regularAdminUser)).rejects.toMatchObject({ code: 'SUPERADMIN_REQUIRED' });
+    });
+
     it('allows superadmin to update optional feature flag and general.mode', async () => {
       vi.spyOn(db.Setting, 'findOne').mockResolvedValue(null);
       vi.spyOn(db.Setting, 'create').mockImplementation(async (data) => ({

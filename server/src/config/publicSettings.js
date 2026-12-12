@@ -45,6 +45,7 @@ const PUBLIC_SETTING_GROUPS = Object.freeze([
 
 const PUBLIC_SETTING_KEYS = Object.freeze({
   [storefrontDesign.group]: Object.freeze([storefrontDesign.key, reactThemes.selection, ...publishedThemeKeys]),
+  reviewMedia: Object.freeze(['enabled', 'maxImages', 'maxImageMb', 'formats']),
   advanced: Object.freeze(['customCSS', 'headScripts', 'bodyScripts']),
 });
 

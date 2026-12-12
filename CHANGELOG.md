@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Added
+
+- Let customers upload private review photos, give staff per-photo moderation, and expose approved photos through the configurable product review section.
+
 ## [1.9.1.0] - 2026-11-23
 
 ### Fixed

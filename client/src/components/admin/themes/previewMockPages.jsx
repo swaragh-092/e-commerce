@@ -283,10 +283,10 @@ export const renderMockProductInfoOnly = (settingsObj, previewContext = {}) => {
 
 // ─── Product Reviews ─────────────────────────────────────────────────────────
 
-export const renderMockReviews = () => (
+export const renderMockReviews = (settings, { section } = {}) => (
   <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1200, mx: 'auto', bgcolor: 'background.default' }}>
     <Box sx={{ p: 3, border: '1px solid', borderColor: 'divider', borderRadius: 'var(--store-radius-card)', bgcolor: 'background.paper' }}>
-      <Typography variant="h6" fontWeight={800} sx={{ mb: 2 }}>Customer Reviews</Typography>
+      <Typography variant="h6" fontWeight={800} sx={{ mb: 2 }}>{section?.title || 'Customer Reviews'}</Typography>
       <Stack spacing={2}>
         {[
           { name: "Sarah M.", rating: 5, date: "2 weeks ago", comment: "Absolutely beautiful dress! The silk is so soft and it fits perfectly." },
@@ -299,6 +299,13 @@ export const renderMockReviews = () => (
             </Stack>
             <Typography variant="body2" sx={{ mb: 1, color: 'primary.main' }}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</Typography>
             <Typography variant="body2" color="text.secondary">{r.comment}</Typography>
+            {i === 0 && settings?.reviewMedia?.enabled !== false && section?.reviewShowImages !== false && (
+              <Stack direction="row" spacing={1} sx={{ mt: 1 }} aria-label="Sample review photo layout">
+                {[1, 2].map((index) => (
+                  <Box key={index} sx={{ width: section?.reviewGalleryLayout === 'large' ? 144 : 72, aspectRatio: '1', bgcolor: 'action.hover', borderRadius: 1 }} />
+                ))}
+              </Stack>
+            )}
           </Box>
         ))}
       </Stack>

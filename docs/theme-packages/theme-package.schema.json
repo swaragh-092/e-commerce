@@ -5676,6 +5676,22 @@
             "inner"
           ]
         },
+        "reviewPlacement": {
+          "enum": [
+            "details",
+            "above",
+            "below"
+          ]
+        },
+        "reviewShowImages": {
+          "type": "boolean"
+        },
+        "reviewGalleryLayout": {
+          "enum": [
+            "thumbnails",
+            "large"
+          ]
+        },
         "hideOnMobile": {
           "type": "boolean"
         },
@@ -7227,6 +7243,22 @@
             "inner"
           ]
         },
+        "reviewPlacement": {
+          "enum": [
+            "details",
+            "above",
+            "below"
+          ]
+        },
+        "reviewShowImages": {
+          "type": "boolean"
+        },
+        "reviewGalleryLayout": {
+          "enum": [
+            "thumbnails",
+            "large"
+          ]
+        },
         "hideOnMobile": {
           "type": "boolean"
         },
@@ -8156,6 +8188,22 @@
             "xl",
             "2xl",
             "inner"
+          ]
+        },
+        "reviewPlacement": {
+          "enum": [
+            "details",
+            "above",
+            "below"
+          ]
+        },
+        "reviewShowImages": {
+          "type": "boolean"
+        },
+        "reviewGalleryLayout": {
+          "enum": [
+            "thumbnails",
+            "large"
           ]
         },
         "hideOnMobile": {
@@ -9243,6 +9291,22 @@
             "inner"
           ]
         },
+        "reviewPlacement": {
+          "enum": [
+            "details",
+            "above",
+            "below"
+          ]
+        },
+        "reviewShowImages": {
+          "type": "boolean"
+        },
+        "reviewGalleryLayout": {
+          "enum": [
+            "thumbnails",
+            "large"
+          ]
+        },
         "hideOnMobile": {
           "type": "boolean"
         },
@@ -10265,6 +10329,22 @@
             "xl",
             "2xl",
             "inner"
+          ]
+        },
+        "reviewPlacement": {
+          "enum": [
+            "details",
+            "above",
+            "below"
+          ]
+        },
+        "reviewShowImages": {
+          "type": "boolean"
+        },
+        "reviewGalleryLayout": {
+          "enum": [
+            "thumbnails",
+            "large"
           ]
         },
         "hideOnMobile": {
@@ -11307,6 +11387,22 @@
             "inner"
           ]
         },
+        "reviewPlacement": {
+          "enum": [
+            "details",
+            "above",
+            "below"
+          ]
+        },
+        "reviewShowImages": {
+          "type": "boolean"
+        },
+        "reviewGalleryLayout": {
+          "enum": [
+            "thumbnails",
+            "large"
+          ]
+        },
         "hideOnMobile": {
           "type": "boolean"
         },
@@ -12346,6 +12442,22 @@
             "inner"
           ]
         },
+        "reviewPlacement": {
+          "enum": [
+            "details",
+            "above",
+            "below"
+          ]
+        },
+        "reviewShowImages": {
+          "type": "boolean"
+        },
+        "reviewGalleryLayout": {
+          "enum": [
+            "thumbnails",
+            "large"
+          ]
+        },
         "hideOnMobile": {
           "type": "boolean"
         },
@@ -13335,6 +13447,22 @@
             "inner"
           ]
         },
+        "reviewPlacement": {
+          "enum": [
+            "details",
+            "above",
+            "below"
+          ]
+        },
+        "reviewShowImages": {
+          "type": "boolean"
+        },
+        "reviewGalleryLayout": {
+          "enum": [
+            "thumbnails",
+            "large"
+          ]
+        },
         "hideOnMobile": {
           "type": "boolean"
         },
@@ -14304,6 +14432,22 @@
             "inner"
           ]
         },
+        "reviewPlacement": {
+          "enum": [
+            "details",
+            "above",
+            "below"
+          ]
+        },
+        "reviewShowImages": {
+          "type": "boolean"
+        },
+        "reviewGalleryLayout": {
+          "enum": [
+            "thumbnails",
+            "large"
+          ]
+        },
         "hideOnMobile": {
           "type": "boolean"
         },
@@ -15270,6 +15414,22 @@
             "xl",
             "2xl",
             "inner"
+          ]
+        },
+        "reviewPlacement": {
+          "enum": [
+            "details",
+            "above",
+            "below"
+          ]
+        },
+        "reviewShowImages": {
+          "type": "boolean"
+        },
+        "reviewGalleryLayout": {
+          "enum": [
+            "thumbnails",
+            "large"
           ]
         },
         "hideOnMobile": {
@@ -16984,6 +17144,22 @@
             "xl",
             "2xl",
             "inner"
+          ]
+        },
+        "reviewPlacement": {
+          "enum": [
+            "details",
+            "above",
+            "below"
+          ]
+        },
+        "reviewShowImages": {
+          "type": "boolean"
+        },
+        "reviewGalleryLayout": {
+          "enum": [
+            "thumbnails",
+            "large"
           ]
         },
         "hideOnMobile": {

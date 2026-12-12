@@ -23,28 +23,16 @@ const create = async (req, res, next) => {
 
 const list = async (req, res, next) => {
   try {
-    const { page, limit, status, search } = req.query;
+    const { page, limit, status, search, pendingImages } = req.query;
     const slug = req.params.slug;
 
     // If slug exists, it's a public product view (only show approved)
     // If no slug, it's an admin view (show all, or filter by status if provided)
     const effectiveStatus = slug ? 'approved' : (status || '');
+    if (!slug) res.set('Cache-Control', 'private, no-store');
 
-    const result = await ReviewService.list(slug, { page, limit, status: effectiveStatus, search });
+    const result = await ReviewService.list(slug, { page, limit, status: effectiveStatus, search, pendingImages });
     
-    // If authenticated and viewing a specific product, also try to fetch the current user's review
-    // if it's pending, so they can see it even before approval.
-    if (slug && req.user && result.rows) {
-      const userReview = await ReviewService.getUserReviewForProduct(req.user.id, slug);
-      if (userReview && userReview.status === 'pending') {
-        // Prevent duplicate if it somehow was already included (shouldn't be due to effectiveStatus)
-        if (!result.rows.find(r => r.id === userReview.id)) {
-          result.rows = [userReview, ...result.rows];
-          result.count = (result.count || 0) + 1;
-        }
-      }
-    }
-
     return paginated(res, result.rows, result.count, page, limit, 'Success', { counts: result.counts || {} });
   } catch (err) {
     next(err);
@@ -71,6 +59,7 @@ const remove = async (req, res, next) => {
 
 const getMyReview = async (req, res, next) => {
   try {
+    res.set('Cache-Control', 'private, no-store');
     const review = await ReviewService.getUserReviewForProduct(req.user.id, req.params.slug);
     return success(res, review);
   } catch (err) {

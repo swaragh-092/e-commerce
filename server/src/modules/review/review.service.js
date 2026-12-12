@@ -9,142 +9,136 @@ const { getPagination } = require('../../utils/pagination');
 const { sanitizePlainText } = require('../../middleware/sanitize.middleware');
 const SettingsService = require('../settings/settings.service');
 const { ACTIONS, ENTITIES } = require('../../config/constants');
+const ReviewImages = require('./reviewImage.service');
 
-const activeRefreshes = new Map();
+const refreshProductRating = async (productId, transaction) => {
+  // Serialize rating snapshots across moderators, including different server workers.
+  await Product.findByPk(productId, { attributes: ['id'], transaction, lock: true });
+  const { avgRating, reviewCount } = await Review.findOne({
+    where: { productId, status: 'approved' },
+    attributes: [
+      [sequelize.fn('AVG', sequelize.col('rating')), 'avgRating'],
+      [sequelize.fn('COUNT', sequelize.col('id')), 'reviewCount'],
+    ],
+    raw: true,
+    transaction,
+  });
+  await Product.update({
+    avgRating: avgRating === null ? null : Number(Number(avgRating).toFixed(2)),
+    reviewCount: Number(reviewCount),
+  }, { where: { id: productId }, transaction });
+};
 
-/**
- * F-13: Recomputes and stores avg_rating + review_count on the product row.
- * Uses a debounce/batching mechanism to prevent redundant queries during bulk moderation.
- */
-const refreshProductRatingCache = async (productId) => {
-    if (activeRefreshes.has(productId)) {
-        return activeRefreshes.get(productId);
-    }
+const findPublicProduct = async (slug, transaction) => {
+  const product = await Product.findOne({ where: { slug, ...ReviewImages.publicProduct }, attributes: ['id'], transaction });
+  if (!product) throw new AppError('NOT_FOUND', 404, 'Product not found');
+  return product;
+};
 
-    const promise = new Promise((resolve) => {
-        setTimeout(async () => {
-            // Do NOT delete the Map entry here — it must remain for the full duration
-            // of the async work so that concurrent callers within the 500ms window
-            // correctly receive this same promise instead of spawning a duplicate query.
-            try {
-                const result = await Review.findOne({
-                    where: { productId, status: 'approved' },
-                    attributes: [
-                        [sequelize.fn('AVG', sequelize.col('rating')), 'avgRating'],
-                        [sequelize.fn('COUNT', sequelize.col('id')), 'reviewCount'],
-                    ],
-                    raw: true,
-                });
-                const avgRating = result && result.avgRating ? parseFloat(parseFloat(result.avgRating).toFixed(2)) : null;
-                const reviewCount = result ? parseInt(result.reviewCount, 10) : 0;
-                await Product.update({ avgRating, reviewCount }, { where: { id: productId } });
-            } catch (err) {
-                logger.error('Error refreshing product rating cache', { productId, error: err.message });
-            } finally {
-                // Remove only after the work is done so no duplicate runs are spawned
-                activeRefreshes.delete(productId);
-                resolve();
-            }
-        }, 500); // 500ms batching window
+const findPurchase = (userId, productId, orderId, transaction) => Order.findOne({
+  attributes: ['id'],
+  where: {
+    userId,
+    ...(orderId && { id: orderId }),
+    [Op.or]: [
+      { orderShippingStatus: { [Op.in]: ['delivered', 'partially_delivered'] } },
+      { status: 'closed' },
+    ],
+    status: { [Op.notIn]: ['cancelled', 'refunded'] },
+    putBackStatus: { [Op.or]: [{ [Op.is]: null }, { [Op.notIn]: ['full_return'] }] },
+  },
+  include: [{ model: OrderItem, as: 'items', attributes: [], required: true, where: { productId } }],
+  transaction,
+});
+
+const assertEligible = (features, purchase, existing) => {
+  if (existing && existing.status !== 'rejected') {
+    throw new AppError('DUPLICATE_ENTRY', 409, 'You have already reviewed this product');
+  }
+  if (features.requirePurchaseForReview && !purchase) {
+    throw new AppError('FORBIDDEN', 403, 'You must purchase this product and have it delivered before leaving a review');
+  }
+};
+
+const lockCustomer = (userId, transaction) => User.findByPk(userId, {
+  attributes: ['id'], transaction, lock: true,
+});
+
+const getEligibility = async (userId, slug) => {
+  const product = await findPublicProduct(slug);
+  const [{ features }, purchase] = await Promise.all([
+    SettingsService.getFeatures(),
+    findPurchase(userId, product.id),
+  ]);
+  return {
+    isVerifiedPurchase: Boolean(purchase),
+    canSubmit: !features.requirePurchaseForReview || Boolean(purchase),
+  };
+};
+
+const checkImageUpload = async (userId, slug) => {
+  const product = await findPublicProduct(slug);
+  const [{ features }, purchase, existing, policy] = await Promise.all([
+    SettingsService.getFeatures(),
+    findPurchase(userId, product.id),
+    Review.findOne({ where: { userId, productId: product.id }, attributes: ['status'] }),
+    ReviewImages.getPolicy(),
+  ]);
+  assertEligible(features, purchase, existing);
+  if (!policy.enabled) throw new AppError('FORBIDDEN', 403, 'Review images are disabled');
+  return { productId: product.id, policy };
+};
+
+const stageImage = async ({ id, userId, slug, file, policy }) => {
+  const normalized = await ReviewImages.normalize(file, policy);
+  const current = await checkImageUpload(userId, slug);
+  return sequelize.transaction(async (transaction) => {
+    await lockCustomer(userId, transaction);
+    const existing = await Review.findOne({
+      where: { userId, productId: current.productId }, attributes: ['status'], transaction,
     });
-
-    activeRefreshes.set(productId, promise);
-    return promise;
+    if (existing && existing.status !== 'rejected') {
+      throw new AppError('DUPLICATE_ENTRY', 409, 'You have already reviewed this product');
+    }
+    return ReviewImages.stage({ id, userId, file: normalized, ...current, transaction });
+  });
 };
 
 const create = async (userId, slug, payload) => {
-  const { features } = await SettingsService.getFeatures();
-  
+  const [{ features }, policy] = await Promise.all([
+    SettingsService.getFeatures(),
+    payload.imageIds?.length ? ReviewImages.getPolicy() : null,
+  ]);
+
   const review = await sequelize.transaction(async (t) => {
-    const product = await Product.findOne({ where: { slug }, transaction: t });
-    if (!product) throw new AppError('NOT_FOUND', 404, 'Product not found');
-    const productId = product.id;
-
-    const existing = await Review.findOne({ where: { userId, productId }, transaction: t });
+    await lockCustomer(userId, t);
+    const productId = (await findPublicProduct(slug, t)).id;
+    const existing = await Review.findOne({ where: { userId, productId }, transaction: t, lock: true });
+    const order = await findPurchase(userId, productId, payload.orderId, t);
+    assertEligible(features, order, existing);
     if (existing) {
-      if (existing.status === 'rejected') {
-        await existing.destroy({ transaction: t });
-      } else {
-        throw new AppError('DUPLICATE_ENTRY', 409, 'You have already reviewed this product');
-      }
-    }
-
-    // Check if verified purchase
-    let isVerifiedPurchase = false;
-    let orderId = payload.orderId || null;
-
-    if (!orderId) {
-        // Auto-detect order if not provided
-        const orders = await Order.findAll({
-        where: { 
-            userId, 
-            [Op.or]: [
-                { orderShippingStatus: { [Op.in]: ['delivered', 'partially_delivered'] } },
-                { status: 'closed' },
-            ],
-            status: { [Op.notIn]: ['cancelled', 'refunded'] },
-            putBackStatus: { [Op.or]: [{ [Op.is]: null }, { [Op.notIn]: ['full_return'] }] }
-        },
-        include: [{
-            model: OrderItem,
-            as: 'items',
-            where: { productId }
-        }],
-        transaction: t,
-        limit: 1
-        });
-
-        if (orders && orders.length > 0) {
-           orderId = orders[0].id;
-        }
-    }
-    
-    if (orderId) {
-        // Validate it really exists, belongs to user, and contains this product
-        const order = await Order.findOne({ 
-            where: { 
-                id: orderId, 
-                userId, 
-                [Op.or]: [
-                    { orderShippingStatus: { [Op.in]: ['delivered', 'partially_delivered'] } },
-                    { status: 'closed' },
-                ],
-                status: { [Op.notIn]: ['cancelled', 'refunded'] },
-                putBackStatus: { [Op.or]: [{ [Op.is]: null }, { [Op.notIn]: ['full_return'] }] }
-            },
-            include: [{
-                model: OrderItem,
-                as: 'items',
-                where: { productId }
-            }],
-            transaction: t 
-        });
-
-        if (order) {
-            isVerifiedPurchase = true;
-        } else {
-            orderId = null; // invalid order id given or product not in order
-        }
-    }
-
-    // Enforce purchase requirement if enabled
-    if (features.requirePurchaseForReview && !isVerifiedPurchase) {
-        throw new AppError('FORBIDDEN', 403, 'You must purchase this product and have it delivered before leaving a review');
+      await ReviewImages.retainReplaced(existing, t);
+      await existing.destroy({ transaction: t });
     }
 
     const title = sanitizePlainText(payload.title);
     const body = sanitizePlainText(payload.body);
+    if (!title?.trim() && !body?.trim()) {
+      throw new AppError('VALIDATION_ERROR', 400, 'Enter a review title or body');
+    }
 
-    return Review.create({
+    const created = await Review.create({
       userId,
       productId,
-      orderId,
-      isVerifiedPurchase,
+      orderId: order?.id || null,
+      isVerifiedPurchase: Boolean(order),
       rating: payload.rating,
       title,
       body,
       status: 'pending' // waits admin moderation
     }, { transaction: t });
+    await ReviewImages.attach(created, payload.imageIds, policy, t);
+    return created;
   });
 
   // Audit log outside transaction
@@ -173,12 +167,11 @@ const create = async (userId, slug, payload) => {
   return review;
 };
 
-const list = async (slug, { page, limit, status, search }) => {
+const list = async (slug, { page, limit, status, search, pendingImages }) => {
   let where = {};
   
   if (slug) {
-    const product = await Product.findOne({ where: { slug } });
-    if (!product) throw new AppError('NOT_FOUND', 404, 'Product not found');
+    const product = await findPublicProduct(slug);
     where.productId = product.id;
   }
 
@@ -186,9 +179,9 @@ const list = async (slug, { page, limit, status, search }) => {
   
   if (status) where.status = status;
 
-  let include = [
-    { model: User, attributes: ['id', 'firstName', 'lastName'] },
-    { model: Product, attributes: ['id', 'name'] }
+  const include = [
+    { model: User, attributes: slug ? ['firstName', 'lastName'] : ['id', 'firstName', 'lastName'] },
+    { model: Product, attributes: ['id', 'name'] },
   ];
 
   if (search && !slug) {
@@ -222,13 +215,22 @@ const list = async (slug, { page, limit, status, search }) => {
     };
   }
 
+  if (!slug && pendingImages) {
+    where[Op.and] = sequelize.literal(`EXISTS (
+      SELECT 1 FROM review_images
+      WHERE review_images.review_id = "Review"."id" AND review_images.status = 'pending'
+        AND (review_images.expires_at IS NULL OR review_images.expires_at > NOW())
+    )`);
+  }
+
   const result = await Review.findAndCountAll({
     where,
     limit: lmt,
     offset,
     include,
     subQuery: false,
-    order: [['createdAt', 'DESC']]
+    order: [['createdAt', 'DESC'], ['id', 'DESC']],
+    ...(slug && { attributes: ['id', 'rating', 'title', 'body', 'status', 'isVerifiedPurchase', 'createdAt'] }),
   });
 
   // If no slug, it's likely an admin list, so let's provide status counts
@@ -254,25 +256,26 @@ const list = async (slug, { page, limit, status, search }) => {
   }
 
   return {
-    rows: result.rows,
+    rows: slug && !(await ReviewImages.getPolicy()).enabled
+      ? result.rows
+      : await ReviewImages.withImages(result.rows, { publicOnly: Boolean(slug) }),
     count: result.count,
     counts
   };
 };
 
 const moderate = async (id, status, adminId) => {
-  const { productId, beforeStatus } = await sequelize.transaction(async (t) => {
-    const review = await Review.findByPk(id, { transaction: t });
+  const beforeStatus = await sequelize.transaction(async (t) => {
+    const review = await Review.findByPk(id, { transaction: t, lock: true });
     if (!review) throw new AppError('NOT_FOUND', 404, 'Review not found');
 
     const before = review.toJSON();
+    await ReviewImages.updateReviewVisibility(review, status, t);
     await review.update({ status }, { transaction: t });
 
-    return { productId: review.productId, beforeStatus: before.status };
+    if (status === 'approved' || before.status === 'approved') await refreshProductRating(review.productId, t);
+    return before.status;
   });
-
-  // Refresh the cached avg/count outside the transaction
-  await refreshProductRatingCache(productId);
 
   // Audit log outside transaction
   try {
@@ -300,18 +303,13 @@ const moderate = async (id, status, adminId) => {
 };
 
 const remove = async (id, adminId) => {
-  const productId = await sequelize.transaction(async (t) => {
-    const review = await Review.findByPk(id, { transaction: t });
+  await sequelize.transaction(async (t) => {
+    const review = await Review.findByPk(id, { transaction: t, lock: true });
     if (!review) throw new AppError('NOT_FOUND', 404, 'Review not found');
 
-    const pid = review.productId;
     await review.destroy({ transaction: t });
-
-    return pid;
+    if (review.status === 'approved') await refreshProductRating(review.productId, t);
   });
-
-  // Refresh the cached avg/count outside the transaction
-  await refreshProductRatingCache(productId);
 
   // Audit log outside transaction
   try {
@@ -336,18 +334,25 @@ const remove = async (id, adminId) => {
 };
 
 const getUserReviewForProduct = async (userId, slug) => {
-  const product = await Product.findOne({ where: { slug } });
-  if (!product) return null;
-  return Review.findOne({
+  const product = await findPublicProduct(slug);
+  const review = await Review.findOne({
     where: { userId, productId: product.id },
     include: [
       { model: User, attributes: ['id', 'firstName', 'lastName'] },
       { model: Product, attributes: ['id', 'name'] }
     ]
   });
+  if (!review) return null;
+  if (!(await ReviewImages.getPolicy()).enabled) return review;
+  const [withImages] = await ReviewImages.withImages([review]);
+  return withImages;
 };
 
 module.exports = {
+  findPublicProduct,
+  checkImageUpload,
+  stageImage,
+  getEligibility,
   create,
   list,
   moderate,

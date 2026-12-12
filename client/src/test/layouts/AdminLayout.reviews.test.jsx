@@ -54,8 +54,13 @@ describe('Optional sidebar feature visibility', () => {
     expect(screen.getByRole('link', { name: 'Categories' })).not.toHaveClass('Mui-selected');
   });
 
+  it('keeps the moderation queue available while storefront reviews are disabled', async () => {
+    state.features = { ...state.features, reviews: false };
+    render(view());
+    expect(await screen.findByRole('link', { name: 'Reviews' })).toHaveAttribute('href', '/admin/reviews');
+  });
+
   it.each([
-    ['catalog', 'reviews', 'Reviews'], ['ecommerce', 'reviews', 'Reviews'],
     ['catalog', 'pages', 'Pages'], ['ecommerce', 'pages', 'Pages'],
     ['catalog', 'customers', 'Customers'], ['ecommerce', 'customers', 'Customers'],
   ])('updates pinned links in %s mode when %s changes', (mode, feature, label) => {
