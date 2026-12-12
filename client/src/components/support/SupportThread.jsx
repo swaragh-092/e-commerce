@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { Alert, Button, Paper, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, Paper, Stack, TextField, Typography } from '@mui/material';
 import { statusLabels, supportError, supportWrite } from './supportApi';
 
 export function SupportPager({ page, setPage, more }) {
@@ -9,7 +9,7 @@ export function SupportPager({ page, setPage, more }) {
   </Stack>;
 }
 
-export default function SupportThread({ thread, endpoint, refresh, canReply = true, page, setPage }) {
+export default function SupportThread({ thread, endpoint, refresh, canReply = true, page, setPage, customerView = false, showHeading = true }) {
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -35,14 +35,30 @@ export default function SupportThread({ thread, endpoint, refresh, canReply = tr
   }
 
   return <Stack spacing={2}>
-    <Typography variant="h5" component="h2">{thread.topic}</Typography>
-    <Typography color="text.secondary">{statusLabels[thread.status]} · {thread.id}</Typography>
-    <SupportPager page={page} setPage={setPage} more={thread.messages.length > 50} />
-    {thread.messages.slice(0, 50).reverse().map(message => <Paper key={message.id} variant="outlined" sx={{ p: 2 }}>
-      <Typography variant="subtitle2">{message.actor === 'staff' ? 'Support team' : 'Customer'} · {new Date(message.created_at).toLocaleString()}</Typography>
-      <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{message.body}</Typography>
-    </Paper>)}
-    {canReply && <Stack component="form" onSubmit={reply} spacing={1}>
+    {showHeading && (customerView ? <Box sx={{ borderBottom: 1, borderColor: 'divider', pb: 2.5 }}>
+      <Typography variant="h4" component="h1" sx={{ fontWeight: 700, overflowWrap: 'anywhere', mb: 1.5 }}>{thread.topic}</Typography>
+      <Chip label={statusLabels[thread.status]} size="small" variant="outlined" />
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1, overflowWrap: 'anywhere' }}>Request reference {thread.id}</Typography>
+    </Box> : <>
+      <Typography variant="h5" component="h2">{thread.topic}</Typography>
+      <Typography color="text.secondary">{statusLabels[thread.status]} · {thread.id}</Typography>
+    </>)}
+    {(page > 0 || thread.messages.length > 50) && <SupportPager page={page} setPage={setPage} more={thread.messages.length > 50} />}
+    {thread.messages.slice(0, 50).reverse().map(message => {
+      const isCustomer = message.actor === 'customer';
+      return <Paper key={message.id} variant="outlined" sx={customerView ? {
+        p: { xs: 1.5, sm: 2 }, maxWidth: { xs: '100%', sm: '88%' }, borderRadius: 3,
+        alignSelf: isCustomer ? 'flex-end' : 'flex-start',
+        bgcolor: isCustomer ? 'action.hover' : 'background.paper',
+      } : { p: 2 }}>
+        <Typography variant="subtitle2">{isCustomer ? (customerView ? 'You' : 'Customer') : 'Support team'}</Typography>
+        <Typography sx={{ my: 0.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{message.body}</Typography>
+        <Typography component="time" dateTime={message.created_at} variant="caption" color="text.secondary">
+          {new Date(message.created_at).toLocaleString()}
+        </Typography>
+      </Paper>;
+    })}
+    {canReply && <Stack component="form" onSubmit={reply} spacing={1.5} sx={customerView ? { pt: 2, borderTop: 1, borderColor: 'divider' } : undefined}>
       {error && <Alert severity="error">{error}</Alert>}
       <TextField label="Reply" required value={body} onChange={event => {
         submission.current = null;
