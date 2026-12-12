@@ -39,6 +39,8 @@ export const ADMIN_ROUTE_PERMISSION_MAP = Object.freeze([
   { path: '/admin/seo-overrides', feature: 'seo', permissions: [PERMISSIONS.SETTINGS_READ] },
   { path: '/admin/payment-gateways', permissions: [PERMISSIONS.SETTINGS_READ] },
   { path: '/admin/sale-labels', permissions: [PERMISSIONS.SETTINGS_READ] },
+  { path: '/admin/support', permissions: [PERMISSIONS.SUPPORT_READ] },
+  { path: '/admin/support-settings', permissions: [PERMISSIONS.SETTINGS_MANAGE] },
   { path: '/admin/enquiries', permissions: [PERMISSIONS.ENQUIRIES_READ] },
   { path: '/admin/shipping', permissions: [PERMISSIONS.SETTINGS_MANAGE] },
   // Settings read permission allows view-only access, while notifications manage allows editing.

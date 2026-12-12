@@ -580,4 +580,9 @@ TEMPLATE_VARIABLES.password_reset.push('password_reset_duration');
 TEMPLATE_VARIABLES.email_verification.push('email_verification_duration');
 TEMPLATE_VARIABLES.email_change_verification.push('email_change_verification_duration');
 
+for (const name of ['support_verify', 'support_access', 'support_received', 'support_reply']) {
+  TEMPLATE_VARIABLES[name] = ['thread_url'];
+}
+SAMPLE_VARIABLES.thread_url = '#support';
+
 module.exports = { DEFAULTS, TEMPLATE_VARIABLES, SAMPLE_VARIABLES };

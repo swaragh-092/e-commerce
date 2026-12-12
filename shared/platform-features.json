@@ -1,5 +1,6 @@
 {
   "optional": [
+    { "key": "customerSupport", "label": "Customer Support", "description": "Accept new support requests in Ecommerce and Catalog. Existing conversations stay available when intake is off.", "defaults": { "ecommerce": false, "catalog": false } },
     {
       "key": "giftCards",
       "label": "Digital Gift Cards",

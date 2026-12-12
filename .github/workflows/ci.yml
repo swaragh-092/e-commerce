@@ -56,6 +56,13 @@ jobs:
       - run: npm run lint --if-present
       - run: npm test -- --run
       - run: npm run migrate
+      - name: Verify Support workflows on PostgreSQL
+        env:
+          DB_NAME: support_verify_ci
+        run: |
+          npx sequelize-cli db:create
+          npm run migrate
+          node tests/integration/support.postgres.check.js
       - name: Verify server readiness
         shell: bash
         run: |

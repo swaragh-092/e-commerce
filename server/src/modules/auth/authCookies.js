@@ -84,6 +84,7 @@ module.exports = {
     TRUSTED_DEVICE_COOKIE,
     REMEMBERED_DEVICE_COOKIE,
     clearAuthCookies,
+    getCookieOptions,
     getAccessToken,
     getRefreshToken,
     setAuthCookies,

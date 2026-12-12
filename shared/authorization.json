@@ -53,6 +53,8 @@
     "ROLES_MANAGE": "roles.manage",
     "SYSTEM_ROLES_MANAGE": "system_roles.manage",
     "USERS_ASSIGN_ROLES": "users.assign_roles",
+    "SUPPORT_READ": "support.read",
+    "SUPPORT_MANAGE": "support.manage",
     "ENQUIRIES_READ": "enquiries.read",
     "ENQUIRIES_MANAGE": "enquiries.manage",
     "BRANDS_READ": "brands.read",
@@ -192,6 +194,8 @@
     "system_roles.manage": "Edit system roles (super admin only)",
     "users.assign_roles": "Manage staff accounts and assign roles to users",
     "enquiries.read": "View customer enquiries",
+    "support.read": "Read customer support requests",
+    "support.manage": "Reply to and manage customer support requests",
     "enquiries.manage": "Reply to and manage enquiries",
     "brands.read": "View brands",
     "brands.manage": "Create, edit, and delete brands",
@@ -211,6 +215,7 @@
     "tags.manage": "Create and edit tags assigned to products."
   },
   "implies": {
+    "support.manage": ["support.read"],
     "gift_cards.manage": ["gift_cards.read"],
     "gift_cards.issue": ["gift_cards.read"],
     "gift_cards.refund": ["gift_cards.read"],

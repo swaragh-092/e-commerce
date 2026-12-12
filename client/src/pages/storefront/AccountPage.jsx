@@ -31,6 +31,8 @@ import newsletterService from '../../services/newsletterService';
 import { PERMISSIONS } from '../../utils/permissions';
 import { isReadOnlyStorefrontPreview, storefrontPreviewLink } from '../../utils/previewStorage';
 
+import SupportLink from '../../components/support/SupportLink';
+
 const AccountPage = () => {
     const { user, updateProfile, refreshUser, hasPermission } = useContext(AuthContext);
     const { confirm } = useNotification();
@@ -96,6 +98,10 @@ const AccountPage = () => {
                 </Box>
             </Paper>
             <AccountDownloads key={user.id} />
+            {!isReadOnlyStorefrontPreview && <Box sx={{ mt: 2, display: 'flex', gap: 2, alignItems: 'center' }}>
+                <Button component={Link} to="/account/support">My support requests</Button>
+                <SupportLink placement="account" />
+            </Box>}
             {showSupportInfo && (
                 <Paper sx={{ mt: 3, p: 3, border: '1px solid', borderColor: 'divider' }} elevation={0}>
                     <Typography variant="subtitle1" fontWeight={700} gutterBottom>Need help?</Typography>

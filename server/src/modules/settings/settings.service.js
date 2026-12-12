@@ -580,6 +580,9 @@ const bulkUpdate = async (settingsInput, actingUserId, actingUser = null, option
         ? settingsInput 
         : Object.entries(settingsInput).map(([key, value]) => ({ key, value }));
 
+    if (settingsArray.some(setting => setting.group === 'support')) {
+        throw new AppError('VALIDATION_ERROR', 400, 'Use Support Settings to update the support configuration.');
+    }
     ensureAdvancedSettingsAllowed(settingsArray, actingUser);
     ensureNotificationRecipientsAllowed(settingsArray, actingUser);
     validateOrderSettings(settingsArray);

@@ -17,6 +17,10 @@ const ResetPasswordPage = lazy(() => import('../pages/storefront/ResetPasswordPa
 const VerifyEmailPage = lazy(() => import('../pages/storefront/VerifyEmailPage'));
 const VerifyEmailChangePage = lazy(() => import('../pages/storefront/VerifyEmailChangePage'));
 const OAuthCallbackPage = lazy(() => import('../pages/storefront/OAuthCallbackPage'));
+const HelpPage = lazy(() => import('../pages/storefront/SupportPage').then((module) => ({ default: module.HelpPage })));
+const SupportAccessPage = lazy(() => import('../pages/storefront/SupportPage').then((module) => ({ default: module.SupportAccessPage })));
+const CustomerSupportThread = lazy(() => import('../pages/storefront/SupportPage').then((module) => ({ default: module.CustomerSupportThread })));
+const CustomerSupportList = lazy(() => import('../pages/storefront/SupportPage').then((module) => ({ default: module.CustomerSupportList })));
 const AccountPage = lazy(() => import('../pages/storefront/AccountPage'));
 const MyEnquiriesPage = lazy(() => import('../pages/storefront/MyEnquiriesPage'));
 const AllOrdersPage = lazy(() => import('../pages/storefront/AllOrdersPage/index'));
@@ -111,6 +115,10 @@ export const storefrontRoutes = (
       <Route path="thank-you" element={<EnquiryReceiptPage />} />
     </Route>
 
+    {!isReadOnlyStorefrontPreview && <Route path="help" element={<HelpPage />} />}
+    {!isReadOnlyStorefrontPreview && <Route path="help/access" element={<SupportAccessPage />} />}
+    {!isReadOnlyStorefrontPreview && <Route path="help/requests/:id" element={<CustomerSupportThread />} />}
+
     {/* Auth */}
     <Route path="login" element={<LoginPage />} />
     <Route path="downloads" element={<GuestDownloadsPage />} />
@@ -141,6 +149,7 @@ export const storefrontRoutes = (
     </Route>
     <Route element={<ProtectedRoute />}>
       <Route path="account" element={<RoutedProductRows page="account"><AccountPage /></RoutedProductRows>} />
+      {!isReadOnlyStorefrontPreview && <Route path="account/support" element={<CustomerSupportList />} />}
       <Route path="account/orders/link-guest" element={<LinkGuestOrdersPage />} />
       <Route element={<FeatureRoute feature="orders" />}>
         <Route path="account/orders/:id" element={<StoreOrderDetailPage />} />
