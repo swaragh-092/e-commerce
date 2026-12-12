@@ -67,6 +67,40 @@ describe('Guest order ownership and Shiprocket contact', () => {
         items: [{ snapshotName: 'Item', sku: 'ITEM-1', quantity: 1, unitPrice: 100 }],
     });
 
+    it.each([
+        [undefined, 'Shipping phone number is missing.'],
+        ['12345', 'Shipping phone number must be a valid 10-digit Indian mobile number'],
+    ])('rejects an invalid Shiprocket address before saving fulfillment or deducting stock', async (phone, message) => {
+        const { OrderItem, Payment, Product, ShippingProvider, Fulfillment } = require('../../src/modules');
+        const inventory = require('../../src/modules/inventory/inventory.service');
+        vi.spyOn(sequelize, 'transaction').mockImplementation(callback => callback({}));
+        vi.spyOn(Order, 'findByPk').mockResolvedValue({
+            id: 'order-1', status: 'processing', paymentMethod: 'cod',
+            shippingAddressSnapshot: { ...bookingInput().address, phone },
+        });
+        vi.spyOn(OrderItem, 'findAll').mockResolvedValue([{ id: 'item-1', productId: 'product-1', quantity: 1 }]);
+        vi.spyOn(Payment, 'findOne').mockResolvedValue({ provider: 'cod', status: 'pending_cod' });
+        vi.spyOn(Product, 'findAll').mockResolvedValue([{ id: 'product-1', requiresShipping: true }]);
+        vi.spyOn(ShippingProvider, 'findByPk').mockResolvedValue({ code: 'shiprocket', enabled: true });
+        const create = vi.spyOn(Fulfillment, 'create');
+        const deduct = vi.spyOn(inventory, 'shipDeduct');
+
+        await expect(OrderService.createFulfillment('order-1', {
+            providerId: 'provider-1', items: [{ orderItemId: 'item-1', quantity: 1 }],
+        }, null)).rejects.toMatchObject({ code: 'SHIPROCKET_ADDRESS_INVALID', statusCode: 400, message: expect.stringContaining(message) });
+        expect(create).not.toHaveBeenCalled();
+        expect(deduct).not.toHaveBeenCalled();
+    });
+
+    it('reports each missing Shiprocket field and accepts a +91 mobile number', () => {
+        const provider = new ShiprocketProvider({});
+        expect(provider.validateShippingAddress({})).toEqual([
+            'Shipping address line 1 is missing.', 'Shipping city is missing.', 'Shipping state is missing.',
+            'Shipping PIN code is missing.', 'Shipping phone number is missing.',
+        ]);
+        expect(provider.validateShippingAddress({ ...bookingInput().address, phone: '+91 98765 43210' })).toEqual([]);
+    });
+
     it('sends the real guest contact email when booking Shiprocket', async () => {
         const provider = new ShiprocketProvider({ credentials: { email: 'api@example.com', password: 'test' } });
         vi.spyOn(provider, 'checkShipmentExists').mockResolvedValue(null);

@@ -156,7 +156,7 @@ const processOperation = async (operationId) => {
     } catch (error) {
         const attempts = Number(operation.attempts || 1);
         const message = error.response?.data?.message || error.message;
-        const requiresCorrection = /\bkyc\b|Shiprocket shipment requires address line/i.test(String(message));
+        const requiresCorrection = error.code === 'SHIPROCKET_ADDRESS_INVALID' || /\bkyc\b|Shiprocket shipment requires address line/i.test(String(message));
         const terminal = requiresCorrection || attempts >= Number(operation.maxAttempts || 8);
 
         await sequelize.transaction(async (t) => {

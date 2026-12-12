@@ -2618,38 +2618,6 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
             info.alreadyShipped += qty;
         }
 
-        // Group total deduction by product/variant key
-        const stockDeductions = new Map(); // "productId:variantId" -> total qty to deduct
-        for (const item of items) {
-            const qty  = Number(item.quantity);
-            const info = orderItemMap[item.orderItemId];
-            if (!info?.productId) continue; 
-            if (info.isCombo) continue;
-            
-            const key = `${info.productId}:${info.variantId || ''}`;
-            stockDeductions.set(
-                key,
-                (stockDeductions.get(key) || 0) + qty
-            );
-        }
-
-        // Row-lock each product/variant then perform strict atomic stock deduction
-        for (const [key, qty] of stockDeductions) {
-            const [productId, variantIdStr] = key.split(':');
-            const variantId = variantIdStr || null;
-
-            await InventoryService.shipDeduct({
-                productId,
-                variantId,
-                qty,
-                orderId,
-                metadata: {
-                    reason: 'shipment_created',
-                },
-                transaction: t,
-            });
-        }
-
         // Determine Provider
         let provider = null;
         let adapter = null;
@@ -2710,6 +2678,14 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
         })).filter(i => i.product);
 
         const hasShippableProducts = products.some(p => p.requiresShipping !== false);
+
+        if (hasShippableProducts && provider?.code === 'shiprocket') {
+            const issues = adapter.validateShippingAddress(order.shippingAddressSnapshot || {});
+            if (issues.length) {
+                throw new AppError('SHIPROCKET_ADDRESS_INVALID', 400, `${issues.join(' ')} Use Edit Order to correct the shipping address before booking Shiprocket.`);
+            }
+        }
+
 
         const orderParcelPlan = Array.isArray(order.shippingSnapshot?.parcelPlan) ? order.shippingSnapshot.parcelPlan : [];
         if (orderParcelPlan.length > 1) {
@@ -2829,6 +2805,38 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
 
         // Create the fulfillment record
         ensureValidShipmentTransition(SHIPMENT_DEFAULT_STATUS, finalStatus);
+        // Group total deduction by product/variant key
+        const stockDeductions = new Map(); // "productId:variantId" -> total qty to deduct
+        for (const item of items) {
+            const qty  = Number(item.quantity);
+            const info = orderItemMap[item.orderItemId];
+            if (!info?.productId) continue;
+            if (info.isCombo) continue;
+
+            const key = `${info.productId}:${info.variantId || ''}`;
+            stockDeductions.set(
+                key,
+                (stockDeductions.get(key) || 0) + qty
+            );
+        }
+
+        // Row-lock each product/variant then perform strict atomic stock deduction
+        for (const [key, qty] of stockDeductions) {
+            const [productId, variantIdStr] = key.split(':');
+            const variantId = variantIdStr || null;
+
+            await InventoryService.shipDeduct({
+                productId,
+                variantId,
+                qty,
+                orderId,
+                metadata: {
+                    reason: 'shipment_created',
+                },
+                transaction: t,
+            });
+        }
+
         const fulfillment = await Fulfillment.create({
             orderId,
             trackingNumber: awbCode,
