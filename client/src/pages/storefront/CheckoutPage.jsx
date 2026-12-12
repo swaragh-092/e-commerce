@@ -1,3 +1,4 @@
+import shippingPhone from '../../../../shared/shipping-phone.json';
 import React, { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import {
     Box, Container, Typography, Button, Divider, Paper, TextField,
@@ -40,6 +41,18 @@ import { getBadgeChipProps, getFormControlSize, getFormControlSx } from '../../u
 
 import { calculateTaxSummary } from '../../utils/gst';
 
+
+const shippingMobilePattern = new RegExp(shippingPhone.mobilePattern);
+const shippingPhoneCharacters = new RegExp(shippingPhone.allowedCharactersPattern);
+
+const getShippingPhoneError = (value) => {
+    const phone = String(value ?? '').trim();
+    if (!phone) return shippingPhone.missingMessage;
+    if (!shippingPhoneCharacters.test(phone) || !shippingMobilePattern.test(phone.replace(/\D/g, ''))) {
+        return shippingPhone.invalidMessage;
+    }
+    return '';
+};
 
 const EMPTY_ADDR = {
     label: '', fullName: '', phone: '',
@@ -326,7 +339,7 @@ const CheckoutPage = () => {
     const [addrDialog, setAddrDialog] = useState({ open: false, mode: 'add', addrId: null, form: EMPTY_ADDR, saving: false, errors: {} });
     const openAddAddrDialog = () =>
         setAddrDialog({ open: true, mode: 'add', addrId: null, form: { ...EMPTY_ADDR }, saving: false, errors: {} });
-    const openEditAddrDialog = (addr) =>
+    const openEditAddrDialog = (addr, phoneError = '') =>
         setAddrDialog({
             open: true, mode: 'edit', addrId: addr.id, saving: false,
             form: {
@@ -337,23 +350,29 @@ const CheckoutPage = () => {
                 isDefault: !!addr.isDefault,
                 gstin: addr.gstin || '',
             },
-            errors: {},
+            errors: phoneError ? { phone: phoneError } : {},
         });
     const setAddrField = (field, val) =>
         setAddrDialog((s) => ({ ...s, form: { ...s.form, [field]: val } }));
 
     const handleAddrSave = async () => {
         const { mode, addrId, form } = addrDialog;
+        const phoneError = getShippingPhoneError(form.phone);
+        if (phoneError) {
+            setAddrDialog((state) => ({ ...state, errors: { ...state.errors, phone: phoneError } }));
+            return;
+        }
+        const addressPayload = { ...form, phone: form.phone.replace(/\D/g, '') };
         setAddrDialog((s) => ({ ...s, saving: true, errors: {} }));
         try {
             let saved;
             if (mode === 'add' || !user) {
                 saved = await userService.createAddress({
-                    ...form,
+                    ...addressPayload,
                     ...(!user ? { sessionId: getSessionId() } : {}),
                 });
             } else {
-                saved = await userService.updateAddress(addrId, form);
+                saved = await userService.updateAddress(addrId, addressPayload);
             }
             if (user) {
                 const list = await userService.getAddresses();
@@ -438,6 +457,7 @@ const CheckoutPage = () => {
 
     const shippingMethod = settings?.shipping?.method || 'flat_rate';
     const freeThreshold = parseFloat(settings?.shipping?.freeThreshold ?? 0);
+    const shippingPhoneError = selectedAddress ? getShippingPhoneError(selectedAddress.phone) : '';
     const shippingCost = hasPhysicalItems ? Number(shippingQuote?.shippingCost ?? 0) : 0;
 
     const shippingDiscount = couponResult?.freeShipping ? shippingCost : Number(couponResult?.shippingDiscount || 0);
@@ -491,8 +511,9 @@ const CheckoutPage = () => {
         (typeof shippingError === 'string' && shippingError.toLowerCase().includes('temporarily')));
 
     useEffect(() => {
-        if (!hasPhysicalItems || !selectedAddressId || items.length === 0) {
+        if (!hasPhysicalItems || !selectedAddressId || shippingPhoneError || items.length === 0) {
             setShippingQuote(null);
+            setShippingLoading(false);
             setShippingError('');
             setShippingErrorStatus(null);
             setShippingErrorCode(null);
@@ -556,7 +577,7 @@ const CheckoutPage = () => {
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [selectedAddressId, checkoutSessionId, paymentMethod, couponCode, couponResult, appliedCouponCodes, itemSignature, isBuyNowFlow, buyNowItem, shippingRetryTrigger]);
+    }, [selectedAddressId, shippingPhoneError, hasPhysicalItems, checkoutSessionId, paymentMethod, couponCode, couponResult, appliedCouponCodes, itemSignature, isBuyNowFlow, buyNowItem, shippingRetryTrigger]);
 
     useEffect(() => {
         if (!shippingQuote?.expiresAt || !shippingQuote?.quoteId) return undefined;
@@ -589,8 +610,10 @@ const CheckoutPage = () => {
                     if (parsed && parsed.id) {
                         setAddresses([parsed]);
                         setSelectedAddressId(parsed.id);
-                        setCompletedSections([1]);
-                        setActiveSection(couponsEnabled ? 2 : 3);
+                        if (!getShippingPhoneError(parsed.phone)) {
+                            setCompletedSections([1]);
+                            setActiveSection(couponsEnabled ? 2 : 3);
+                        }
                     }
                 } catch (_) {}
             }
@@ -605,8 +628,10 @@ const CheckoutPage = () => {
                 const autoSelected = def || list[0];
                 if (autoSelected) {
                     setSelectedAddressId(autoSelected.id);
-                    setCompletedSections([1]);
-                    setActiveSection(couponsEnabled ? 2 : 3);
+                    if (!getShippingPhoneError(autoSelected.phone)) {
+                        setCompletedSections([1]);
+                        setActiveSection(couponsEnabled ? 2 : 3);
+                    }
                 }
             })
             .catch(() => {})
@@ -979,7 +1004,14 @@ const CheckoutPage = () => {
                                     Add a new address
                                 </Button>
 
-                                {selectedAddressId && shippingVisible && (
+                                {shippingPhoneError && (
+                                    <Alert severity="warning" sx={{ mb: 2 }} action={
+                                        <Button color="inherit" size="small" onClick={() => openEditAddrDialog(selectedAddress, shippingPhoneError)}>
+                                            Edit phone
+                                        </Button>
+                                    }>{shippingPhoneError}</Alert>
+                                )}
+                                {selectedAddressId && !shippingPhoneError && shippingVisible && (
                                     <Box sx={{ mb: 2 }}>
                                         {shippingLoading ? (
                                             <Alert severity="info" icon={<CircularProgress size={16} />}>
@@ -997,7 +1029,7 @@ const CheckoutPage = () => {
                                 <Box>
                                     <Button
                                         variant="contained"
-                                        disabled={!selectedAddressId || shippingLoading || !shippingQuote?.quoteId || shippingQuote?.serviceable === false}
+                                        disabled={!selectedAddressId || Boolean(shippingPhoneError) || shippingLoading || !shippingQuote?.quoteId || shippingQuote?.serviceable === false}
                                         aria-describedby={hasShippingIssue ? 'checkout-shipping-error' : undefined}
                                         onClick={() => completeSection(1, couponsEnabled ? 2 : 3)}
                                         sx={{ px: 4 }}
@@ -1437,7 +1469,7 @@ const CheckoutPage = () => {
                                 size="large"
                                 aria-describedby={hasShippingIssue ? 'checkout-shipping-error' : undefined}
                                 onClick={handlePlaceOrder}
-                                disabled={placing || (!user && guestCheckoutEnabled === false) || (hasPhysicalItems && (shippingLoading || !shippingQuote?.quoteId || shippingQuote?.serviceable === false || !selectedAddressId)) || activeSection !== 3}
+                                disabled={placing || (!user && guestCheckoutEnabled === false) || (hasPhysicalItems && (shippingPhoneError || shippingLoading || !shippingQuote?.quoteId || shippingQuote?.serviceable === false || !selectedAddressId)) || activeSection !== 3}
                                 sx={{
                                     py: 1.5,
                                     fontSize: 16,

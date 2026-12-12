@@ -1049,7 +1049,21 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
               {orderItems.map((oi) => {
                 const shipped = getDispatchedQuantity(oi);
                 const remaining = oi.quantity - shipped;
-                if (remaining <= 0) return null;
+                const failedAllocation = (oi.shipmentItems || []).filter(({ shipment }) => (
+                  shipment?.status && shipment.status !== 'cancelled' && shipment.providerState === 'failed'
+                )).reduce((total, row) => total + Number(row.quantity || 0), 0);
+                if (remaining <= 0 && !failedAllocation) return null;
+                if (remaining <= 0) {
+                  return (
+                    <TableRow key={oi.id}>
+                      <TableCell>{oi.snapshotName}<Typography variant="caption" display="block" color="warning.main">
+                        Held by a failed carrier booking. To correct the address, cancel that shipment under Shipments / Sub-Orders, then use Edit Order.
+                      </Typography></TableCell>
+                      <TableCell align="right">0</TableCell>
+                      <TableCell align="right">—</TableCell>
+                    </TableRow>
+                  );
+                }
 
                 return (
                   <TableRow key={oi.id}>
@@ -1057,7 +1071,11 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
                       <Typography variant="body2" fontWeight={500}>{oi.snapshotName}</Typography>
                       <Typography variant="caption" color="text.secondary">{oi.snapshotSku || oi.variant?.sku}</Typography>
                     </TableCell>
-                    <TableCell align="right">{remaining}</TableCell>
+                    <TableCell align="right">{remaining}{failedAllocation > 0 && (
+                      <Typography variant="caption" display="block" color="warning.main">
+                        {failedAllocation} held by a failed carrier booking
+                      </Typography>
+                    )}</TableCell>
                     <TableCell align="right">
                       <TextField
                         type="number"

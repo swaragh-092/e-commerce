@@ -1,0 +1,6 @@
+{
+  "mobilePattern": "^(?:91)?[6-9]\\d{9}$",
+  "allowedCharactersPattern": "^[+\\d()\\s-]+$",
+  "missingMessage": "Shipping phone number is missing.",
+  "invalidMessage": "Shipping phone number must be a valid 10-digit Indian mobile number, optionally prefixed with +91."
+}
