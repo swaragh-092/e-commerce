@@ -73,6 +73,7 @@ const NotificationService = require('../notification/notification.service');
 const InventoryService = require('../inventory/inventory.service');
 const DigitalDownloadService = require('../digitalDownload/digitalDownload.service');
 const { normalizeDateOnly, isDateOnOrAfter } = require('./orderDate.utils');
+const { adminCancellationReasonSchema } = require('./order.validation');
 
 const { getPagination } = require('../../utils/pagination');
 const { ACTIONS, ENTITIES } = require('../../config/constants');
@@ -3101,7 +3102,14 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
 };
 
 
-const updateStatus = async (id, status, actingUserId, auditContext = null) => {
+const updateStatus = async (id, status, actingUserId, auditContext = null, cancellationReason) => {
+    const isCancellation = status === 'cancelled';
+    let cancellationMetadata;
+    if (isCancellation) {
+        const { error, value } = adminCancellationReasonSchema.validate(cancellationReason);
+        if (error) throw new AppError('VALIDATION_ERROR', 400, error.message);
+        cancellationMetadata = { cancellationReason: value };
+    }
     let orderRecord, beforeStatus, eventBuffer = [];
 
     await sequelize.transaction(async (t) => {
@@ -3112,6 +3120,7 @@ const updateStatus = async (id, status, actingUserId, auditContext = null) => {
         if (!order) throw new AppError('NOT_FOUND', 404, 'Order not found');
 
         beforeStatus = order.status;
+        if (isCancellation && beforeStatus === status) return;
         if (status === 'refunded') {
             throw new AppError('VALIDATION_ERROR', 400, 'Use the refund action so payment state and audit metadata stay consistent');
         }
@@ -3141,7 +3150,7 @@ const updateStatus = async (id, status, actingUserId, auditContext = null) => {
                 'Online orders can move to processing only after payment is completed'
             );
         }
-        if (status === 'cancelled') {
+        if (isCancellation) {
             const activeShipmentCount = await Shipment.count({
                 where: { orderId: order.id, status: { [Op.ne]: 'cancelled' } },
                 transaction: t,
@@ -3149,9 +3158,6 @@ const updateStatus = async (id, status, actingUserId, auditContext = null) => {
             if (activeShipmentCount > 0) {
                 throw new AppError('VALIDATION_ERROR', 400, 'Cannot cancel an order after shipment has been created');
             }
-        }
-
-        if (status === 'cancelled') {
             eventBuffer = await releaseOrderReservationsAndCoupons(order, t);
         }
         await order.update({ status }, { transaction: t });
@@ -3163,6 +3169,7 @@ const updateStatus = async (id, status, actingUserId, auditContext = null) => {
             fromStatus: beforeStatus,
             toStatus: status,
             changedBy: actingUserId,
+            metadata: cancellationMetadata,
             transaction: t,
         });
 
@@ -3188,7 +3195,7 @@ const updateStatus = async (id, status, actingUserId, auditContext = null) => {
                     }
                 }, { transaction: t });
             }
-        } else if (status === 'cancelled') {
+        } else if (isCancellation) {
             if (payment && isPaymentSettled(payment.status, payment.provider)) {
                 await addOrderHistoryEvent({
                     orderId: order.id,
@@ -3230,6 +3237,10 @@ const updateStatus = async (id, status, actingUserId, auditContext = null) => {
         });
     });
 
+    if (isCancellation && beforeStatus === status) {
+        return Order.findByPk(id, { include: HEAVY_ORDER_INCLUDE });
+    }
+
     // Emit events after commit
     eventBuffer.forEach(evt => events.emit(evt.name, evt.payload));
 
@@ -3239,7 +3250,7 @@ const updateStatus = async (id, status, actingUserId, auditContext = null) => {
         newStatus: status
     });
 
-    if (status === 'cancelled') {
+    if (isCancellation) {
         try {
             const user = await User.findByPk(orderRecord.userId, {
                 include: [{ model: UserProfile, as: 'profile', required: false }],
@@ -3249,7 +3260,7 @@ const updateStatus = async (id, status, actingUserId, auditContext = null) => {
                 customer_email: user?.email || '',
                 order_number: orderRecord.orderNumber,
                 order_id: orderRecord.id,
-                cancel_reason: 'Order cancelled by admin',
+                cancel_reason: cancellationMetadata.cancellationReason,
                 order_total: orderRecord.total,
             };
             await NotificationService.sendToUser('order_cancelled', ['email', 'sms', 'whatsapp'], user, variables, orderRecord.id);

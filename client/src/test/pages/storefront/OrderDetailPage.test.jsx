@@ -51,11 +51,14 @@ const mount = (user, orderData = order) => {
 beforeEach(() => {
   vi.clearAllMocks();
   orderService.getMyOrderTracking.mockResolvedValue(null);
-  orderService.cancelOrder.mockResolvedValue({});
 });
 
 describe('Storefront order cancellation', () => {
   it('lets a staff member cancel their own eligible order', async () => {
+    orderService.cancelOrder.mockResolvedValue({ data: {
+      status: 'cancelled',
+      statusHistory: [{ statusGroup: 'order', toStatus: 'cancelled', metadata: { cancellationReason: 'I changed my mind' } }],
+    } });
     mount(staff);
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }));
     const dialog = await screen.findByRole('dialog');
@@ -66,6 +69,30 @@ describe('Storefront order cancellation', () => {
     expect(orderService.cancelOrder).toHaveBeenCalledWith(order.id, { reason: 'changed_mind', reasonDetails: '' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Cancel order' })).not.toBeInTheDocument();
+    expect(screen.getByText('I changed my mind')).toBeInTheDocument();
+  });
+
+  it('shows the saved cancellation reason when the customer opens a cancelled order', async () => {
+    const cancellationReason = 'The item is no longer available.';
+    mount(customer, {
+      ...order,
+      userId: customer.id,
+      status: 'cancelled',
+      statusHistory: [
+        { statusGroup: 'shipment', toStatus: 'cancelled', metadata: { cancellationReason: 'Carrier cancelled the shipment.' } },
+        { statusGroup: 'order', toStatus: 'cancelled', metadata: { cancellationReason } },
+      ],
+    });
+
+    const reason = await screen.findByText(cancellationReason);
+    expect(reason.closest('[role="alert"]')).toHaveTextContent('Cancellation reason');
+    expect(screen.queryByText('Carrier cancelled the shipment.')).not.toBeInTheDocument();
+  });
+
+  it('opens older cancelled orders without a saved reason', async () => {
+    mount(customer, { ...order, userId: customer.id, status: 'cancelled' });
+    expect(await screen.findAllByText('Cancelled')).not.toHaveLength(0);
+    expect(screen.queryByText('Cancellation reason')).not.toBeInTheDocument();
   });
 
   it('shows cancellation for a customer viewing their own eligible order', async () => {
