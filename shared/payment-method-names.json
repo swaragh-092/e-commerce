@@ -1,0 +1,7 @@
+{
+  "razorpay": "Razorpay",
+  "stripe": "Stripe",
+  "payu": "PayU",
+  "cashfree": "Cashfree",
+  "cod": "Cash on Delivery"
+}

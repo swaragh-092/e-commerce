@@ -11,9 +11,8 @@ const { parseSchemaOverride } = require('../seo/schemaOverride');
 const { isBrandVisible, stripBrandFields, assertBrandFilterAllowed } = require('../../utils/brandVisibility');
 const { getPopulatedCategoryIds } = require('./category.visibility');
 
-// ProductVariant has no salePrice column. Product-level sale rules are
-// applied by serializeProductPricing after the query returns.
-const CATEGORY_PRODUCT_VARIANT_ATTRIBUTES = ['id', 'price', 'stockQty', 'reservedQty', 'isActive'];
+// The product serializer computes the effective price from the variant discount and product sale rules.
+const CATEGORY_PRODUCT_VARIANT_ATTRIBUTES = ['id', 'price', 'variantDiscountPercent', 'stockQty', 'reservedQty', 'isActive'];
 
 const getLabelPresets = () => getSaleLabels().catch(() => []);
 

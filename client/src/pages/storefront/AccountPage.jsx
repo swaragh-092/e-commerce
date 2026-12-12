@@ -279,6 +279,11 @@ const AddressesTab = () => {
     const openEdit = (addr) => { setEditing(addr); setForm({ ...addr, phone: addr.phone ?? '' }); setValidationErrors({}); setDialogOpen(true); };
 
     const handleSave = async () => {
+        if (!form.phone.trim()) {
+            setValidationErrors((errors) => ({ ...errors, phone: 'Phone number is required' }));
+            return;
+        }
+
         setSaving(true);
         setValidationErrors({});
         try {

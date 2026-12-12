@@ -44,6 +44,7 @@ import { useCurrency, useFeature } from '../../hooks/useSettings';
 import { PAYMENT_SETTLED_STATUSES } from '../../utils/constants';
 import ShipmentTrackingTimeline from '../../components/orders/order-detail/ShipmentTrackingTimeline';
 import { getProductImageUrl, getTaxRows } from '../../components/orders/order-detail/orderDetailUtils';
+import OrderItemVariantLabel from '../../components/orders/order-detail/OrderItemVariantLabel';
 import { formatDateOnly, formatDateTime } from '../../utils/dates';
 import { getOrderById, updateOrderStatus, updateOrderContactEmail, updateOrderDetails, createFulfillment, updateFulfillmentStatus, updateShipment, retryShippingOperation, confirmCodPayment, getShippingProviders, addOrderNote, updateReturnStatus, processRefund } from '../../services/adminService';
 import { getSettingsGroup } from '../../services/settingsService';
@@ -1749,18 +1750,7 @@ const OrderDetailPage = () => {
                   <Typography variant="caption" color="text.secondary">
                     SKU: {item.snapshotSku || item.variant?.sku || '—'}
                   </Typography>
-                  {item.variantInfo && (
-                    <Typography variant="caption" display="block" color="text.secondary">
-                      {Object.entries(item.variantInfo)
-                        .filter(([key]) => ![
-                          'id', 'productId', 'variantId', 'orderId', 'sku', 'price', 
-                          'isActive', 'stockQty', 'createdAt', 'updatedAt', 'deletedAt', 
-                          'sortOrder', 'version', 'isDefault'
-                        ].includes(key))
-                        .map(([key, value]) => `${key}: ${value}`)
-                        .join(', ')}
-                    </Typography>
-                  )}
+                  <OrderItemVariantLabel item={item} />
                   <Typography variant="caption" display="block" color="text.secondary">
                     Qty: {item.quantity}
                   </Typography>

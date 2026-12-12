@@ -645,17 +645,20 @@ const ProductDetailPage = () => {
         specifications: displayAttributes.length > 0 && (
              <>
                  <Typography variant="h6" component="h2" fontWeight={900} gutterBottom>{editorialDetails ? 'Characteristics' : 'Specifications'}</Typography>
-                 <Box sx={{ display: 'grid', gap: 1.25 }}>
-                     {displayAttributes.map((attributeRow) => {
-                         const label = attributeRow.displayLabel;
-                         const value = attributeRow.displayValue;
-                         if (!label || !value) {
-                             return null;
-                         }
-
-                         return (
+                 {editorialDetails && isComposedProduct ? (
+                     <dl className="editorial-product-characteristics">
+                         {displayAttributes.map(({ id, displayLabel, displayValue }) => (
+                             <div key={id}>
+                                 <dt>{displayLabel}</dt>
+                                 <dd>{displayValue}</dd>
+                             </div>
+                         ))}
+                     </dl>
+                 ) : (
+                     <Box sx={{ display: 'grid', gap: 1.25 }}>
+                         {displayAttributes.map(({ id, displayLabel, displayValue }) => (
                              <Box
-                                 key={attributeRow.id}
+                                 key={id}
                                  sx={{
                                      display: 'grid',
                                      gridTemplateColumns: { xs: '1fr', sm: '180px 1fr' },
@@ -665,12 +668,12 @@ const ProductDetailPage = () => {
                                      borderColor: 'divider',
                                  }}
                              >
-                                 <Typography variant="body2" color="text.secondary">{label}</Typography>
-                                 <Typography variant="body2" fontWeight={500}>{value}</Typography>
+                                 <Typography variant="body2" color="text.secondary">{displayLabel}</Typography>
+                                 <Typography variant="body2" fontWeight={500}>{displayValue}</Typography>
                              </Box>
-                         );
-                     })}
-                 </Box>
+                         ))}
+                     </Box>
+                 )}
              </>
           ),
 
@@ -801,7 +804,6 @@ const ProductDetailPage = () => {
         const returnPath = getStorefrontHref(location.state?.fromCatalog);
         const backTo = returnPath && /^\/(products|search|category\/[^/?#]+)(?:[?#]|$)/.test(returnPath) ? returnPath : '/products';
         const backLabel = backTo.startsWith('/search') ? 'Back to search results' : 'Back to products';
-        const highlightAttributes = editorialDetails ? displayAttributes.filter(({ displayLabel, displayValue }) => displayLabel && displayValue).slice(0, 6) : [];
         const order = ReactProductPage && orderedDetails ? getProductDetailsOrder(productInfo, THEMED_PRODUCT_DETAILS_FLOW) : null;
         const detailStart = order?.findIndex(key => key === 'description' || key === 'specifications');
         const firstDetail = detailStart >= 0 ? detailStart : order?.length;
@@ -829,12 +831,6 @@ const ProductDetailPage = () => {
                 : <>{content['before-options']}{content.variants}{content.price}{content.purchase}</>,
             'product-details': <>
                 {content['before-specifications']}
-                {highlightAttributes.length > 0 && <section className="editorial-product-highlights" aria-label="At a glance">
-                    <Typography component="h2" variant="subtitle1">At a glance</Typography>
-                    <dl>{highlightAttributes.map(({ id, displayLabel, displayValue }) => (
-                        <div key={id}><dt>{displayLabel}</dt><dd>{displayValue}</dd></div>
-                    ))}</dl>
-                </section>}
                 {editorialDetails ? <div className="editorial-product-information">
                     {content.specifications && <section>{content.specifications}</section>}
                     {content.description && <section>{content.description}</section>}

@@ -102,6 +102,33 @@ describe('populated storefront categories', () => {
   });
 });
 
+describe('category product pricing', () => {
+  it('serializes base variant prices and variant discounts from the listing query', async () => {
+    mockCategories();
+    vi.spyOn(Category, 'findOne').mockResolvedValue(modelRows()[0]);
+    vi.spyOn(Product, 'findOne').mockResolvedValue({ min: 190, max: 190 });
+    const variants = [
+      { id: 'regular', price: 100, stockQty: 2, reservedQty: 0, isActive: true },
+      { id: 'discounted', price: 125, variantDiscountPercent: 20, stockQty: 2, reservedQty: 0, isActive: true },
+    ];
+    vi.spyOn(Product, 'findAndCountAll').mockImplementation(async ({ include }) => {
+      const { attributes } = include.find(({ as }) => as === 'variants');
+      return { count: variants.length, rows: variants.map((variant) => ({
+        id: `product-${variant.id}`,
+        type: 'variable',
+        price: 190,
+        variants: [Object.fromEntries(attributes.map((attribute) => [attribute, variant[attribute]]))],
+      })) };
+    });
+
+    const listing = await categoriesService.getCategoryWithProducts('fruit');
+    expect(listing.products.map(({ variants: [variant] }) => variant)).toMatchObject([
+      { unitPrice: 100, regularPrice: 100 },
+      { unitPrice: 100, regularPrice: 125, discountPercent: 20 },
+    ]);
+  });
+});
+
 describe('public category menus', () => {
   const menu = { id: 'populated-menu', items: [
     { id: 'home', menuId: 'populated-menu', label: 'Home', targetType: 'custom_url', url: '/', sortOrder: 0 },
