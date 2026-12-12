@@ -1,3 +1,4 @@
+import { hasLegacyDeliveryReport } from '../../../utils/orderHelpers';
 import { getMediaUrl } from '../../../utils/media';
 import {
   getShipmentStatusColor,
@@ -316,7 +317,7 @@ export const buildProductTrackingItems = ({ orderItems, fulfillments, order, pay
     } else if (deliveredQuantity >= totalQuantity && totalQuantity > 0) {
       productStatus = 'delivered';
     } else if (relatedFulfillments.length === 0 && order?.status !== 'cancelled'
-      && ((order?.orderShippingStatus || order?.shipmentStatus) === 'delivered' || order?.status === 'closed')
+      && ((order?.orderShippingStatus || order?.shipmentStatus) === 'delivered' || order?.status === 'closed' || hasLegacyDeliveryReport(order))
       && !order?.shippingAddressSnapshot?.downloadOnly && !item.unlimitedStock) {
       productStatus = 'delivery_reported';
     } else if (!paymentSettled && !isCod) {
