@@ -33,6 +33,13 @@ it('publishes the first in-stock active variant in catalogue order, even with pr
 
 describe('Product Pricing & Variant Sale Logic', () => {
   describe('P0: Variant products sale price calculations', () => {
+    it('uses different explicit variant discounts without stacking the product sale', () => {
+      const product = { price: 100, salePrice: 80 };
+      expect(getVariantUnitPrice(product, { price: 100, variantDiscountPercent: 15 })).toBe(85);
+      expect(getVariantUnitPrice(product, { price: 100, variantDiscountPercent: 10 })).toBe(90);
+      expect(getVariantUnitPrice(product, { price: 100, variantDiscountPercent: null })).toBe(80);
+    });
+
     it('applies product sale discount to variant with same MRP', () => {
       const product = { price: 100, salePrice: 80 };
       const variant = { price: 100 };

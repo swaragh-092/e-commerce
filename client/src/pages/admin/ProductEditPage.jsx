@@ -382,30 +382,21 @@ const ProductEditPage = () => {
       setProductLoading(!isNew);
       setProductLoadError(false);
       try {
-        const catRes = await getCategoryTree();
+        const [catRes, brandRes, labelsRes, prodRes] = await Promise.all([
+          getCategoryTree(),
+          brandsEnabled ? brandService.getBrands({ limit: 100, isActive: 'true' }) : null,
+          getSaleLabels().catch((error) => {
+            console.error('Failed to load sale labels', error);
+            return null;
+          }),
+          !isNew ? getProductById(id) : null,
+        ]);
         if (!active) return;
         setCategories(catRes?.data || []);
-
-        if (brandsEnabled) {
-          const brandRes = await brandService.getBrands({ limit: 100, isActive: 'true' });
-          if (!active) return;
-          setBrands(brandRes?.data?.data || []);
-        } else {
-          setBrands([]);
-        }
-
-        try {
-          const labelsRes = await getSaleLabels();
-          if (!active) return;
-          const fetchedLabels = labelsRes.data?.data || [];
-          setSaleLabels(fetchedLabels.filter(l => l.isActive));
-        } catch (e) {
-          console.error('Failed to load sale labels', e);
-        }
+        setBrands(brandRes?.data?.data || []);
+        setSaleLabels((labelsRes?.data?.data || []).filter((label) => label.isActive));
 
         if (!isNew) {
-          const prodRes = await getProductById(id);
-          if (!active) return;
           if (!prodRes?.data) throw new Error('Product not found');
           if (prodRes?.data) {
             const p = prodRes.data;
@@ -1427,7 +1418,7 @@ const ProductEditPage = () => {
                             borderRadius: 2,
                             borderColor: img.isPrimary ? 'primary.main' : 'divider',
                             borderWidth: img.isPrimary ? 2 : 1,
-                            '&:hover .image-actions': { opacity: 1 },
+                            '&:hover .image-actions, &:focus-within .image-actions': { opacity: 1 },
                           }}
                         >
                           <Box
@@ -1457,7 +1448,7 @@ const ProductEditPage = () => {
                               alignItems: 'center',
                               justifyContent: 'center',
                               gap: 1,
-                              opacity: 0,
+                              opacity: { xs: 1, md: 0 },
                               transition: 'opacity 0.2s',
                             }}
                           >
@@ -1465,6 +1456,8 @@ const ProductEditPage = () => {
                               <IconButton
                                 size="small"
                                 sx={{ bgcolor: 'background.paper', '&:hover': { bgcolor: 'primary.50' } }}
+                                aria-label={img.isPrimary ? 'Primary image' : 'Set as primary image'}
+                                aria-pressed={Boolean(img.isPrimary)}
                                 onClick={() => handleSetPrimaryImage(index)}
                                 color={img.isPrimary ? 'warning' : 'default'}
                                 disabled={!canSaveProduct}

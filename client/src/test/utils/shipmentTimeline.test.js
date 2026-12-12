@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getShipmentTimeline } from '../../components/orders/order-detail/orderDetailUtils';
+import { buildProductTrackingItems, getShipmentTimeline } from '../../components/orders/order-detail/orderDetailUtils';
 
 describe('parcel tracking history', () => {
   it('combines carrier scans and staff history without repeating the same status update', () => {
@@ -23,4 +23,14 @@ describe('parcel tracking history', () => {
       .toBe('2026-10-05T09:00:00Z');
     expect(getShipmentTimeline({})).toEqual([]);
   });
+});
+
+it('distinguishes order-level delivery from verified item quantities for legacy orders', () => {
+  const [item] = buildProductTrackingItems({
+    orderItems: [{ id: 'item', quantity: 2 }],
+    fulfillments: [],
+    order: { orderShippingStatus: 'delivered' },
+    payment: { status: 'paid' },
+  });
+  expect(item).toMatchObject({ status: 'delivery_reported', currentStep: 'delivered', deliveredQuantity: 0 });
 });

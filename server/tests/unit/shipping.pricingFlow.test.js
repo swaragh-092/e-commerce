@@ -59,6 +59,30 @@ describe('Customer delivery policies through quote creation and order validation
     });
     afterEach(() => vi.restoreAllMocks());
 
+    it('renews an expired quote without changing the original quote ID or reusing another owner’s quote', async () => {
+        const first = await ShippingService.createQuote('user-1', payload);
+        const expired = { ...savedQuote, expiresAt: new Date(0) };
+        vi.mocked(ShippingQuote.findOne)
+            .mockResolvedValueOnce(expired)
+            .mockResolvedValueOnce(null);
+        const retire = vi.spyOn(ShippingQuote, 'update').mockResolvedValue([1]);
+        vi.mocked(ShippingQuote.create).mockImplementation(async (values) => {
+            savedQuote = { ...values, id: 'quote-renewed' };
+            return savedQuote;
+        });
+
+        const renewed = await ShippingService.createQuote('user-1', payload);
+        expect(first.quoteId).toBe(expired.id);
+        expect(renewed.quoteId).toBe('quote-renewed');
+        expect(retire).toHaveBeenCalledWith(
+            { idempotencyKey: expect.not.stringMatching(expired.idempotencyKey) },
+            { where: expect.objectContaining({ id: expired.id, userId: 'user-1', idempotencyKey: expired.idempotencyKey }) },
+        );
+        expect(savedQuote.idempotencyKey).toBe(expired.idempotencyKey);
+        await ShippingService.createQuote('user-2', payload);
+        expect(savedQuote.idempotencyKey).not.toBe(expired.idempotencyKey);
+    });
+
     it.each([['standard', 50, 9], ['rules', 70, 12.6], ['carrier', 120, 21.6]])(
         '%s keeps its own customer fee and accepts the fresh quote at order validation', async (mode, fee, tax) => {
             settings['shipping.pricingMode'] = mode;

@@ -89,6 +89,12 @@ const getCanonicalVariantPricing = (product, variant, referenceDate) => {
     return { regularPrice: fallback, unitPrice: fallback };
   }
 
+  const variantDiscount = Number(variant.variantDiscountPercent);
+  if (rawVariantPrice > 0 && variantDiscount > 0 && variantDiscount < 100) {
+    const unitPrice = Math.max(0.01, Math.round(Math.round(rawVariantPrice * 100) * (100 - variantDiscount) / 100) / 100);
+    return { regularPrice: rawVariantPrice, unitPrice };
+  }
+
   const discountAmount = getParentDiscountAmount(product, referenceDate);
   if (discountAmount <= 0) {
     return { regularPrice: rawVariantPrice, unitPrice: rawVariantPrice };

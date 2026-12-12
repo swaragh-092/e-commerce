@@ -155,8 +155,9 @@ const processOperation = async (operationId) => {
         return { success: true, operationId: operation.id, result: providerResult };
     } catch (error) {
         const attempts = Number(operation.attempts || 1);
-        const terminal = attempts >= Number(operation.maxAttempts || 8);
         const message = error.response?.data?.message || error.message;
+        const requiresCorrection = /\bkyc\b|Shiprocket shipment requires address line/i.test(String(message));
+        const terminal = requiresCorrection || attempts >= Number(operation.maxAttempts || 8);
 
         await sequelize.transaction(async (t) => {
             await Shipment.update({

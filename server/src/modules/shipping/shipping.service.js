@@ -1149,7 +1149,9 @@ const createQuote = async (userId, payload) => {
     }];
     const zone = detectDeliveryZone(initialOrigin.pincode, deliveryPincode);
 
+    const guestSessionId = payload.sessionId || payload.checkoutSessionId || context.sessionId;
     const idempotencyKey = hashObject({
+        owner: userId ? { userId } : { guestSessionId },
         checkoutSessionId,
         cartHash: context.cartHash,
         addressHash: context.addressHash,
@@ -1165,15 +1167,11 @@ const createQuote = async (userId, payload) => {
         packingVersion: PACKING_VERSION,
     });
 
-    const quoteWhere = {
-        idempotencyKey,
-        expiresAt: { [Op.gt]: new Date() },
-    };
+    const quoteWhere = { idempotencyKey };
     if (userId) {
         quoteWhere.userId = userId;
     } else {
         quoteWhere.userId = null;
-        const guestSessionId = payload.sessionId || payload.checkoutSessionId || context.sessionId;
         if (guestSessionId) {
             quoteWhere.sessionId = guestSessionId;
         }
@@ -1183,7 +1181,7 @@ const createQuote = async (userId, payload) => {
         where: quoteWhere,
         order: [['createdAt', 'DESC']],
     });
-    if (existing) return serializeQuote(existing);
+    if (existing && new Date(existing.expiresAt) > new Date()) return serializeQuote(existing);
 
     let decision = await calculateDeliveryDecision({
         subtotal: context.subtotal,
@@ -1392,6 +1390,13 @@ const createQuote = async (userId, payload) => {
     }
     decision.pricingBasis = pricingBasis;
 
+    // Preserve historical quotes while releasing their key for a fresh checkout quote.
+    if (existing) {
+        await ShippingQuote.update({ idempotencyKey: hashObject({ expiredQuoteId: existing.id }) }, {
+            where: { ...quoteWhere, id: existing.id, expiresAt: { [Op.lte]: new Date() } },
+        });
+    }
+
     try {
         const quote = await ShippingQuote.create({
             userId: userId || null,
@@ -1444,10 +1449,7 @@ const createQuote = async (userId, payload) => {
     } catch (err) {
         if (err.name === 'SequelizeUniqueConstraintError') {
             const retry = await ShippingQuote.findOne({
-                where: {
-                    idempotencyKey,
-                    expiresAt: { [Op.gt]: new Date() },
-                },
+                where: { ...quoteWhere, expiresAt: { [Op.gt]: new Date() } },
                 order: [['createdAt', 'DESC']],
             });
             if (retry) return serializeQuote(retry);

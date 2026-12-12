@@ -66,6 +66,7 @@ const PRODUCT_STATUS_META = {
   out_for_delivery: { label: 'Out for delivery', color: 'warning', step: 'out_for_delivery' },
   partially_delivered: { label: 'Partially delivered', color: 'warning', step: 'delivered' },
   delivered: { label: 'Delivered', color: 'success', step: 'delivered' },
+  delivery_reported: { label: 'Order marked delivered', color: 'info', step: 'delivered' },
   partially_refunded: { label: 'Partially refunded', color: 'info', step: 'delivered' },
   refunded: { label: 'Refunded', color: 'success', step: 'delivered' },
   delivery_failed: { label: 'Delivery issue', color: 'error', step: 'out_for_delivery' },
@@ -97,15 +98,18 @@ const normalizeShipmentStatus = (status) => {
   return status;
 };
 
-const getProductImageUrl = (item = {}) => {
-  const rawImage =
+export const getProductImageUrl = (item = {}) => {
+  const images = item.product?.images || item.Product?.images || [];
+  const variantImages = item.variantId ? images.filter((image) => image.variantId === item.variantId) : [];
+  const productImages = images.filter((image) => !image.variantId);
+  return getMediaUrl(
     item.snapshotImage ||
-    item.product?.images?.find?.((image) => image.isPrimary)?.url ||
-    item.product?.images?.[0]?.url ||
-    item.Product?.images?.find?.((image) => image.isPrimary)?.url ||
-    item.Product?.images?.[0]?.url ||
-    '';
-  return getMediaUrl(rawImage);
+    variantImages.find((image) => image.isPrimary)?.url ||
+    variantImages[0]?.url ||
+    productImages.find((image) => image.isPrimary)?.url ||
+    productImages[0]?.url ||
+    ''
+  );
 };
 
 const getProductUrl = (item = {}) => {
@@ -294,6 +298,10 @@ export const buildProductTrackingItems = ({ orderItems, fulfillments, order, pay
       productStatus = 'partially_delivered';
     } else if (deliveredQuantity >= totalQuantity && totalQuantity > 0) {
       productStatus = 'delivered';
+    } else if (relatedFulfillments.length === 0 && order?.status !== 'cancelled'
+      && ((order?.orderShippingStatus || order?.shipmentStatus) === 'delivered' || order?.status === 'closed')
+      && !order?.shippingAddressSnapshot?.downloadOnly && !item.unlimitedStock) {
+      productStatus = 'delivery_reported';
     } else if (!paymentSettled && !isCod) {
       productStatus = 'pending';
     }

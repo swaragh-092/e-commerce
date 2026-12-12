@@ -502,9 +502,12 @@ const DEFAULT_PAYMENT_SETTINGS = {
     defaultMethod: 'razorpay',
 };
 
-const getPrimaryProductImageUrl = (product = {}) => {
+const getPrimaryProductImageUrl = (product = {}, variantId) => {
     const images = Array.isArray(product.images) ? product.images : [];
-    const image = images.find((item) => item.isPrimary) || images[0];
+    const variantImages = variantId ? images.filter((image) => image.variantId === variantId) : [];
+    const globalImages = images.filter((image) => !image.variantId);
+    const image = variantImages.find((item) => item.isPrimary) || variantImages[0]
+        || globalImages.find((item) => item.isPrimary) || globalImages[0];
     return image?.url || null;
 };
 
@@ -518,7 +521,7 @@ const HEAVY_ORDER_INCLUDE = [
                 as: 'product',
                 attributes: ['id', 'name', 'slug', 'requiresShipping'],
                 required: false,
-                include: [{ model: ProductImage, as: 'images', attributes: ['id', 'url', 'alt', 'sortOrder', 'isPrimary'], required: false }],
+                include: [{ model: ProductImage, as: 'images', attributes: ['id', 'variantId', 'url', 'alt', 'sortOrder', 'isPrimary'], required: false }],
             },
             { model: ProductVariant, as: 'variant', attributes: ['id', 'sku', 'price', 'stockQty', 'isActive'], required: false },
             { model: FulfillmentItem, as: 'fulfillmentItems', attributes: ['quantity'], required: false, include: [{ model: Fulfillment, as: 'fulfillment', attributes: ['status'] }] },
@@ -1424,6 +1427,7 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
             }
             item.currentProduct = {
                 ...(typeof currentProduct.toJSON === 'function' ? currentProduct.toJSON() : currentProduct),
+                images: product.images || [],
                 categories: product.categories || [],
                 brand: product.brand || null,
             };
@@ -1756,7 +1760,7 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
                 snapshotName: item.currentProduct.name,
                 snapshotPrice: item.currentPrice,
                 snapshotCostPrice: item.variant?.costPrice ?? item.currentProduct.costPrice ?? null,
-                snapshotImage: getPrimaryProductImageUrl(item.currentProduct),
+                snapshotImage: getPrimaryProductImageUrl(item.currentProduct, item.variantId),
                 snapshotSku: item.variant?.sku || item.currentProduct.sku || null,
                 variantInfo: {
                     ...Object.fromEntries(Object.entries(item.variant?.toJSON?.() ?? item.variant ?? {})

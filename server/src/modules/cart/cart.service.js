@@ -6,6 +6,7 @@ const {
     CartItem,
     Product,
     ProductImage,
+    Media,
     ProductVariant,
     VariantOption,
     AttributeTemplate,
@@ -24,7 +25,9 @@ const variantInclude = {
     model: ProductVariant,
     as: 'variant',
     required: false,
-    include: [{
+    include: [{ model: ProductImage, as: 'images', required: false }, {
+        model: Media, as: 'media', attributes: ['url'], required: false,
+    }, {
         model: VariantOption,
         as: 'options',
         include: [
@@ -72,7 +75,7 @@ const fetchCartWithItems = async (cartId, transaction) => {
                     model: Product,
                     as: 'product',
                     required: false,
-                    include: [{ model: ProductImage, as: 'images' }]
+                    include: [{ model: ProductImage, as: 'images', where: { variantId: null }, required: false }]
                 },
                 variantInclude,
             ]
