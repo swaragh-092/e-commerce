@@ -2,7 +2,18 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { cancelOrderSchema } = require('../../src/modules/order/order.validation');
+const { cancelOrderSchema, updateOrderStatusSchema } = require('../../src/modules/order/order.validation');
+
+describe('Admin order cancellation validation', () => {
+    it('requires a trimmed reason for cancellation and caps it at 500 characters', () => {
+        for (const cancellationReason of [undefined, '   ', 'x'.repeat(501)]) {
+            expect(updateOrderStatusSchema.validate({ status: 'cancelled', cancellationReason }).error).toBeDefined();
+        }
+        expect(updateOrderStatusSchema.validate({ status: 'cancelled', cancellationReason: '  Item unavailable.  ' }).value)
+            .toEqual({ status: 'cancelled', cancellationReason: 'Item unavailable.' });
+        expect(updateOrderStatusSchema.validate({ status: 'processing' }).error).toBeUndefined();
+    });
+});
 
 describe('Customer order cancellation validation', () => {
     it('requires a supported cancellation reason', () => {

@@ -61,6 +61,13 @@ describe('Customer support', () => {
     expect(screen.queryByRole('link', { name: 'Gift card help' })).toBeNull();
   });
 
+  it('moves focus to the request form from the mobile shortcut', async () => {
+    api.get.mockResolvedValue(response(config));
+    view();
+    fireEvent.click(await screen.findByRole('button', { name: 'Start a request' }));
+    expect(screen.getByRole('region', { name: 'Contact support' })).toHaveFocus();
+  });
+
   it('offers existing requests when intake is paused', async () => {
     api.get.mockResolvedValue(response({ ...config, enabled: false }));
     view();

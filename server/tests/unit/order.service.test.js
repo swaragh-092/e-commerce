@@ -1,8 +1,58 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-const { calculateShipmentAmounts, getPriorCodAllocatedTotal, buildOrderLookupWhere, getDispatchedQuantityForOrderItem, hashOrderIntent, assertMatchingOrderIntent, getOrderIdempotencyWhere } = require('../../src/modules/order/order.service');
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
+const { updateStatus, calculateShipmentAmounts, getPriorCodAllocatedTotal, buildOrderLookupWhere, getDispatchedQuantityForOrderItem, hashOrderIntent, assertMatchingOrderIntent, getOrderIdempotencyWhere } = require('../../src/modules/order/order.service');
+const db = require('../../src/modules');
+const AuditService = require('../../src/modules/audit/audit.service');
+const NotificationService = require('../../src/modules/notification/notification.service');
+const { events } = require('../../src/utils/events');
 
 // We mock the database models and test the core constraints of placeOrder
 // This avoids spinning up a PG database just to test inventory calculation.
+
+describe('Admin order cancellation', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('rejects missing reasons before starting a cancellation', async () => {
+        const transaction = vi.spyOn(db.sequelize, 'transaction');
+        await expect(updateStatus('order', 'cancelled', 'admin', null, '   ')).rejects.toMatchObject({ statusCode: 400 });
+        expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it('records the reason in the cancellation transaction and preserves it on retry', async () => {
+        const txn = {};
+        const order = {
+            id: 'order', userId: 'customer', status: 'confirmed', orderNumber: 'ORD-1',
+            orderShippingStatus: 'not_shipped', inventoryReleasedAt: new Date(), total: 10,
+            update: vi.fn(async (changes) => Object.assign(order, changes)),
+        };
+        const customer = { id: 'customer', email: 'customer@example.test' };
+        vi.spyOn(db.sequelize, 'transaction').mockImplementation(async (callback) => callback(txn));
+        vi.spyOn(db.Order, 'findByPk').mockResolvedValue(order);
+        vi.spyOn(db.Shipment, 'findAll').mockResolvedValue([]);
+        vi.spyOn(db.Shipment, 'count').mockResolvedValue(0);
+        vi.spyOn(db.Payment, 'findOne').mockResolvedValue(null);
+        const history = vi.spyOn(db.OrderStatusHistory, 'create').mockResolvedValue({});
+        vi.spyOn(db.OrderHistory, 'create').mockResolvedValue({});
+        vi.spyOn(require('../../src/modules/notification/adminAlerts.service'), 'capture').mockResolvedValue(false);
+        vi.spyOn(AuditService, 'log').mockResolvedValue();
+        vi.spyOn(events, 'emit').mockReturnValue(true);
+        vi.spyOn(db.User, 'findByPk').mockResolvedValue(customer);
+        const notifyCustomer = vi.spyOn(NotificationService, 'sendToUser').mockResolvedValue([]);
+        vi.spyOn(NotificationService, 'sendToAdmins').mockResolvedValue([]);
+
+        await updateStatus(order.id, 'cancelled', 'admin', null, '  The item is unavailable.  ');
+        await updateStatus(order.id, 'cancelled', 'admin', null, 'Another reason');
+
+        expect(order.update).toHaveBeenCalledExactlyOnceWith({ status: 'cancelled' }, { transaction: txn });
+        expect(history).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            statusGroup: 'order', fromStatus: 'confirmed', toStatus: 'cancelled',
+            metadata: { cancellationReason: 'The item is unavailable.' },
+        }), { transaction: txn });
+        expect(notifyCustomer).toHaveBeenCalledExactlyOnceWith(
+            'order_cancelled', ['email', 'sms', 'whatsapp'], customer,
+            expect.objectContaining({ cancel_reason: 'The item is unavailable.' }), order.id,
+        );
+    });
+});
 
 // The business logic of building checking item subtotals for checkout:
 const calculateTotalCheckout = (checkoutItems, shippingCost = 0, discountAmount = 0, taxRate = 0) => {

@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import OrderDetailPage from '../../../pages/admin/OrderDetailPage';
-import { getOrderById, processRefund } from '../../../services/adminService';
-vi.mock('../../../services/adminService', () => ({ getOrderById: vi.fn(), processRefund: vi.fn() }));
+import { getOrderById, processRefund, updateOrderStatus } from '../../../services/adminService';
+vi.mock('../../../services/adminService', () => ({ getOrderById: vi.fn(), processRefund: vi.fn(), updateOrderStatus: vi.fn(), getShippingProviders: vi.fn().mockResolvedValue({ data: { data: [] } }) }));
 vi.mock('../../../services/settingsService', () => ({ getSettingsGroup: vi.fn().mockResolvedValue({}) }));
 vi.mock('../../../hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: () => true }) }));
 vi.mock('../../../hooks/useSettings', () => ({ useFeature: () => false, useCurrency: () => ({ formatPrice: value => `₹${value}` }) }));
@@ -29,6 +29,25 @@ describe('admin order status and editing', () => {
     expect(screen.getByText('Main Street')).toBeInTheDocument();
     expect(screen.queryByText('Out for delivery')).not.toBeInTheDocument();
   });
+  it('explains why an item held by a failed booking is unavailable for a new shipment', async () => {
+    getOrderById.mockResolvedValue({ data: { data: {
+      ...base,
+      status: 'ready_for_shipment',
+      Payment: { status: 'paid_online' },
+      orderShippingStatus: 'not_shipped',
+      items: [{
+        ...base.items[0], snapshotName: 'Test shirt',
+        shipmentItems: [{ quantity: 1, shipment: { status: 'created', providerState: 'failed' } }],
+      }],
+    } } });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Shipment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create Shipment' });
+    const row = within(dialog).getByRole('row', { name: /Test shirt/ });
+    expect(row).toHaveTextContent('Held by a failed carrier booking');
+    expect(within(row).getByRole('cell', { name: '0' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /^(Book Courier|Create Shipment)$/ })).toBeDisabled();
+  });
   it('allows editing an eligible order without changing its payment or total', async () => {
     getOrderById.mockResolvedValue({ data: { data: { ...base, status: 'confirmed', orderShippingStatus: 'not_shipped' } } });
     mount();
@@ -36,6 +55,28 @@ describe('admin order status and editing', () => {
     expect(edit).toBeEnabled();
     fireEvent.click(edit);
     expect(await screen.findByRole('dialog')).toHaveTextContent('Edit Order ORD-TEST');
+  });
+  it('requires a customer-facing reason before an admin can cancel an order', async () => {
+    const cancellationReason = 'The item is no longer available.';
+    getOrderById.mockResolvedValue({ data: { data: { ...base, status: 'confirmed', orderShippingStatus: 'not_shipped' } } });
+    updateOrderStatus.mockResolvedValue({
+      data: { data: { ...base, statusHistory: [{ statusGroup: 'order', toStatus: 'cancelled', metadata: { cancellationReason } }] } },
+    });
+
+    mount();
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Status' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Cancelled' }));
+    const save = screen.getByRole('button', { name: 'Save Status' });
+    const field = screen.getByRole('textbox', { name: 'Cancellation reason' });
+    expect(save).toBeDisabled();
+    fireEvent.change(field, { target: { value: '   ' } });
+    expect(save).toBeDisabled();
+    expect(updateOrderStatus).not.toHaveBeenCalled();
+
+    fireEvent.change(field, { target: { value: `  ${cancellationReason}  ` } });
+    fireEvent.click(save);
+    expect(updateOrderStatus).toHaveBeenCalledWith('order', 'cancelled', cancellationReason);
+    expect(await screen.findByText(cancellationReason, { selector: 'p' })).toBeInTheDocument();
   });
   it('refreshes and blocks another submission after an ambiguous refund error', async () => {
     const returnedItem = { id: 'returned-item', quantity: 1, orderItem: { ...base.items[0], snapshotName: 'Product' } };

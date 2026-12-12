@@ -43,7 +43,7 @@ import { userService } from '../../services/userService';
 import { PERMISSIONS } from '../../utils/permissions';
 
 import { orderService } from '../../services/orderService';
-import { getCustomerOrderDisplayStatus, getCustomerOrderStatusLabel } from '../../utils/orderHelpers';
+import { getCustomerOrderDisplayStatus, getCustomerOrderStatusLabel, getOrderCancellationReason } from '../../utils/orderHelpers';
 
 import {
   getOrderStatusColor,
@@ -116,6 +116,7 @@ const OrderDetailPage = () => {
   const canRetryPayment = isPendingOnlinePayment && RETRYABLE_PAYMENT_STATUSES.includes(payment?.status);
   const isOrderOwner = Boolean(user?.id) && order?.userId === user.id;
   const customerDisplayStatus = getCustomerOrderDisplayStatus(order || {});
+  const cancellationReason = getOrderCancellationReason(order);
   const canCancel = ['placed', 'processing'].includes(customerDisplayStatus) && isOrderOwner && isCancelable && !isPendingOnlinePayment && hasPermission(PERMISSIONS.ACCOUNT_SELF);
   const pendingPaymentExpiresAt = isPendingOnlinePayment && order?.createdAt
     ? new Date(new Date(order.createdAt).getTime() + 15 * 60 * 1000)
@@ -166,8 +167,12 @@ const OrderDetailPage = () => {
     setActionLoading(true);
     setCancelError(null);
     try {
-      await orderService.cancelOrder(id, { reason: cancelReason, reasonDetails: cancelReasonDetails.trim() });
-      setOrder((current) => (current ? { ...current, status: 'cancelled' } : current));
+      const { data: cancelledOrder } = await orderService.cancelOrder(id, { reason: cancelReason, reasonDetails: cancelReasonDetails.trim() });
+      setOrder((current) => (current ? {
+        ...current,
+        status: 'cancelled',
+        statusHistory: cancelledOrder?.statusHistory ?? current.statusHistory,
+      } : current));
       setTracking((current) => (current ? { ...current, orderStatus: 'cancelled' } : current));
       setCancelDialogOpen(false);
       setCancelReason('');
@@ -350,6 +355,15 @@ const OrderDetailPage = () => {
             sx={{ fontWeight: 700, fontSize: '0.75rem' }}
           />
         </Box>
+
+        {cancellationReason && (
+          <Alert severity="info" sx={{ mb: 2.5, '& .MuiAlert-message': { minWidth: 0 } }}>
+            <Typography variant="body2" fontWeight={700}>Cancellation reason</Typography>
+            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {cancellationReason}
+            </Typography>
+          </Alert>
+        )}
 
         <OrderMetaStrip
           order={order}

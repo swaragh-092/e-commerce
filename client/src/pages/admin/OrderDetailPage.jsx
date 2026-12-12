@@ -44,6 +44,7 @@ import { useCurrency, useFeature } from '../../hooks/useSettings';
 import { PAYMENT_SETTLED_STATUSES } from '../../utils/constants';
 import ShipmentTrackingTimeline from '../../components/orders/order-detail/ShipmentTrackingTimeline';
 import { getProductImageUrl, getTaxRows } from '../../components/orders/order-detail/orderDetailUtils';
+import { getOrderCancellationReason } from '../../utils/orderHelpers';
 import OrderItemVariantLabel from '../../components/orders/order-detail/OrderItemVariantLabel';
 import { formatDateOnly, formatDateTime } from '../../utils/dates';
 import { getOrderById, updateOrderStatus, updateOrderContactEmail, updateOrderDetails, createFulfillment, updateFulfillmentStatus, updateShipment, retryShippingOperation, confirmCodPayment, getShippingProviders, addOrderNote, updateReturnStatus, processRefund } from '../../services/adminService';
@@ -581,7 +582,7 @@ const formatCourierEstimate = (parcel, snapshot) => {
   return courierName ? `${daysLabel} via ${courierName}` : daysLabel;
 };
 
-const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave, loading, notify }) => {
+const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave, loading, notify, addressError }) => {
   const [trackingNumber, setTrackingNumber] = useState('');
   const [trackingUrl, setTrackingUrl] = useState('');
   const [courier, setCourier] = useState('');
@@ -787,6 +788,7 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
     <Dialog open={open} onClose={handleDialogClose} fullWidth maxWidth="sm">
       <DialogTitle component="div">Create Shipment</DialogTitle>
       <DialogContent dividers>
+        {addressError && <Alert severity="error" sx={{ mb: 2 }}>{addressError}</Alert>}
         {loading && (
           <Alert severity="info" sx={{ mb: 2 }}>
             Booking courier{selectedProvider ? ` with ${selectedProvider.name}` : ''} — do not close or submit again.
@@ -1047,7 +1049,21 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
               {orderItems.map((oi) => {
                 const shipped = getDispatchedQuantity(oi);
                 const remaining = oi.quantity - shipped;
-                if (remaining <= 0) return null;
+                const failedAllocation = (oi.shipmentItems || []).filter(({ shipment }) => (
+                  shipment?.status && shipment.status !== 'cancelled' && shipment.providerState === 'failed'
+                )).reduce((total, row) => total + Number(row.quantity || 0), 0);
+                if (remaining <= 0 && !failedAllocation) return null;
+                if (remaining <= 0) {
+                  return (
+                    <TableRow key={oi.id}>
+                      <TableCell>{oi.snapshotName}<Typography variant="caption" display="block" color="warning.main">
+                        Held by a failed carrier booking. To correct the address, cancel that shipment under Shipments / Sub-Orders, then use Edit Order.
+                      </Typography></TableCell>
+                      <TableCell align="right">0</TableCell>
+                      <TableCell align="right">—</TableCell>
+                    </TableRow>
+                  );
+                }
 
                 return (
                   <TableRow key={oi.id}>
@@ -1055,7 +1071,11 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
                       <Typography variant="body2" fontWeight={500}>{oi.snapshotName}</Typography>
                       <Typography variant="caption" color="text.secondary">{oi.snapshotSku || oi.variant?.sku}</Typography>
                     </TableCell>
-                    <TableCell align="right">{remaining}</TableCell>
+                    <TableCell align="right">{remaining}{failedAllocation > 0 && (
+                      <Typography variant="caption" display="block" color="warning.main">
+                        {failedAllocation} held by a failed carrier booking
+                      </Typography>
+                    )}</TableCell>
                     <TableCell align="right">
                       <TextField
                         type="number"
@@ -1145,6 +1165,7 @@ const OrderDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [newStatus, setNewStatus] = useState('');
+  const [cancellationReason, setCancellationReason] = useState('');
   const [updating, setUpdating] = useState(false);
   const [fulfillmentDialogOpen, setFulfillmentDialogOpen] = useState(false);
   const [historyDialogOpen, setHistoryDialogOpen] = useState(false);
@@ -1155,6 +1176,7 @@ const OrderDetailPage = () => {
   const [offlineRefundReference, setOfflineRefundReference] = useState('');
   const [offlineRefundConfirmed, setOfflineRefundConfirmed] = useState(false);
   const [fulfillmentLoading, setFulfillmentLoading] = useState(false);
+  const [shipmentAddressError, setShipmentAddressError] = useState('');
   const [addingNote, setAddingNote] = useState(false);
   const [guestContactEmail, setGuestContactEmail] = useState('');
   const [savingContactEmail, setSavingContactEmail] = useState(false);
@@ -1169,6 +1191,7 @@ const OrderDetailPage = () => {
       setError('');
       setGuestContactEmail(res.data.data.shippingAddressSnapshot?.email || '');
       setNewStatus(res.data.data.status);
+      setCancellationReason('');
     } catch (fetchError) {
       console.error(fetchError);
       setOrder(null);
@@ -1302,6 +1325,8 @@ const OrderDetailPage = () => {
     });
   }, [order?.status, allowedNextStatuses, canCloseOrder]);
   const hasStatusTransitions = availableStatuses.length > 1;
+  const isCancellationSelected = newStatus === 'cancelled';
+  const savedCancellationReason = getOrderCancellationReason(order);
   const awaitingOnlinePayment = order?.paymentMethod !== 'cod' && !PAYMENT_SETTLED_STATUSES.includes(payment?.status);
   const canEditOrder = canUpdateOrderStatus && ['pending_payment', 'confirmed', 'on_hold', 'processing', 'ready_for_shipment'].includes(order?.status);
   const hasActiveShipment = (order?.shipments || []).some((shipment) => shipment.status !== 'cancelled');
@@ -1341,11 +1366,14 @@ const OrderDetailPage = () => {
       notify('You do not have permission to update order status.', 'error');
       return;
     }
+    const reason = isCancellationSelected ? cancellationReason.trim() : undefined;
+    if (isCancellationSelected && !reason) return;
 
     setUpdating(true);
     try {
-      const response = await updateOrderStatus(id, newStatus);
+      const response = await updateOrderStatus(id, newStatus, reason);
       setOrder(response.data.data);
+      setCancellationReason('');
       notify('Order status updated successfully.', 'success');
     } catch (updateError) {
       notify(getApiErrorMessage(updateError, 'Failed to update status.'), 'error');
@@ -1484,6 +1512,7 @@ const OrderDetailPage = () => {
   };
 
   const handleCreateFulfillment = async (data) => {
+    setShipmentAddressError('');
     setFulfillmentLoading(true);
     try {
       const response = await createFulfillment(id, data);
@@ -1504,7 +1533,9 @@ const OrderDetailPage = () => {
       setFulfillmentDialogOpen(false);
       fetchOrder(); // Refresh to catch updated status and fulfills
     } catch (err) {
-      notify(getApiErrorMessage(err, 'Failed to create shipment.'), 'error');
+      const message = getApiErrorMessage(err, 'Failed to create shipment.');
+      if (err.response?.data?.error?.code === 'SHIPROCKET_ADDRESS_INVALID') setShipmentAddressError(message);
+      notify(message, 'error');
     } finally {
       setFulfillmentLoading(false);
     }
@@ -1612,6 +1643,14 @@ const OrderDetailPage = () => {
                 ? 'This order is cancelled and its payment expired. A replacement requires a new order.'
                 : 'This order is cancelled. A replacement requires a new order.'}
             </Typography>
+          )}
+          {savedCancellationReason && (
+            <Box sx={{ mt: 1 }}>
+              <Typography variant="caption" color="text.secondary">Cancellation reason</Typography>
+              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                {savedCancellationReason}
+              </Typography>
+            </Box>
           )}
           {replacementReviewOpen && order.status === 'cancelled' && (
             <ReplacementReview key={order.id} order={order} items={orderItems} formatPrice={formatPrice}
@@ -2198,9 +2237,9 @@ const OrderDetailPage = () => {
             
             {canUpdateOrderStatus && hasStatusTransitions && (
               <DetailCard title="Update Status">
-                <FormControl fullWidth size="small" sx={{ mb: 2 }}>
-                  <InputLabel>Status</InputLabel>
-                  <Select value={newStatus} label="Status" onChange={(e) => setNewStatus(e.target.value)}>
+                <FormControl fullWidth size="small" disabled={updating} sx={{ mb: 2 }}>
+                  <InputLabel id="order-status-label">Status</InputLabel>
+                  <Select labelId="order-status-label" value={newStatus} label="Status" onChange={(e) => setNewStatus(e.target.value)}>
                     {availableStatuses.map((status) => (
                       <MenuItem key={status} value={status}>
                         {getOrderStatusLabel(status)}
@@ -2209,6 +2248,22 @@ const OrderDetailPage = () => {
                   </Select>
                 </FormControl>
 
+                {isCancellationSelected && (
+                  <TextField
+                    label="Cancellation reason"
+                    value={cancellationReason}
+                    onChange={(event) => setCancellationReason(event.target.value)}
+                    helperText="The customer will see this on their order."
+                    inputProps={{ maxLength: 500 }}
+                    minRows={2}
+                    multiline
+                    fullWidth
+                    required
+                    disabled={updating}
+                    sx={{ mb: 2 }}
+                  />
+                )}
+
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                   Only valid next statuses are shown to avoid accidental regressions.
                 </Typography>
@@ -2216,7 +2271,7 @@ const OrderDetailPage = () => {
                 <Button
                   variant="contained"
                   fullWidth
-                  disabled={updating || newStatus === order.status}
+                  disabled={updating || newStatus === order.status || (isCancellationSelected && !cancellationReason.trim())}
                   onClick={handleStatusUpdate}
                 >
                   {updating ? 'Saving…' : 'Save Status'}
@@ -2455,12 +2510,13 @@ const OrderDetailPage = () => {
 
       <FulfillmentDialog
         open={fulfillmentDialogOpen}
-        onClose={() => setFulfillmentDialogOpen(false)}
+        onClose={() => { setFulfillmentDialogOpen(false); setShipmentAddressError(''); }}
         orderItems={orderItems}
         orderDate={order?.createdAt}
         order={order}
         onSave={handleCreateFulfillment}
         loading={fulfillmentLoading}
+        addressError={shipmentAddressError}
         notify={notify}
       />
     </Box>

@@ -124,7 +124,8 @@ const updateStatus = async (req, res, next) => {
       throw new AppError('FORBIDDEN', 403, 'You do not have permission to update order status');
     }
     const auditContext = { userId: req.user?.id, ip: req.ip, userAgent: req.get('User-Agent'), method: req.method, path: req.originalUrl };
-    const order = await OrderService.updateStatus(req.params.id, req.validated.status, req.user.id, auditContext);
+    const { status, cancellationReason } = req.validated;
+    const order = await OrderService.updateStatus(req.params.id, status, req.user.id, auditContext, cancellationReason);
     return success(res, order, 'Order status updated');
   } catch (err) {
     next(err);

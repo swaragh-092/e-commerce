@@ -4,6 +4,9 @@ const axios = require('axios');
 const crypto = require('crypto');
 const Joi = require('joi');
 const BaseShippingProvider = require('./base.provider');
+const shippingPhone = require('../../../../../shared/shipping-phone.json');
+const mobilePattern = new RegExp(shippingPhone.mobilePattern);
+const allowedPhoneCharacters = new RegExp(shippingPhone.allowedCharactersPattern);
 
 const SHIPROCKET_API_BASE = 'https://apiv2.shiprocket.in/v1/external';
 const TOKEN_TTL_MS = 240 * 60 * 60 * 1000;
@@ -791,6 +794,28 @@ class ShiprocketProvider extends BaseShippingProvider {
         }
     }
 
+    validateShippingAddress(address = {}) {
+        const issues = [];
+        for (const [label, value] of [
+            ['address line 1', address.addressLine1 || address.line1],
+            ['city', address.city],
+            ['state', address.state],
+        ]) {
+            if (!String(value ?? '').trim()) issues.push(`Shipping ${label} is missing.`);
+        }
+        const pincode = String(address.postalCode || address.pincode || '').trim();
+        if (!pincode) issues.push('Shipping PIN code is missing.');
+        else if (!/^\d{6}$/.test(pincode)) issues.push('Shipping PIN code must contain exactly 6 digits.');
+
+        const rawPhone = String(address.phone ?? '').trim();
+        const digits = rawPhone.replace(/\D/g, '');
+        if (!rawPhone) issues.push(shippingPhone.missingMessage);
+        else if (!allowedPhoneCharacters.test(rawPhone) || !mobilePattern.test(digits)) {
+            issues.push(shippingPhone.invalidMessage);
+        }
+        return issues;
+    }
+
     async createShipment({ order, shipment, address = {}, items }) {
         const fullName = address.fullName || `${address.firstName || ''} ${address.lastName || ''}`.trim() || 'Customer';
         const nameParts = fullName.split(' ');
@@ -814,8 +839,11 @@ class ShiprocketProvider extends BaseShippingProvider {
             };
         }
 
-        if (!line1.trim() || !/^\d{6}$/.test(postalCode) || !address.city?.trim() || !address.state?.trim() || !/^[6-9]\d{9}$/.test(phone)) {
-            throw new Error('Shiprocket shipment requires address line, city, state, 6-digit pincode, and a valid 10-digit phone number.');
+        const addressIssues = this.validateShippingAddress(address);
+        if (addressIssues.length) {
+            const error = new Error(addressIssues.join(' '));
+            error.code = 'SHIPROCKET_ADDRESS_INVALID';
+            throw error;
         }
 
         // Validate physical measurements (Edge Case 5)

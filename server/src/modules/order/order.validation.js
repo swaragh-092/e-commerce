@@ -35,8 +35,14 @@ const placeOrderSchema = Joi.object({
     }).optional(),
 });
 
+const adminCancellationReasonSchema = Joi.string().trim().max(500).required().label('Cancellation reason');
 const updateOrderStatusSchema = Joi.object({
-    status: Joi.string().valid(...ORDER_STATUS_VALUES).required()
+    status: Joi.string().valid(...ORDER_STATUS_VALUES).required(),
+    cancellationReason: Joi.when('status', {
+        is: 'cancelled',
+        then: adminCancellationReasonSchema,
+        otherwise: Joi.forbidden(),
+    }),
 });
 const updateOrderContactEmailSchema = Joi.object({
     email: Joi.string().trim().email().max(255).required(),
@@ -159,6 +165,7 @@ const claimGuestOrdersSchema = Joi.object({
 
 module.exports = {
     placeOrderSchema,
+    adminCancellationReasonSchema,
     updateOrderStatusSchema,
     updateOrderContactEmailSchema,
     updateOrderDetailsSchema,
