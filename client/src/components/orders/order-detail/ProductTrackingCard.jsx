@@ -16,6 +16,7 @@ import {
   PRODUCT_TRACKING_STEPS,
 } from './orderDetailUtils';
 import { onImageError, PLACEHOLDER_PRODUCT } from '../../../utils/media';
+import OrderItemVariantLabel from './OrderItemVariantLabel';
 
 const ProductTrackingStepper = ({ product }) => {
   const trackingSteps = product.isCod
@@ -161,17 +162,7 @@ const ProductTrackingCard = ({ product, formatPrice }) => {
           <Typography variant="caption" color="text.secondary" display="block">
             SKU: {item.snapshotSku || '—'} · Qty {item.quantity}{item.variantInfo?.unit || item.product?.unit ? ` ${item.variantInfo?.unit || item.product?.unit}` : ''}
           </Typography>
-          {item.variantInfo && (
-            <Typography variant="caption" color="text.secondary" display="block">
-              {Object.entries(item.variantInfo)
-                .filter(([key]) => ![
-                  'id', 'productId', 'variantId', 'orderId', 'sku', 'price',
-                  'isActive', 'stockQty', 'createdAt', 'updatedAt', 'deletedAt',
-                  'sortOrder', 'version', 'isDefault', 'unit',
-                ].includes(key))
-                .map(([k, v]) => `${k}: ${v}`).join(' · ')}
-            </Typography>
-          )}
+          <OrderItemVariantLabel item={item} />
 
         </Box>
 

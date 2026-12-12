@@ -4,6 +4,7 @@ import {
   getShipmentStatusLabel,
 } from '../../../utils/orderWorkflow';
 import { PAYMENT_SETTLED_STATUSES } from '../../../utils/constants';
+import paymentMethodNames from '../../../../../shared/payment-method-names.json';
 
 export const getShipmentTimeline = (shipment = {}) => {
   const events = new Map();
@@ -74,6 +75,22 @@ const PRODUCT_STATUS_META = {
   rto: { label: 'Returned', color: 'error', step: 'delivered' },
   cancelled: { label: 'Cancelled', color: 'error', step: 'processing' },
   returned: { label: 'Returned', color: 'error', step: 'delivered' },
+};
+
+export const getOrderPaymentMethodLabel = (order) => {
+  const payment = order.Payment || order.payment;
+  const method = order.paymentMethod || payment?.provider;
+  const label = Object.hasOwn(paymentMethodNames, method) ? paymentMethodNames[method] : method;
+  const totalPaise = Math.round(Number(order.total) * 100);
+  const giftCardAmountPaise = Number(order.giftCardAmountPaise);
+
+  if (giftCardAmountPaise > 0) {
+    return giftCardAmountPaise >= totalPaise || !label ? 'Gift card' : `Gift card + ${label}`;
+  }
+  if (payment?.metadata?.freeOrder || (method && method !== 'cod' && totalPaise === 0)) {
+    return 'No payment required';
+  }
+  return label || 'Not recorded';
 };
 
 export const getTaxRows = (order = {}) => {

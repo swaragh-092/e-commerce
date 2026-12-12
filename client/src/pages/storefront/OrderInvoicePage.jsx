@@ -6,7 +6,8 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { orderService } from '../../services/orderService';
 import { useCurrency, useFeatureVisible, useFeaturesResolved } from '../../hooks/useSettings';
 import { SettingsContext } from '../../context/ThemeContext';
-import { getTaxRows } from '../../components/orders/order-detail/orderDetailUtils';
+import OrderItemVariantLabel from '../../components/orders/order-detail/OrderItemVariantLabel';
+import { getOrderPaymentMethodLabel, getTaxRows } from '../../components/orders/order-detail/orderDetailUtils';
 import { formatDateOnly } from '../../utils/dates';
 
 const StorefrontOrderInvoicePage = () => {
@@ -137,6 +138,9 @@ const StorefrontOrderInvoicePage = () => {
 
               <Typography variant="body2" fontWeight={600}>Status:</Typography>
               <Typography variant="body2" sx={{ textTransform: 'uppercase' }}>{order.status}</Typography>
+
+              <Typography variant="body2" fontWeight={600}>Payment method</Typography>
+              <Typography variant="body2">{getOrderPaymentMethodLabel(order)}</Typography>
             </Box>
           </Box>
         </Box>
@@ -192,18 +196,7 @@ const StorefrontOrderInvoicePage = () => {
                   {(item.snapshotSku || item.variant?.sku) && (
                     <Typography variant="caption" sx={{ color: '#666', display: 'block' }}>SKU: {item.snapshotSku || item.variant?.sku}</Typography>
                   )}
-                  {item.variantInfo && (
-                    <Typography variant="caption" sx={{ color: '#666' }}>
-                      {Object.entries(item.variantInfo)
-                        .filter(([key]) => ![
-                          'id', 'productId', 'variantId', 'orderId', 'sku', 'price', 
-                          'isActive', 'stockQty', 'createdAt', 'updatedAt', 'deletedAt', 
-                          'sortOrder', 'version', 'isDefault', 'unit'
-                        ].includes(key))
-                        .map(([key, value]) => `${key}: ${value}`)
-                        .join(', ')}
-                    </Typography>
-                  )}
+                  <OrderItemVariantLabel item={item} color="#666" />
                 </Box>
                 <Typography variant="body2" sx={{ flex: 1, textAlign: 'center' }}>
                   {item.quantity}{itemUnit ? ` ${itemUnit}` : ''}

@@ -8,7 +8,8 @@ import { useCurrency } from '../../hooks/useSettings';
 import { SettingsContext } from '../../context/ThemeContext';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import { getMediaUrl } from '../../utils/media';
-import { getTaxRows } from '../../components/orders/order-detail/orderDetailUtils';
+import OrderItemVariantLabel from '../../components/orders/order-detail/OrderItemVariantLabel';
+import { getOrderPaymentMethodLabel, getTaxRows } from '../../components/orders/order-detail/orderDetailUtils';
 import { formatDateOnly } from '../../utils/dates';
 
 const OrderInvoicePage = () => {
@@ -139,6 +140,9 @@ const OrderInvoicePage = () => {
 
               <Typography variant="body2" fontWeight={600}>Status:</Typography>
               <Typography variant="body2" sx={{ textTransform: 'uppercase' }}>{order.status}</Typography>
+
+              <Typography variant="body2" fontWeight={600}>Payment method</Typography>
+              <Typography variant="body2">{getOrderPaymentMethodLabel(order)}</Typography>
             </Box>
           </Box>
         </Box>
@@ -193,14 +197,7 @@ const OrderInvoicePage = () => {
                   {(item.snapshotSku || item.variant?.sku) && (
                     <Typography variant="caption" sx={{ color: '#666', display: 'block' }}>SKU: {item.snapshotSku || item.variant?.sku}</Typography>
                   )}
-                  {item.variantInfo && (
-                    <Typography variant="caption" sx={{ color: '#666' }}>
-                      {Object.entries(item.variantInfo)
-                        .filter(([key]) => key !== 'unit')
-                        .map(([key, value]) => `${key}: ${value}`)
-                        .join(', ')}
-                    </Typography>
-                  )}
+                  <OrderItemVariantLabel item={item} color="#666" />
                 </Box>
                 <Typography variant="body2" sx={{ flex: 1, textAlign: 'center' }}>
                   {item.quantity}{itemUnit ? ` ${itemUnit}` : ''}

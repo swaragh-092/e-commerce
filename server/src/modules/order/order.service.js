@@ -77,6 +77,7 @@ const { normalizeDateOnly, isDateOnOrAfter } = require('./orderDate.utils');
 const { getPagination } = require('../../utils/pagination');
 const { ACTIONS, ENTITIES } = require('../../config/constants');
 const CANCELLATION_REASONS = require('../../../../shared/cancellation-reasons.json');
+const PAYMENT_METHOD_NAMES = require('../../../../shared/payment-method-names.json');
 const { getVariantUnitPrice, resolveSaleLabel, isSaleActive } = require('../product/product.pricing');
 const { getSaleLabels } = require('../settings/saleLabel.service');
 const productComboService = require('../product/productCombo.service');
@@ -486,13 +487,6 @@ const FULFILLMENT_STATUS_TRANSITIONS = Object.freeze({
 });
 
 const PAYMENT_METHODS = ['razorpay', 'stripe', 'payu', 'cashfree', 'cod'];
-const PAYMENT_METHOD_NAMES = {
-    razorpay: 'Razorpay',
-    stripe: 'Stripe',
-    payu: 'PayU',
-    cashfree: 'Cashfree',
-    cod: 'Cash on Delivery',
-};
 const DEFAULT_PAYMENT_SETTINGS = {
     razorpayEnabled: true,
     stripeEnabled: false,
@@ -509,6 +503,16 @@ const getPrimaryProductImageUrl = (product = {}, variantId) => {
     const image = variantImages.find((item) => item.isPrimary) || variantImages[0]
         || globalImages.find((item) => item.isPrimary) || globalImages[0];
     return image?.url || null;
+};
+
+const orderVariantOptionsInclude = {
+    association: 'options',
+    required: false,
+    attributes: ['variantId', 'attributeId', 'valueId'],
+    include: [
+        { association: 'attribute', attributes: ['id', 'name', 'unit'], paranoid: false },
+        { association: 'value', attributes: ['id', 'value', 'displayLabel', 'unitLabel'] },
+    ],
 };
 
 const HEAVY_ORDER_INCLUDE = [
@@ -1391,6 +1395,7 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
             if (item.variantId) {
                 const currentVariant = await ProductVariant.findOne({
                     where: { id: item.variantId, productId: product.id, isActive: true },
+                    include: [orderVariantOptionsInclude],
                     transaction: t,
                 });
                 if (!currentVariant) {
@@ -2265,6 +2270,27 @@ const buildOrderLookupWhere = (id, userId, isAdmin, guestSessionId = null) => is
             : guestSessionId
                 ? { id, userId: null, guestSessionId }
                 : { id: null };
+
+const loadUnsnapshottedVariantOptions = async (items) => {
+    const legacyItems = items.filter(({ variantId, variantInfo }) =>
+        variantId && !Array.isArray(variantInfo?.options) && !variantInfo?.optionLabel);
+    if (!legacyItems.length) return;
+
+    const variants = await ProductVariant.findAll({
+        where: { id: { [Op.in]: [...new Set(legacyItems.map(({ variantId }) => variantId))] } },
+        attributes: ['id'],
+        include: [orderVariantOptionsInclude],
+        paranoid: false,
+    });
+    const optionsByVariantId = new Map(variants.map((variant) => {
+        const { id, options } = variant.toJSON();
+        return [id, options];
+    }));
+    for (const item of legacyItems) {
+        item.setDataValue('variantOptions', optionsByVariantId.get(item.variantId) || []);
+    }
+};
+
 const getOrderById = async (id, userId, isAdmin, guestSessionId = null) => {
     const where = buildOrderLookupWhere(id, userId, isAdmin, guestSessionId);
     let order = await Order.findOne({
@@ -2303,6 +2329,7 @@ const getOrderById = async (id, userId, isAdmin, guestSessionId = null) => {
         });
         order = await Order.findOne({ where, include: HEAVY_ORDER_INCLUDE });
     }
+    await loadUnsnapshottedVariantOptions(order.items || []);
     if (isAdmin) {
         const shipments = (order.fulfillments || []).flatMap((fulfillment) => fulfillment.shipments || []);
         if (shipments.length) {
