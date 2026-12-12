@@ -1,0 +1,10 @@
+{
+  "codes": [
+    "MISSING_PRODUCT_MEASUREMENTS",
+    "INVALID_SHIPPING_PACKAGE",
+    "INVALID_SHIPPING_PACKAGES",
+    "SHIPPING_PACKAGE_CATALOG_MISSING",
+    "SHIPPING_PACKAGE_CAPACITY_EXCEEDED"
+  ],
+  "message": "We can’t offer shipping for one or more items in your cart right now. Contact support for help."
+}

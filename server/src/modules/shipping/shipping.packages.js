@@ -370,7 +370,7 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
 
     if (!trials.length) {
         const firstItem = shippingLines[0]?.item;
-        throw new AppError('SHIPPING_PACKAGE_CAPACITY_EXCEEDED', 400, `No configured package is confirmed to fit ${firstItem?.name || 'one of the products'} at the ordered quantity. Update its package fit rules or contact support.`, { productId: firstItem?.productId, variantId: firstItem?.variantId || null });
+        throw new AppError('SHIPPING_PACKAGE_CAPACITY_EXCEEDED', 400, `No configured package is confirmed to fit ${firstItem?.name || 'one of the products'} at the ordered quantity. Check its recorded measurements and the enabled package dimensions and capacity.`, { productId: firstItem?.productId, variantId: firstItem?.variantId || null });
     }
 
     // Score trials:

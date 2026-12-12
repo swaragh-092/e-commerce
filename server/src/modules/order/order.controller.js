@@ -3,6 +3,7 @@ const OrderService = require('./order.service');
 const { success, paginated } = require('../../utils/response');
 const { PERMISSIONS, getPermissionsForUser } = require('../../config/permissions');
 const AppError = require('../../utils/AppError');
+const checkoutPackagingError = require('../shipping/checkoutPackagingError');
 const logger = require('../../utils/logger');
 const { isGuestSessionId } = require('../../utils/guestSession');
 
@@ -24,7 +25,7 @@ const placeOrder = async (req, res, next) => {
     });
     return success(res, result, 'Order placed successfully', 201);
   } catch (err) {
-    next(err);
+    next(checkoutPackagingError(err, req.id));
   }
 };
 

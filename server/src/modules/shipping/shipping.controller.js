@@ -4,6 +4,7 @@ const ShippingService = require('./shipping.service');
 const ShippingOperationService = require('./shippingOperation.service');
 const { success, paginated } = require('../../utils/response');
 const AppError = require('../../utils/AppError');
+const checkoutPackagingError = require('./checkoutPackagingError');
 
 const calculate = async (req, res, next) => {
     try {
@@ -12,7 +13,7 @@ const calculate = async (req, res, next) => {
         const quote = await ShippingService.createQuote(userId, { ...req.validated, sessionId });
         return success(res, quote, 'Shipping calculated successfully');
     } catch (err) {
-        next(err);
+        next(checkoutPackagingError(err, req.id));
     }
 };
 
