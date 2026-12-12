@@ -10,7 +10,7 @@ import ComposedHero from '../../components/storefront/sections/ComposedHero';
 import { Fragment, useState, useEffect, useMemo } from 'react';
 import { useParams, useLocation, Link as RouterLink } from 'react-router-dom';
 import {
-    Alert, Box, Breadcrumbs, Button, Chip, Container, Divider, Grid, IconButton, Link, Skeleton, Typography, useMediaQuery,
+    Alert, Box, Breadcrumbs, Button, Chip, Container, Divider, Grid, IconButton, Link, Skeleton, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
@@ -73,7 +73,8 @@ const ProductDetailPage = () => {
     const wishlistEnabled = useFeature('wishlist');
     const enquiryEnabled = useFeature('enquiry');
     const pp = settings?.productPage || {};
-    const isDesktop = useMediaQuery((theme) => theme.breakpoints.up('md'));
+    const theme = useTheme();
+    const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
     const reviewsEnabled = useFeature('reviews');
     const productSections = getPageSections(settings, 'product');
     const reviewSection = productSections.find((section) => section.type === 'product-reviews');
