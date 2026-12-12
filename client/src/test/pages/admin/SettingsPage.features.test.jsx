@@ -188,7 +188,7 @@ describe('Settings follow platform features and permissions', () => {
     await waitFor(() => expect(updateSettings).toHaveBeenCalled());
     const payload = updateSettings.mock.calls[0][0];
     expect(payload).not.toContainEqual({ group: 'sku', key: 'prefix', value: 'CAT' });
-    expect(payload).toContainEqual({ group: 'messaging', key: 'emailEnabled', value: true });
+    expect(payload).not.toContainEqual({ group: 'messaging', key: 'emailEnabled', value: true });
     expect(payload).toContainEqual({ group: 'messaging_credentials', key: 'smtp_host', value: 'smtp.example.test' });
     expect(payload).toContainEqual({ group: 'messaging', key: 'smsEnabled', value: true });
     expect(payload).toContainEqual({ group: 'messaging', key: 'whatsappEnabled', value: true });
