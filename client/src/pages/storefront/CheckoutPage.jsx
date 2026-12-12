@@ -1,3 +1,4 @@
+import checkoutPackagingError from '../../../../shared/checkout-packaging-error.json';
 import shippingPhone from '../../../../shared/shipping-phone.json';
 import React, { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import {
@@ -505,7 +506,7 @@ const CheckoutPage = () => {
     ), [items]);
     const appliedCouponCodes = useMemo(() => appliedCoupons.map((coupon) => coupon.code).sort().join('|'), [appliedCoupons]);
 
-    const isShippingSetupError = ['MISSING_PRODUCT_MEASUREMENTS', 'INVALID_SHIPPING_PACKAGE', 'SHIPPING_PACKAGE_CAPACITY_EXCEEDED'].includes(shippingErrorCode);
+    const isShippingSetupError = checkoutPackagingError.codes.includes(shippingErrorCode);
     const hasShippingIssue = hasPhysicalItems && Boolean(shippingError || shippingQuote?.serviceable === false);
     const isTemporaryShippingError = !isShippingSetupError && (shippingErrorStatus === 503 ||
         (typeof shippingError === 'string' && shippingError.toLowerCase().includes('temporarily')));
@@ -560,10 +561,10 @@ const CheckoutPage = () => {
                     const code = err.response?.data?.error?.code;
                     setShippingErrorCode(code || null);
                     setShippingErrorStatus(status || 500);
-                    setShippingError(['MISSING_PRODUCT_MEASUREMENTS', 'INVALID_SHIPPING_PACKAGE'].includes(code)
-                        ? 'Shipping is temporarily unavailable for this item. Please contact support.'
+                    setShippingError(checkoutPackagingError.codes.includes(code)
+                        ? checkoutPackagingError.message
                         : getApiErrorMessage(err, 'Could not calculate delivery for this address.'));
-                    if (!['MISSING_PRODUCT_MEASUREMENTS', 'INVALID_SHIPPING_PACKAGE', 'SHIPPING_PACKAGE_CAPACITY_EXCEEDED'].includes(code)) {
+                    if (!checkoutPackagingError.codes.includes(code)) {
                         setActiveSection(1);
                         setCompletedSections((prev) => prev.filter((s) => s !== 1));
                     }
