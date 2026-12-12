@@ -4,6 +4,9 @@ const axios = require('axios');
 const crypto = require('crypto');
 const Joi = require('joi');
 const BaseShippingProvider = require('./base.provider');
+const shippingPhone = require('../../../../../shared/shipping-phone.json');
+const mobilePattern = new RegExp(shippingPhone.mobilePattern);
+const allowedPhoneCharacters = new RegExp(shippingPhone.allowedCharactersPattern);
 
 const SHIPROCKET_API_BASE = 'https://apiv2.shiprocket.in/v1/external';
 const TOKEN_TTL_MS = 240 * 60 * 60 * 1000;
@@ -806,9 +809,9 @@ class ShiprocketProvider extends BaseShippingProvider {
 
         const rawPhone = String(address.phone ?? '').trim();
         const digits = rawPhone.replace(/\D/g, '');
-        if (!rawPhone) issues.push('Shipping phone number is missing.');
-        else if (!/^[+\d()\s-]+$/.test(rawPhone) || !/^(?:91)?[6-9]\d{9}$/.test(digits)) {
-            issues.push('Shipping phone number must be a valid 10-digit Indian mobile number, optionally prefixed with +91.');
+        if (!rawPhone) issues.push(shippingPhone.missingMessage);
+        else if (!allowedPhoneCharacters.test(rawPhone) || !mobilePattern.test(digits)) {
+            issues.push(shippingPhone.invalidMessage);
         }
         return issues;
     }

@@ -585,6 +585,16 @@ describe('Audit Hardening & Verification Suite (11 Findings)', () => {
         });
     });
 
+    it.each([['', 'is missing'], ['12345', 'must be a valid']])('rejects a saved delivery address with an unusable phone', async (phone, message) => {
+        const product = { id: 'physical-p1', name: 'Test shirt', requiresShipping: true, price: 100, status: 'published', isEnabled: true };
+        vi.spyOn(Cart, 'findOne').mockResolvedValue({ items: [{ productId: product.id, quantity: 1, product }] });
+        vi.spyOn(Address, 'findOne').mockResolvedValue({ toJSON: () => ({ phone }) });
+        const create = vi.spyOn(Order, 'create');
+        await expect(OrderService.placeOrder('user-1', { shippingAddressId: 'saved-address', paymentMethod: 'cod' }))
+            .rejects.toMatchObject({ statusCode: 400, code: 'SHIPPING_PHONE_INVALID', message: expect.stringContaining(message) });
+        expect(create).not.toHaveBeenCalled();
+    });
+
     describe('15. Reject COD when an order has no collectible shipment', () => {
         it('rejects COD payment method when cart contains only digital goods', async () => {
             vi.spyOn(Cart, 'findOne').mockResolvedValue({

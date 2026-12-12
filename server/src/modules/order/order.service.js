@@ -79,6 +79,9 @@ const { getPagination } = require('../../utils/pagination');
 const { ACTIONS, ENTITIES } = require('../../config/constants');
 const CANCELLATION_REASONS = require('../../../../shared/cancellation-reasons.json');
 const PAYMENT_METHOD_NAMES = require('../../../../shared/payment-method-names.json');
+const shippingPhone = require('../../../../shared/shipping-phone.json');
+const shippingMobilePattern = new RegExp(shippingPhone.mobilePattern);
+const shippingPhoneCharacters = new RegExp(shippingPhone.allowedCharactersPattern);
 const { getVariantUnitPrice, resolveSaleLabel, isSaleActive } = require('../product/product.pricing');
 const { getSaleLabels } = require('../settings/saleLabel.service');
 const productComboService = require('../product/productCombo.service');
@@ -530,7 +533,7 @@ const HEAVY_ORDER_INCLUDE = [
             },
             { model: ProductVariant, as: 'variant', attributes: ['id', 'sku', 'price', 'stockQty', 'isActive'], required: false },
             { model: FulfillmentItem, as: 'fulfillmentItems', attributes: ['quantity'], required: false, include: [{ model: Fulfillment, as: 'fulfillment', attributes: ['status'] }] },
-            { model: ShipmentItem, as: 'shipmentItems', attributes: ['quantity'], required: false, include: [{ model: Shipment, as: 'shipment', attributes: ['status'] }] },
+            { model: ShipmentItem, as: 'shipmentItems', attributes: ['quantity'], required: false, include: [{ model: Shipment, as: 'shipment', attributes: ['status', 'providerState'] }] },
         ],
     },
     { model: User, attributes: ADMIN_ORDER_LIST_USER_ATTRIBUTES, required: false },
@@ -1323,6 +1326,13 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
         }
     } else if (hasPhysicalItems) {
         throw new AppError('VALIDATION_ERROR', 400, 'Shipping address is required for items requiring delivery');
+    }
+    if (hasPhysicalItems) {
+        const phone = String(shippingAddressSnapshot.phone ?? '').trim();
+        if (!shippingPhoneCharacters.test(phone) || !shippingMobilePattern.test(phone.replace(/\D/g, ''))) {
+            const message = phone ? shippingPhone.invalidMessage : shippingPhone.missingMessage;
+            throw new AppError('SHIPPING_PHONE_INVALID', 400, `${message} Edit your delivery address to continue.`);
+        }
     }
     if (!userId && hasPhysicalItems) {
         if (!payload.guestEmail) {
