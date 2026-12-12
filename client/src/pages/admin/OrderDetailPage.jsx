@@ -581,7 +581,7 @@ const formatCourierEstimate = (parcel, snapshot) => {
   return courierName ? `${daysLabel} via ${courierName}` : daysLabel;
 };
 
-const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave, loading, notify }) => {
+const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave, loading, notify, addressError }) => {
   const [trackingNumber, setTrackingNumber] = useState('');
   const [trackingUrl, setTrackingUrl] = useState('');
   const [courier, setCourier] = useState('');
@@ -787,6 +787,7 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
     <Dialog open={open} onClose={handleDialogClose} fullWidth maxWidth="sm">
       <DialogTitle component="div">Create Shipment</DialogTitle>
       <DialogContent dividers>
+        {addressError && <Alert severity="error" sx={{ mb: 2 }}>{addressError}</Alert>}
         {loading && (
           <Alert severity="info" sx={{ mb: 2 }}>
             Booking courier{selectedProvider ? ` with ${selectedProvider.name}` : ''} — do not close or submit again.
@@ -1155,6 +1156,7 @@ const OrderDetailPage = () => {
   const [offlineRefundReference, setOfflineRefundReference] = useState('');
   const [offlineRefundConfirmed, setOfflineRefundConfirmed] = useState(false);
   const [fulfillmentLoading, setFulfillmentLoading] = useState(false);
+  const [shipmentAddressError, setShipmentAddressError] = useState('');
   const [addingNote, setAddingNote] = useState(false);
   const [guestContactEmail, setGuestContactEmail] = useState('');
   const [savingContactEmail, setSavingContactEmail] = useState(false);
@@ -1484,6 +1486,7 @@ const OrderDetailPage = () => {
   };
 
   const handleCreateFulfillment = async (data) => {
+    setShipmentAddressError('');
     setFulfillmentLoading(true);
     try {
       const response = await createFulfillment(id, data);
@@ -1504,7 +1507,9 @@ const OrderDetailPage = () => {
       setFulfillmentDialogOpen(false);
       fetchOrder(); // Refresh to catch updated status and fulfills
     } catch (err) {
-      notify(getApiErrorMessage(err, 'Failed to create shipment.'), 'error');
+      const message = getApiErrorMessage(err, 'Failed to create shipment.');
+      if (err.response?.data?.error?.code === 'SHIPROCKET_ADDRESS_INVALID') setShipmentAddressError(message);
+      notify(message, 'error');
     } finally {
       setFulfillmentLoading(false);
     }
@@ -2455,12 +2460,13 @@ const OrderDetailPage = () => {
 
       <FulfillmentDialog
         open={fulfillmentDialogOpen}
-        onClose={() => setFulfillmentDialogOpen(false)}
+        onClose={() => { setFulfillmentDialogOpen(false); setShipmentAddressError(''); }}
         orderItems={orderItems}
         orderDate={order?.createdAt}
         order={order}
         onSave={handleCreateFulfillment}
         loading={fulfillmentLoading}
+        addressError={shipmentAddressError}
         notify={notify}
       />
     </Box>
