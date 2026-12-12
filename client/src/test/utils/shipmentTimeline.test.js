@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { getCustomerOrderDisplayStatus } from '../../utils/orderHelpers';
 import { buildProductTrackingItems, getShipmentTimeline } from '../../components/orders/order-detail/orderDetailUtils';
 
 describe('parcel tracking history', () => {
@@ -33,4 +34,42 @@ it('distinguishes order-level delivery from verified item quantities for legacy 
     payment: { status: 'paid' },
   });
   expect(item).toMatchObject({ status: 'delivery_reported', currentStep: 'delivered', deliveredQuantity: 0 });
+});
+
+describe('legacy order delivery reported without item records', () => {
+  const order = {
+    status: 'processing',
+    orderShippingStatus: 'not_shipped',
+    shipmentStatus: 'delivered',
+    shipments: [],
+    fulfillments: [],
+  };
+  const buildItem = (value) => buildProductTrackingItems({
+    orderItems: [{ id: 'item', quantity: 1 }],
+    fulfillments: value.fulfillments,
+    order: value,
+    payment: { status: 'paid' },
+  })[0];
+
+  it('shows reported delivery without counting the item as verified', () => {
+    expect(getCustomerOrderDisplayStatus(order)).toBe('delivered');
+    expect(buildItem(order)).toMatchObject({
+      status: 'delivery_reported',
+      statusMeta: { label: 'Order marked delivered' },
+      totalQuantity: 1,
+      deliveredQuantity: 0,
+    });
+  });
+
+  it.each([
+    ['shipment records', { shipments: [{ status: 'created' }] }, 'processing'],
+    ['fulfillment records', { fulfillments: [{ status: 'created', items: [] }] }, 'processing'],
+    ['an unloaded shipment collection', { shipments: undefined }, 'processing'],
+    ['a cancelled order', { status: 'cancelled' }, 'cancelled'],
+    ['a download-only order', { shippingAddressSnapshot: { downloadOnly: true } }, 'processing'],
+  ])('does not infer delivery from the legacy flag with %s', (_, overrides, expected) => {
+    const candidate = { ...order, ...overrides };
+    expect(getCustomerOrderDisplayStatus(candidate)).toBe(expected);
+    expect(buildItem(candidate).status).not.toBe('delivery_reported');
+  });
 });

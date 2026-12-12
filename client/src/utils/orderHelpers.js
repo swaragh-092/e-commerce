@@ -28,6 +28,16 @@ export const formatOrderDate = (dateStr) =>
         day: 'numeric', month: 'short', year: 'numeric',
     });
 
+// A legacy delivery marker can survive reconciliation when there are no shipment records.
+export const hasLegacyDeliveryReport = (order) => (
+    order?.orderShippingStatus === 'not_shipped' &&
+    order.shipmentStatus === 'delivered' &&
+    !['cancelled', 'pending_payment'].includes(order.status) &&
+    !order.shippingAddressSnapshot?.downloadOnly &&
+    Array.isArray(order.shipments) && order.shipments.length === 0 &&
+    Array.isArray(order.fulfillments) && order.fulfillments.length === 0
+);
+
 export const getCustomerOrderDisplayStatus = (order = {}) => {
     const orderStatus = order.status;
     // Legacy fallback: older orders may only have shipmentStatus. Remove once migration is confirmed.
@@ -42,7 +52,7 @@ export const getCustomerOrderDisplayStatus = (order = {}) => {
     if (paymentStatus === 'refunded' && orderTotal > 0 && effectiveRefundedAmount >= orderTotal) return 'refunded';
     if (orderStatus === 'pending_payment') return 'pending_payment';
     if (shippingStatus === 'partially_delivered') return 'partially_delivered';
-    if (shippingStatus === 'delivered') return 'delivered';
+    if (shippingStatus === 'delivered' || hasLegacyDeliveryReport(order)) return 'delivered';
     if (['rto', 'partially_rto', 'rto_initiated'].includes(shippingStatus)) return 'rto';
     if (orderStatus === 'closed') return 'delivered';
     if (['out_for_delivery', 'partially_out_for_delivery'].includes(shippingStatus)) return 'out_for_delivery';
