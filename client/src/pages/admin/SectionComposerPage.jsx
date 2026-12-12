@@ -2,7 +2,7 @@ import ReactThemeLayoutEditor, { hasReactLayout, themeSettingsBlock } from '../.
 import { applyReactThemeDraft, serializeReactThemeConfig } from '../../components/admin/themes/reactThemeDraft';
 import { createThemeConfig, findReactTheme, themeConfigKey, themePreviewSettings, themeSelection } from '../../storefront/themes/registry';
 import { getHeroTitle } from '../../utils/heroCopy';
-import { getPageSections, getPageSectionTypes, PAGE_TEMPLATE_ASSIGNMENT_KEYS } from '../../utils/designerSections';
+import { getEditablePageSections, getPageSectionTypes, PAGE_TEMPLATE_ASSIGNMENT_KEYS } from '../../utils/designerSections';
 import { isValidPromoLink } from '../../utils/urls';
 import { useState, useEffect, useCallback, useContext, useMemo, useRef } from 'react';
 import {
@@ -480,7 +480,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   const editablePageSettings = assignmentKey
     ? selectedTemplate?.settings || defaultTemplate
     : currentPageSettings;
-  const productSections = getPageSections({ productPage: editablePageSettings }, 'product');
+  const productSections = getEditablePageSections({ productPage: editablePageSettings }, 'product');
   const pageSections = editablePageSettings?.productRows || [];
   const editableSections = activePage === 'home' ? sections
     : [...(activePage === 'product' ? productSections : []), ...pageSections, ...sections.filter(({ placement }) => placement === 'header' || placement === 'footer')];
@@ -1085,7 +1085,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
   // coalesced to ~200ms.
   const livePreviewRef = useRef({ value: null, timer: null });
   const changeProductInfo = (id, apply) => handlePageSettingChange('product', (current) => ({
-    ...current, sections: getPageSections({ productPage: current }, 'product').map((section) =>
+    ...current, sections: getEditablePageSections({ productPage: current }, 'product').map((section) =>
       section.id === id && section.type === 'product-info' ? apply(section) : section),
   }));
 
@@ -1104,7 +1104,7 @@ const SectionComposerWorkspace = ({ searchParams, draftKey }) => {
         commitHeroBlocks(editSection, value, detailInsertion);
         return;
       }
-      handlePageSettingChange('product', (current) => ({ ...current, sections: getPageSections({ productPage: current }, 'product').map((section) =>
+      handlePageSettingChange('product', (current) => ({ ...current, sections: getEditablePageSections({ productPage: current }, 'product').map((section) =>
         section.id === panelView.sectionId ? updateSectionField(section, key, value) : section) }));
       return;
     }

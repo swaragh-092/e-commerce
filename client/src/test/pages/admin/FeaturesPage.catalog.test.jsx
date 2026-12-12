@@ -74,7 +74,7 @@ describe('Mode-locked capability visibility', () => {
     });
     view();
     const pricingRow = screen.getByText('Pricing', { exact: true }).parentElement.parentElement;
-    await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('CATALOG'));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Store mode' })).toHaveTextContent('CATALOG'));
     for (const label of ['Pricing', 'Cart', 'Checkout', 'Orders', 'Payments', 'Shipping']) {
       const row = screen.getByText(label, { exact: true }).parentElement.parentElement;
       expect(within(row).getByText('Locked OFF in Catalog mode')).toBeInTheDocument();
@@ -83,7 +83,7 @@ describe('Mode-locked capability visibility', () => {
         expect(control).toBeDisabled();
       }
     }
-    fireEvent.mouseDown(screen.getByRole('combobox'));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Store mode' }));
     fireEvent.click(screen.getByRole('option', { name: 'E-COMMERCE' }));
     await waitFor(() => expect(within(pricingRow).getByRole('checkbox', { name: /Show in Admin UI/ })).toBeEnabled());
     expect(within(pricingRow).getByRole('checkbox', { name: /Show in Admin UI/ })).toBeChecked();

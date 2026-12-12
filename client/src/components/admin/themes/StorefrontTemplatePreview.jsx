@@ -15,7 +15,7 @@ import { DesignTokensContext, SettingsContext } from '../../../context/ThemeCont
 import { buildStorefrontCssVariables, buildStorefrontTheme } from '../../../utils/theme';
 import { resolveDesignTokens } from '../../../utils/designTokens';
 import { getStoreName } from '../../../utils/store';
-import { getPageSections, getPageProductRows, PAGE_SETTINGS_GROUPS } from '../../../utils/designerSections';
+import { getEditablePageSections, getPageProductRows, PAGE_SETTINGS_GROUPS } from '../../../utils/designerSections';
 import SectionRenderer from '../../storefront/sections/SectionRenderer';
 import StorefrontFooter from '../../layout/StorefrontFooter';
 import api from '../../../services/api';
@@ -246,7 +246,7 @@ const getTemplatePreviewSections = (settings, page) => {
   const rows = getPageProductRows(settings, page).map((row) => ({ ...row, pageProductRow: true }));
   return [
     ...rows.filter(({ pagePosition }) => pagePosition === 'above'),
-    ...getPageSections(settings, page),
+    ...getEditablePageSections(settings, page),
     ...rows.filter(({ pagePosition }) => pagePosition !== 'above'),
   ];
 };
@@ -383,6 +383,14 @@ const StorefrontTemplatePreview = ({ packageData, mode = "desktop", currentSetti
   };
 
   const previewContent = (themeObj, sectionList, demoData, label, styleLayout = layout, settingsSnapshot = null) => {
+    if (activePage === 'product') {
+      const placed = (section, position) => section.type === 'product-reviews' && section.reviewPlacement === position;
+      sectionList = [
+        ...sectionList.filter((section) => placed(section, 'above')),
+        ...sectionList.filter((section) => !placed(section, 'above') && !placed(section, 'below')),
+        ...sectionList.filter((section) => placed(section, 'below')),
+      ];
+    }
     const announcementStyle = styleLayout.announcementStyle || {};
     const navStyle = styleLayout.nav || {};
     const scopedSettings = {

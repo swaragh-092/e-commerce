@@ -604,6 +604,44 @@ const DesignerSectionEditor = ({
       <Box ref={formRef} sx={{ flex: 1, overflowY: 'auto', p: 1.5 }}>
         <Stack spacing={1.5}>
 
+          {section.type === 'product-reviews' ? (
+            <Stack spacing={1.5}>
+              <FormControlLabel label="Show Product Reviews" control={<Switch checked={section.enabled !== false}
+                onChange={(event) => onChange('enabled', event.target.checked)}
+              />} />
+              <TextField size="small" label="Reviews heading" value={section.title || ''}
+                placeholder="Customer Reviews"
+                onChange={(event) => onChange('title', event.target.value)}
+                onBlur={onBlur}
+              />
+              <TextField select size="small" label="Reviews placement" value={section.reviewPlacement || 'details'}
+                onChange={(event) => { onChange('reviewPlacement', event.target.value); onBlur(); }}
+              >
+                <MenuItem value="details">Inside product details</MenuItem>
+                <MenuItem value="above">Above product details</MenuItem>
+                <MenuItem value="below">Below product details</MenuItem>
+              </TextField>
+              <FormControlLabel
+                label="Show review photos"
+                control={<Switch checked={section.reviewShowImages !== false}
+                  onChange={(event) => { onChange('reviewShowImages', event.target.checked); onBlur(); }}
+                />}
+              />
+              <TextField select size="small" label="Photo layout" value={section.reviewGalleryLayout || 'thumbnails'}
+                disabled={section.reviewShowImages === false}
+                onChange={(event) => { onChange('reviewGalleryLayout', event.target.value); onBlur(); }}
+              >
+                <MenuItem value="thumbnails">Compact thumbnails</MenuItem>
+                <MenuItem value="large">Large tiles</MenuItem>
+              </TextField>
+              <FormControlLabel label="Hide reviews on mobile" control={<Switch checked={section.hideOnMobile === true}
+                onChange={(event) => { onChange('hideOnMobile', event.target.checked); onBlur(); }}
+              />} />
+              <FormControlLabel label="Hide reviews on desktop" control={<Switch checked={section.hideOnDesktop === true}
+                onChange={(event) => { onChange('hideOnDesktop', event.target.checked); onBlur(); }}
+              />} />
+            </Stack>
+          ) : <>
           {usesCatalogueContent && <Typography variant="body2" color="text.secondary">
             Edit the product name, images, description, and price in the catalog. Arrange the details and add custom blocks here.
           </Typography>}
@@ -1507,6 +1545,7 @@ const DesignerSectionEditor = ({
             </FieldGroup>
           )}
 
+          </>}
         </Stack>
       </Box>
     </Box>

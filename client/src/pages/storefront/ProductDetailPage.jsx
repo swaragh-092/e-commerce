@@ -10,7 +10,7 @@ import ComposedHero from '../../components/storefront/sections/ComposedHero';
 import { Fragment, useState, useEffect, useMemo } from 'react';
 import { useParams, useLocation, Link as RouterLink } from 'react-router-dom';
 import {
-    Alert, Box, Breadcrumbs, Button, Chip, Container, Divider, Grid, IconButton, Link, Skeleton, Typography,
+    Alert, Box, Breadcrumbs, Button, Chip, Container, Divider, Grid, IconButton, Link, Skeleton, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
@@ -73,6 +73,14 @@ const ProductDetailPage = () => {
     const wishlistEnabled = useFeature('wishlist');
     const enquiryEnabled = useFeature('enquiry');
     const pp = settings?.productPage || {};
+    const theme = useTheme();
+    const isDesktop = useMediaQuery(theme.breakpoints.up('md'));
+    const reviewsEnabled = useFeature('reviews');
+    const productSections = getPageSections(settings, 'product');
+    const reviewSection = productSections.find((section) => section.type === 'product-reviews');
+    const reviewPlacement = reviewSection?.reviewPlacement || 'details';
+    const showReviews = reviewsEnabled && reviewSection?.enabled !== false
+        && !(isDesktop ? reviewSection?.hideOnDesktop : reviewSection?.hideOnMobile);
     const {
         activeVariants, selectedVariant, stockAvailable, maxStock, qty, setQty,
         pendingAction, cartMsg, setCartMsg, handleVariantSelect, handleAddToCart,
@@ -326,7 +334,7 @@ const ProductDetailPage = () => {
         displaySku,
         pageUrl: resolvedPageUrl,
         canonicalBaseUrl,
-        visibleReviews,
+        visibleReviews: showReviews && !designerPreview ? visibleReviews : [],
     });
 
     const breadcrumbStructuredData = buildBreadcrumbJsonLd({
@@ -763,15 +771,12 @@ const ProductDetailPage = () => {
         </>
     );
 
-    const productReviews = (
-        <ReviewSection
-            slug={product.slug}
-            productId={product.id}
-            onVisibleReviewsChange={setVisibleReviews}
-        />
+    const renderReviews = (placement) => showReviews && reviewPlacement === placement && (
+        <Box id={reviewSection?.anchorId || undefined} data-store-section={designerPreview ? reviewSection?.id : undefined}>
+            <ReviewSection key={product.id} slug={product.slug} section={reviewSection} preview={designerPreview}
+                onVisibleReviewsChange={setVisibleReviews} />
+        </Box>
     );
-
-    const productSections = getPageSections(settings, 'product');
     const productRelated = (
         <>
             {showProductRelated && <RelatedProducts productId={product.id} editorial={editorialPurchase} />}
@@ -837,7 +842,7 @@ const ProductDetailPage = () => {
                 </div> : <>{content.specifications}{content.description}</>}
                 {content['after-details']}{productExtras}
             </>,
-            'product-reviews': productReviews,
+            'product-reviews': renderReviews('details'),
             'product-related': productRelated,
         };
         return (
@@ -849,6 +854,7 @@ const ProductDetailPage = () => {
                     {breadcrumbs}
                     {editorialPurchase && <Button component={RouterLink} to={backTo} variant="outlined">← {backLabel}</Button>}
                 </Container>}
+                {renderReviews('above')}
                 {ReactProductPage ? (
                     <ReactThemeView theme={reactTheme} View={ReactProductPage} configuration={getThemeConfig(reactTheme, settings)}
                         product={{ id: product.id, slug: product.slug, title: product.name }}
@@ -866,6 +872,7 @@ const ProductDetailPage = () => {
                         fallback={<Container>{Object.entries(slots).map(([name, node]) => <Box key={name}>{node}</Box>)}</Container>}
                     />
                 ) : <ComposedProductTemplate template={designedTemplate} document={design} layout={chosenLayout} slots={slots} />}
+                {renderReviews('below')}
                 {enquiryModal}
             </Box>
         );
@@ -885,6 +892,7 @@ const ProductDetailPage = () => {
         >
             {pageSeo}
             {breadcrumbs}
+            {renderReviews('above')}
             <Grid
                 container
                 spacing={{ xs: 3, md: layoutGrid.spacing, lg: layoutGrid.spacing + 1 }}
@@ -978,7 +986,7 @@ const ProductDetailPage = () => {
                     {renderDetails(orderedDetails ? getProductDetailsOrder(productInfo) : DEFAULT_DETAILS_FLOW, { allowInsertion: true, insertFirst: true })}
 
                     {productExtras}
-                    {productReviews}
+                    {renderReviews('details')}
                     </Box>
                 </Grid>
 
@@ -1128,6 +1136,7 @@ const ProductDetailPage = () => {
                 </Grid>
             </Grid>
 
+            {renderReviews('below')}
             {productRelated}
 
             {enquiryModal}

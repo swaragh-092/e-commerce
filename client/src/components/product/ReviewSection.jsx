@@ -4,18 +4,30 @@ import RateReviewIcon from '@mui/icons-material/RateReview';
 import { Link as RouterLink } from 'react-router-dom';
 import { reviewService } from '../../services/reviewService';
 import { useAuth } from '../../hooks/useAuth';
-import { orderService } from '../../services/orderService';
-import { useFeature, useFeatureVisible } from '../../hooks/useSettings';
+import { useFeature, useSettings } from '../../hooks/useSettings';
+import { PERMISSIONS } from '../../utils/permissions';
+import { getApiErrorMessage } from '../../utils/apiErrors';
+import ReviewImageGallery from './ReviewImageGallery';
+import ReviewImageUploader from './ReviewImageUploader';
 
-const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
+const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
     const reviewsEnabled = useFeature('reviews');
     const requirePurchase = useFeature('requirePurchaseForReview');
-    const ordersEnabled = useFeatureVisible('orders', 'storefront');
+    const { settings } = useSettings();
+    const imagePolicy = settings?.reviewMedia;
+    const imageUploadsEnabled = imagePolicy?.enabled === true;
+    const showImages = imageUploadsEnabled && section?.reviewShowImages !== false;
+    const layout = section?.reviewGalleryLayout;
 
     const [reviews, setReviews] = useState([]);
     const [showForm, setShowForm] = useState(false);
-    const [formData, setFormData] = useState({ rating: 0, title: '', body: '', orderId: null });
-    const { isAuthenticated, user } = useAuth();
+    const [formData, setFormData] = useState({ rating: 0, title: '', body: '' });
+    const { isAuthenticated, user, hasPermission } = useAuth();
+    const canCreate = !preview && isAuthenticated && hasPermission(PERMISSIONS.REVIEWS_CREATE);
+    const [uploads, setUploads] = useState([]);
+    const [uploadBusy, setUploadBusy] = useState(false);
+    const [uploadList, setUploadList] = useState('idle');
+    const uploadSession = useRef(null);
     const [submitStatus, setSubmitStatus] = useState(null);
     const [hasPurchased, setHasPurchased] = useState(false);
     const [purchaseLoading, setPurchaseLoading] = useState(false);
@@ -31,11 +43,10 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
     const dismissTimer = useRef(null);
     // Used to detect stale responses when slug changes rapidly
     const fetchSlugRef = useRef(null);
-    const myReviewSlugRef = useRef(null);
 
     // User can write if: authenticated, no existing review (or rejected), and purchase requirement met
     const hasReviewed = myReview && myReview.status !== 'rejected';
-    const canWriteReview = isAuthenticated && !hasReviewed && !purchaseLoading && (!requirePurchase || hasPurchased);
+    const canWriteReview = canCreate && !hasReviewed && !myReviewLoading && !purchaseLoading && (!requirePurchase || hasPurchased);
 
     const fetchReviews = useCallback(async (pageNum = 1) => {
         // Capture the slug at call-time; ignore response if slug has since changed
@@ -75,75 +86,110 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
         }
     }, [slug]);
 
-    // Fetch user's own review via dedicated endpoint (reliable even if not on page 1)
-    useEffect(() => {
-        if (!reviewsEnabled || !isAuthenticated || !slug) return;
-        const calledForSlug = slug;
-        myReviewSlugRef.current = calledForSlug;
-        setMyReviewLoading(true);
-        reviewService.getMyReview(calledForSlug)
-            .then((review) => {
-                // Discard stale response if slug changed while awaiting
-                if (myReviewSlugRef.current !== calledForSlug) return;
-                setMyReview(review || null);
-            })
-            .catch(() => {
-                if (myReviewSlugRef.current !== calledForSlug) return;
-                setMyReview(null);
-            })
-            .finally(() => {
-                if (myReviewSlugRef.current !== calledForSlug) return;
-                setMyReviewLoading(false);
-            });
-    }, [reviewsEnabled, isAuthenticated, slug]);
-
     useEffect(() => {
         if (!reviewsEnabled) return;
         fetchReviews(1);
-    }, [reviewsEnabled, slug]);
+        return () => { fetchSlugRef.current = null; };
+    }, [reviewsEnabled, fetchReviews]);
 
-    // Check purchase history for verified badge.
-    // AbortController prevents a stale response from a previous productId overwriting
-    // state after productId has changed (e.g. navigating between products quickly).
     useEffect(() => {
-        if (!reviewsEnabled || !isAuthenticated || !productId) return;
-        if (!ordersEnabled) {
-            setHasPurchased(false);
-            setPurchaseLoading(false);
+        setShowForm(false);
+        setFormData({ rating: 0, title: '', body: '' });
+        setMyReview(null);
+        setMyReviewLoading(false);
+        setHasPurchased(false);
+        setPurchaseLoading(false);
+        setPurchaseCheckError(false);
+        if (preview || !reviewsEnabled || !isAuthenticated || !slug) return;
+        let active = true;
+        setMyReviewLoading(true);
+        reviewService.getMyReview(slug).then((review) => {
+            if (active) setMyReview(review);
+        }).catch(() => {}).finally(() => {
+            if (active) setMyReviewLoading(false);
+        });
+        if (canCreate) {
+            setPurchaseLoading(true);
+            reviewService.getEligibility(slug).then((result) => {
+                if (active) setHasPurchased(result.isVerifiedPurchase);
+            }).catch(() => {
+                if (active) setPurchaseCheckError(true);
+            }).finally(() => {
+                if (active) setPurchaseLoading(false);
+            });
+        }
+        return () => { active = false; };
+    }, [reviewsEnabled, isAuthenticated, canCreate, user?.id, slug, preview]);
+
+    useEffect(() => {
+        setUploads([]);
+        setUploadList('idle');
+        setUploadBusy(false);
+        if (!showForm || !imageUploadsEnabled || !canCreate) return;
+        const controller = new AbortController();
+        setUploadList('loading');
+        uploadSession.current = controller;
+        reviewService.listUploads(slug, { signal: controller.signal }).then((items) => {
+            if (controller.signal.aborted) return;
+            setUploads(items);
+            setUploadList('ready');
+        }).catch((error) => {
+            if (controller.signal.aborted) return;
+            setUploadList('error');
+            setSubmitStatus({ type: 'error', message: getApiErrorMessage(error, 'Could not load saved review images. Reopen the form to retry.') });
+        });
+        return () => {
+            controller.abort();
+            uploadSession.current = null;
+        };
+    }, [showForm, imageUploadsEnabled, canCreate, user?.id, slug]);
+
+    const uploadImages = async (items) => {
+        const signal = uploadSession.current?.signal;
+        if (!signal || uploadBusy) return;
+        const byId = new Map(items.map((item) => [item.id, { ...item, status: 'uploading', error: null }]));
+        setUploadBusy(true);
+        setUploads((current) => [
+            ...current.map((item) => byId.get(item.id) || item),
+            ...items.filter((item) => !current.some((row) => row.id === item.id)).map((item) => byId.get(item.id)),
+        ]);
+        for (const item of items) {
+            if (signal.aborted) break;
+            let result;
+            try {
+                result = await reviewService.uploadImage(slug, item.id, item.file, { signal });
+            } catch (error) {
+                result = { status: 'failed', error: getApiErrorMessage(error, 'Image upload failed. Try again.') };
+            }
+            if (!signal.aborted) setUploads((current) => current.map((row) => row.id === item.id ? { ...row, ...result } : row));
+        }
+        if (!signal.aborted) setUploadBusy(false);
+    };
+
+    const addImages = (files) => {
+        if (!files.length) return;
+        if (files.length + uploads.length > imagePolicy.maxImages
+            || files.some((file) => !imagePolicy.formats.includes(file.type) || file.size > imagePolicy.maxImageMb * 1024 * 1024)) {
+            setSubmitStatus({ type: 'error', message: 'Select images that fit the formats, sizes, and count shown below.' });
             return;
         }
-        const controller = new AbortController();
-        setPurchaseCheckError(false);
-        setPurchaseLoading(true);
-        // Reset purchase state so prior product's orderId doesn't bleed through
-        setHasPurchased(false);
-        setFormData(prev => ({ ...prev, orderId: null }));
+        setSubmitStatus(null);
+        uploadImages(files.map((file) => ({ id: crypto.randomUUID(), file })));
+    };
 
-        orderService.getMyOrders({
-            productId,
-            orderShippingStatus: 'delivered,partially_delivered',
-            limit: 1,
-        }, { signal: controller.signal })
-            .then((res) => {
-                const responseData = res.data || {};
-                const orders = Array.isArray(responseData) ? responseData : (responseData.rows || []);
-                if (orders.length > 0) {
-                    setFormData(prev => ({ ...prev, orderId: orders[0].id }));
-                    setHasPurchased(true);
-                }
-            })
-            .catch((err) => {
-                // Ignore errors caused by our own abort on productId change
-                if (err?.name === 'AbortError' || err?.name === 'CanceledError') return;
-                setPurchaseCheckError(true);
-                setHasPurchased(false);
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setPurchaseLoading(false);
-            });
-
-        return () => controller.abort();
-    }, [isAuthenticated, productId, reviewsEnabled, ordersEnabled]);
+    const removeImage = async (upload) => {
+        const signal = uploadSession.current?.signal;
+        if (!signal || uploadBusy) return;
+        setUploadBusy(true);
+        try {
+            await reviewService.discardImage(slug, upload.id, { signal });
+            if (!signal.aborted) setUploads((current) => current.filter((item) => item.id !== upload.id));
+        } catch (error) {
+            if (!signal.aborted) setSubmitStatus({ type: 'error', message: getApiErrorMessage(error, 'Could not remove the image.') });
+        } finally {
+            if (!signal.aborted) setUploadBusy(false);
+        }
+    };
 
     // Auto-dismiss success message
     useEffect(() => {
@@ -155,7 +201,7 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (submitting) return; // prevent double-submit
+        if (submitting || uploadList === 'loading' || uploadBusy || uploads.some((item) => item.status !== 'staged')) return;
 
         if (!formData.title?.trim() && !formData.body?.trim()) {
             setSubmitStatus({ type: 'error', message: 'Please provide either a title or a review body.' });
@@ -165,7 +211,7 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
         setSubmitStatus(null);
         setSubmitting(true);
         try {
-            await reviewService.create(slug, formData);
+            await reviewService.create(slug, { ...formData, imageIds: uploads.map((item) => item.id) });
             setSubmitStatus({ type: 'success', message: 'Thank you! Your review has been submitted and is awaiting approval.' });
             setFormData(prev => ({ ...prev, rating: 0, title: '', body: '' }));
             setShowForm(false);
@@ -196,6 +242,12 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
                 <Rating value={myReview.rating} readOnly size="small" sx={{ mb: 0.5 }} />
                 {myReview.title && <Typography variant="body2" fontWeight={600}>{myReview.title}</Typography>}
                 {myReview.body && <Typography variant="body2" color="text.secondary">{myReview.body}</Typography>}
+                {showImages && myReview.status !== 'rejected' && (
+                    <ReviewImageGallery
+                        images={canCreate ? myReview.images : myReview.images?.filter((image) => myReview.status === 'approved' && image.status === 'approved')}
+                        slug={slug} audience={canCreate ? 'owner' : 'public'} layout={layout}
+                    />
+                )}
                 {myReview.status === 'rejected' && (
                     <Alert severity="info" sx={{ mt: 1 }} variant="outlined">
                         Your review was not approved. You can submit a new one.
@@ -207,13 +259,8 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
 
     useEffect(() => {
         if (typeof onVisibleReviewsChange !== 'function') return;
-        const visibleApprovedReviews = reviews.filter((row) => {
-            if (!row || row.status !== 'approved') return false;
-            if (myReview && row.id === myReview.id) return false;
-            return true;
-        });
-        onVisibleReviewsChange(visibleApprovedReviews);
-    }, [reviews, myReview, onVisibleReviewsChange]);
+        onVisibleReviewsChange(reviewsEnabled ? reviews.filter((row) => row.status === 'approved') : []);
+    }, [reviews, reviewsEnabled, onVisibleReviewsChange]);
 
     // All hooks above must run on every render regardless of this flag —
     // bailing out earlier breaks the Rules of Hooks because `reviewsEnabled`
@@ -222,17 +269,17 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
 
     return (
         <Box sx={{ mt: 4 }}>
-            <Typography variant="h5" gutterBottom>Customer Reviews</Typography>
+            <Typography variant="h5" component="h2" gutterBottom>{section?.title || 'Customer Reviews'}</Typography>
 
             {/* User's own review at top */}
             {renderMyReview()}
 
             {/* Action area */}
-            {isAuthenticated ? (
+            {preview ? null : isAuthenticated ? (
                 <>
-                    {purchaseCheckError && !hasReviewed && (
+                    {purchaseCheckError && !hasReviewed && canCreate && (
                         <Alert severity="warning" sx={{ mb: 2 }}>
-                            We couldn't verify your purchase history. You can still write a review, but it may not be marked as verified.
+                            {requirePurchase ? 'We could not verify your purchase history. Try refreshing the page.' : 'We could not check your purchase history. You can still write a review.'}
                         </Alert>
                     )}
                     {purchaseLoading && requirePurchase && !hasReviewed && (
@@ -245,7 +292,7 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
                         <Button variant="outlined" onClick={() => setShowForm(!showForm)} disabled={submitting}>
                             {showForm ? 'Cancel' : myReview?.status === 'rejected' ? 'Rewrite Review' : 'Write a Review'}
                         </Button>
-                    ) : requirePurchase && !hasPurchased && !purchaseLoading ? (
+                    ) : canCreate && requirePurchase && !hasPurchased && !purchaseLoading && !purchaseCheckError ? (
                         <Typography variant="body2" color="text.secondary">
                             You need to purchase and receive this product before writing a review.
                         </Typography>
@@ -263,9 +310,9 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
                 </Alert>
             )}
 
-            {showForm && (
+            {showForm && canWriteReview && (
                 <Box component="form" onSubmit={handleSubmit} sx={{ mt: 2, p: 3, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
-                    {formData.orderId && (
+                    {hasPurchased && (
                         <Alert severity="info" sx={{ mb: 2 }}>Verified purchase found — your review will be marked as verified.</Alert>
                     )}
                     <Typography component="legend" color="text.primary" fontWeight="medium">Rating (Required)</Typography>
@@ -297,6 +344,11 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
                         inputProps={{ maxLength: 5000 }}
                         helperText={`${formData.body?.length || 0}/5000`}
                     />
+                    {imageUploadsEnabled && (
+                        <ReviewImageUploader slug={slug} policy={imagePolicy} uploads={uploads} busy={uploadBusy}
+                            disabled={submitting || uploadList !== 'ready'} onAdd={addImages} onRetry={(item) => uploadImages([item])} onRemove={removeImage}
+                        />
+                    )}
                     <Tooltip title={!formData.rating ? "Please select a rating to submit your review" : ""} placement="top">
                         <span>
                             <Button
@@ -304,7 +356,7 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
                                 variant="contained"
                                 color="primary"
                                 sx={{ mt: 2 }}
-                                disabled={!formData.rating || submitting}
+                                disabled={!formData.rating || submitting || uploadList === 'loading' || uploadBusy || uploads.some((item) => item.status !== 'staged')}
                             >
                                 {submitting ? 'Submitting...' : 'Submit Review'}
                             </Button>
@@ -352,6 +404,7 @@ const ReviewSection = ({ slug, productId, onVisibleReviewsChange }) => {
                                         <Box mt={1}>
                                             {r.title && <Typography variant="subtitle1" fontWeight="bold">{r.title}</Typography>}
                                             <Typography variant="body2" color="text.primary">{r.body}</Typography>
+                                            {showImages && <ReviewImageGallery images={r.images} slug={slug} layout={layout} />}
                                         </Box>
                                     }
                                     secondaryTypographyProps={{ component: 'div' }}

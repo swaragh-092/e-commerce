@@ -26,6 +26,7 @@ const startJobs = () => {
   shippingOperationJob.run();
   trackingReconciliationJob.run();
   authCleanupJob.run();
+  require('./reviewImageCleanup.job').run();
   analyticsReportJob.run();
   refundReconciliationJob.run();
   require('./digitalDownloadDelivery.job').run();

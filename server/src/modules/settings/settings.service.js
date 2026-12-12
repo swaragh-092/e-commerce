@@ -3,6 +3,7 @@
 const { sequelize, Setting } = require('../index');
 const AuditService = require('../audit/audit.service');
 const AppError = require('../../utils/AppError');
+const { DEFAULT_POLICY: REVIEW_MEDIA_DEFAULTS, validatePolicySetting } = require('../review/reviewImage.policy');
 const { validateDefaultPackage } = require('../shipping/shipping.package');
 const { validateShippingSetting } = require('../shipping/shipping.settings');
 const { validateUnitCatalogSetting, ensureUnitCatalogChangesAllowed, ensureUnitCategoriesAllowed } = require('./unitCatalog');
@@ -101,8 +102,8 @@ const isSuperAdminUser = (user) => {
 
 const isProtectedFeatureOrModeSetting = (key, group) => {
   const resolvedGroup = resolveSettingGroup(key, group);
-  return resolvedGroup === 'features' || resolvedGroup === 'visibility'
-    || key === 'mode' || (resolvedGroup === 'general' && key === 'mode');
+  return resolvedGroup === 'features' || resolvedGroup === 'visibility' || resolvedGroup === 'reviewMedia'
+    || (key === 'mode' && (!group || resolvedGroup === 'general'));
 };
 
 const VISIBILITY_SURFACES = ['admin', 'storefront'];
@@ -140,7 +141,7 @@ const ensureSuperAdminIfProtectedSetting = (settingsArray, actingUser) => {
     throw new AppError(
       'SUPERADMIN_REQUIRED',
       403,
-      'Only Super Admins can modify platform feature toggles or store mode.'
+      'Only Super Admins can modify platform feature toggles, review image policy, or store mode.'
     );
   }
 };
@@ -158,6 +159,12 @@ const ensureAdvancedSettingsAllowed = (settingsArray, actingUser) => {
       403,
       'Advanced settings require the settings.advanced permission.'
     );
+  }
+};
+
+const validateReviewMediaSettings = (entries) => {
+  for (const { key, value, group } of entries) {
+    if (group === 'reviewMedia') validatePolicySetting(key, value);
   }
 };
 
@@ -302,6 +309,7 @@ const getAll = async () => {
     catalog: { ...defaultSettings.catalog },
     homepage: { ...defaultSettings.homepage },
     productPage: { ...defaultSettings.productPage },
+    reviewMedia: { ...REVIEW_MEDIA_DEFAULTS },
     categoryPage: { ...defaultSettings.categoryPage },
     blogPage: { ...defaultSettings.blogPage },
     brandsPage: { ...defaultSettings.brandsPage },
@@ -366,14 +374,16 @@ const getPublicGroup = async (groupName) => {
 
 const getByGroup = async (groupName, options = {}) => {
   const { maskSensitive = true } = options;
-  const validGroups = ['theme', 'componentStyles', 'sectionPresets', 'features', 'visibility', 'payments', 'sales', 'seo', 'general', 'orders', 'shipping', 'tax', 'sku', 'logo', 'hero', 'auth', 'footer', 'announcement', 'nav', 'catalog', 'homepage', 'productPage', 'categoryPage', 'blogPage', 'brandsPage', 'cartPage', 'accountPage', 'checkoutPage', 'wishlistPage', 'searchPage', 'notFoundPage', 'ordersPage', 'admin', 'invoice', 'gateway_credentials', 'messaging_credentials', 'messaging', 'ai', 'ai_credentials', 'advanced', 'analytics_reports'];
+  const validGroups = ['theme', 'componentStyles', 'sectionPresets', 'features', 'visibility', 'payments', 'sales', 'seo', 'general', 'orders', 'shipping', 'tax', 'sku', 'logo', 'hero', 'auth', 'footer', 'announcement', 'nav', 'catalog', 'homepage', 'productPage', 'reviewMedia', 'categoryPage', 'blogPage', 'brandsPage', 'cartPage', 'accountPage', 'checkoutPage', 'wishlistPage', 'searchPage', 'notFoundPage', 'ordersPage', 'admin', 'invoice', 'gateway_credentials', 'messaging_credentials', 'messaging', 'ai', 'ai_credentials', 'advanced', 'analytics_reports'];
   if (groupName !== storefrontDesign.group && !validGroups.includes(groupName)) {
     throw new AppError('VALIDATION_ERROR', 400, 'Invalid setting group');
   }
 
   const settings = await Setting.findAll({ where: { group: groupName } });
   
-  const result = { ...(groupName === 'analytics_reports' ? ANALYTICS_REPORT_DEFAULTS : defaultSettings[groupName] || {}) };
+  const defaults = groupName === 'reviewMedia' ? REVIEW_MEDIA_DEFAULTS
+    : groupName === 'analytics_reports' ? ANALYTICS_REPORT_DEFAULTS : defaultSettings[groupName];
+  const result = { ...defaults };
   settings.forEach(s => {
     if (maskSensitive && groupName === 'messaging' && (s.key === 'eventRecipientUserIds' || s.key.startsWith('notificationRules_'))) return;
     let parsedValue = s.value;
@@ -510,7 +520,8 @@ const updateKey = async (key, value, group, actingUserId, actingUser = null) => 
     );
   }
 
-  ensureSuperAdminIfProtectedSetting([{ key, group: resolvedGroup, value }], actingUser);
+  ensureSuperAdminIfProtectedSetting([{ key, group, value }], actingUser);
+  validateReviewMediaSettings([{ key, group: resolvedGroup, value }]);
   ensureAdvancedSettingsAllowed([{ key, value, group: resolvedGroup }], actingUser);
   await ensurePaymentGatewaySettingsAreValid([{ key, value, group: resolvedGroup }]);
   if (resolvedGroup === 'shipping') validateShippingSetting(key, value);
@@ -572,7 +583,7 @@ const updateKey = async (key, value, group, actingUserId, actingUser = null) => 
 
 const bulkUpdate = async (settingsInput, actingUserId, actingUser = null, options = {}) => {
   const { transaction: outerTransaction = null, allowStorefrontDesign = false } = options;
-  const validGroups = ['theme', 'componentStyles', 'sectionPresets', 'features', 'visibility', 'payments', 'sales', 'seo', 'general', 'orders', 'shipping', 'tax', 'sku', 'logo', 'hero', 'auth', 'footer', 'announcement', 'nav', 'catalog', 'homepage', 'productPage', 'categoryPage', 'blogPage', 'brandsPage', 'cartPage', 'accountPage', 'checkoutPage', 'wishlistPage', 'searchPage', 'notFoundPage', 'ordersPage', 'admin', 'invoice', 'gateway_credentials', 'messaging_credentials', 'messaging', 'ai', 'ai_credentials', 'advanced', 'analytics_reports'];
+  const validGroups = ['theme', 'componentStyles', 'sectionPresets', 'features', 'visibility', 'payments', 'sales', 'seo', 'general', 'orders', 'shipping', 'tax', 'sku', 'logo', 'hero', 'auth', 'footer', 'announcement', 'nav', 'catalog', 'homepage', 'productPage', 'reviewMedia', 'categoryPage', 'blogPage', 'brandsPage', 'cartPage', 'accountPage', 'checkoutPage', 'wishlistPage', 'searchPage', 'notFoundPage', 'ordersPage', 'admin', 'invoice', 'gateway_credentials', 'messaging_credentials', 'messaging', 'ai', 'ai_credentials', 'advanced', 'analytics_reports'];
   const credentialGroups = ['gateway_credentials', 'messaging_credentials', 'ai_credentials'];
 
     // Normalize input to an array of { key, value, group }
@@ -607,6 +618,7 @@ const bulkUpdate = async (settingsInput, actingUserId, actingUser = null, option
     // ── Superadmin guard ─────────────────────────────────────────────────────
     // Feature toggles and store mode may only be written by a super_admin.
     ensureSuperAdminIfProtectedSetting(settingsArray, actingUser);
+    validateReviewMediaSettings(settingsArray);
 
     const writeSettings = async (t) => {
         await ensureUnitCategoriesAllowed(settingsArray, t);

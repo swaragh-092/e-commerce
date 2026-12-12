@@ -2,6 +2,7 @@
 
 const multer = require('multer');
 const AppError = require('../utils/AppError');
+const { IMAGE_TYPES, MAX_IMAGE_MB, MB } = require('../modules/review/reviewImage.policy');
 
 const fontFileFilter = (req, file, cb) => {
   const allowedMimeTypes = [
@@ -42,12 +43,13 @@ const fontFileFilter = (req, file, cb) => {
 const createMemoryUpload = ({
   allowedMimeTypes,
   maxFileSizeMb,
+  maxFileSizeBytes = maxFileSizeMb * MB,
   errorMessage,
 }) =>
   multer({
     storage: multer.memoryStorage(),
     limits: {
-      fileSize: maxFileSizeMb * 1024 * 1024,
+      fileSize: maxFileSizeBytes,
     },
     fileFilter: (req, file, cb) => {
       if (allowedMimeTypes.includes(file.mimetype)) {
@@ -96,7 +98,14 @@ const fontUpload = multer({
   fileFilter: fontFileFilter,
 });
 
+const reviewImageUpload = createMemoryUpload({
+  allowedMimeTypes: IMAGE_TYPES,
+  maxFileSizeBytes: MAX_IMAGE_MB * MB + 1,
+  errorMessage: 'Only JPEG, PNG, and WebP images are allowed.',
+});
+
 module.exports = {
+  reviewImageUpload,
   memoryUpload,
   documentMemoryUpload,
   fontUpload,

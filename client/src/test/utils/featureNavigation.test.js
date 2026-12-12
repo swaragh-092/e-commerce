@@ -23,10 +23,14 @@ describe('Disabled content navigation', () => {
     expect(filterFeatureLinks([parent], { blogs: false })).toEqual([{ ...parent, children: [] }]);
   });
   it('does not loop through a disabled admin feature as the only landing page', () => {
-    for (const key of ['newsletter', 'gallery', 'blogs', 'pages', 'reviews', 'customers']) {
+    for (const key of ['newsletter', 'gallery', 'blogs', 'pages', 'customers']) {
       expect(getFirstAccessibleAdminPath({ permissions: [`${key}.read`] }, { [key]: false })).toBeNull();
       expect(getFirstAccessibleAdminPath({ permissions: [`${key}.read`] }, { [key]: true })).toBe(`/admin/${key}`);
     }
+  });
+  it('keeps staff review moderation reachable while storefront reviews are disabled', () => {
+    expect(getFirstAccessibleAdminPath({ permissions: ['reviews.read'] }, { reviews: false })).toBe('/admin/reviews');
+    expect(getFirstAccessibleAdminPath({ permissions: [] }, { reviews: false })).toBeNull();
   });
   it('hides custom page links when Pages is off and retains external links', () => {
     const links = [{ url: '/p/about' }, { url: '/p/contact?from=footer' }, { url: 'https://other.example.test/p/about' }];

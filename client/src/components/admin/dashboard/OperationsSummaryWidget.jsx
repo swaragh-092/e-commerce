@@ -5,8 +5,9 @@ import PeopleIcon from '@mui/icons-material/People';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 import { useNavigate } from 'react-router-dom';
 import { getPanelSx } from './dashboardUtils';
+import { PERMISSIONS } from '../../../utils/permissions';
 
-const OperationsSummaryWidget = ({ stats, spacing, features, mode }) => {
+const OperationsSummaryWidget = ({ stats, spacing, features, mode, hasAnyPermission }) => {
   const navigate = useNavigate();
   const isOrdersAllowed = mode !== 'catalog' && features?.orders !== false;
 
@@ -41,7 +42,7 @@ const OperationsSummaryWidget = ({ stats, spacing, features, mode }) => {
       color: 'success.main',
       to: '/admin/products?status=published',
     },
-    features?.reviews === true && {
+    hasAnyPermission?.([PERMISSIONS.REVIEWS_READ]) === true && {
       label: 'Pending Reviews',
       value: stats?.pendingReviewsCount ?? 0,
       icon: <PeopleIcon />, // Using PeopleIcon or similar, reviews often related to users

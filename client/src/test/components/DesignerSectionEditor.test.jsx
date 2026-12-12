@@ -287,3 +287,15 @@ it('names the selected block and offers a way back to the section settings', () 
   fireEvent.click(screen.getByRole('button', { name: 'Back to section settings' }));
   expect(onBackToSection).toHaveBeenCalledOnce();
 });
+
+it('edits the single review block and exposes its layout controls', () => {
+  const onChange = vi.fn();
+  const onBlur = vi.fn();
+  render(<DesignerSectionEditor section={{ id: 'reviews', type: 'product-reviews' }} onChange={onChange} onBlur={onBlur} />);
+  fireEvent.click(screen.getByLabelText('Show review photos'));
+  expect(onChange).toHaveBeenCalledWith('reviewShowImages', false);
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Reviews placement' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Below product details' }));
+  expect(onChange).toHaveBeenCalledWith('reviewPlacement', 'below');
+  expect(screen.queryByTitle('Duplicate')).not.toBeInTheDocument();
+});

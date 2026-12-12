@@ -245,7 +245,7 @@ const SettingsPage = () => {
         return { group, key: keyParts.join('.'), value };
       }).filter(({ group, key, value }) => (
         group !== 'shipping'
-        && !['features', 'visibility'].includes(group)
+        && !['features', 'visibility', 'reviewMedia'].includes(group)
         && !(group === 'general' && key === 'mode')
         && !(group === 'auth' && key === 'mfaPolicy')
         && !(group === 'messaging' && (['eventRecipientUserIds', 'enquiryCustomerAcknowledgementEnabled'].includes(key) || key.startsWith('notificationRules_')))
