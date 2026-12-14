@@ -1,6 +1,7 @@
 'use strict';
 const mediaService = require('./media.service');
-const { success } = require('../../utils/response');
+const { success, paginated } = require('../../utils/response');
+const { getPermissionsForUser } = require('../../config/permissions');
 const editingService = require('./mediaEditing.service');
 
 exports.replaceImage = async (req, res, next) => {
@@ -43,6 +44,15 @@ exports.list = async (req, res, next) => {
         });
     } catch (err) {
         next(err);
+    }
+};
+
+exports.usage = async (req, res, next) => {
+    try {
+        const result = await mediaService.getMediaUsage(req.params.id, req.query.page, getPermissionsForUser(req.user));
+        return paginated(res, result.data, result.totalItems, result.currentPage, result.limit, 'Media usage found');
+    } catch (error) {
+        next(error);
     }
 };
 
