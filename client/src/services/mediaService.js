@@ -73,6 +73,9 @@ export const mediaService = {
     return response.data;
   },
 
+  getUsage: async (id, page, signal) =>
+    (await api.get(withQueryString(`/media/${id}/usage`, { page }), { signal })).data,
+
   delete: async (id) => {
     const response = await api.delete(`/media/${id}`);
     return response.data;

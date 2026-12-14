@@ -19,6 +19,10 @@ exports.listMediaSchema = Joi.object({
     search: Joi.string().trim().max(100).allow('').optional(),
 });
 
+exports.mediaUsageQuerySchema = Joi.object({
+    page: Joi.number().integer().min(1).max(100000).default(1),
+});
+
 exports.cropPresetSchema = Joi.object({
     name: Joi.string().trim().min(1).max(60).required(),
     width: Joi.number().integer().min(1).max(4096).required(),

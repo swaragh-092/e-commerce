@@ -16,6 +16,7 @@ vi.mock('../../../services/mediaService', () => ({
   mediaService: {
     list: vi.fn(),
     listIcons: vi.fn(),
+    getUsage: vi.fn(),
     delete: vi.fn(),
     update: vi.fn(),
     uploadMedia: vi.fn(),
@@ -28,6 +29,7 @@ describe('Media Library tabs', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mediaService.getUsage.mockReset();
     access.canDelete = true;
     access.canUpload = true;
     access.canUpdate = true;
@@ -145,6 +147,46 @@ describe('Media Library tabs', () => {
     fireEvent.click(await screen.findByRole('option', { name: 'Unused images' }));
 
     await waitFor(() => expect(mediaService.list).toHaveBeenLastCalledWith(expect.objectContaining({ usage: 'unused' })));
+  });
+
+  it('loads names and placements when the Used count is clicked', async () => {
+    mediaService.getUsage.mockResolvedValueOnce({
+      data: [
+        { type: 'Product', id: 'product-1', name: 'Canvas Bag', placements: ['Product photo', 'Variant photo'], count: 2 },
+        { type: 'Category', id: 'category-1', name: 'Bags', placements: ['Banner'], count: 1 },
+        { type: 'Order history', id: null, name: null, placements: null, count: 3 },
+      ],
+      meta: { page: 1, totalPages: 2 },
+    }).mockResolvedValueOnce({ data: [{ type: 'Blog', id: 'blog-1', name: 'Packing Guide', placements: ['Featured image'], count: 1 }], meta: { page: 2, totalPages: 2 } });
+    render(<MediaPage />);
+
+    const used = await screen.findByRole('button', { name: 'Used 2 times' });
+    expect(mediaService.getUsage).not.toHaveBeenCalled();
+    used.focus();
+    fireEvent.click(used);
+    expect(await screen.findByRole('dialog', { name: 'Where this image is used' })).toBeInTheDocument();
+    expect(await screen.findByText('Canvas Bag')).toBeInTheDocument();
+    expect(screen.getByText('Category · Banner')).toBeInTheDocument();
+    expect(screen.getByText('Order history')).toBeInTheDocument();
+    expect(mediaService.getUsage).toHaveBeenCalledWith('media-1', 1, expect.any(AbortSignal));
+
+    fireEvent.click(screen.getByRole('button', { current: true }));
+    expect(screen.getByText('Canvas Bag')).toBeInTheDocument();
+    expect(mediaService.getUsage).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Go to page 2' }));
+    expect(await screen.findByText('Packing Guide')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(used).toHaveFocus();
+  });
+
+  it('retries usage errors and handles an image whose usage has changed', async () => {
+    mediaService.getUsage.mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({ data: [], meta: { totalPages: 0 } });
+    render(<MediaPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Used 2 times' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No current uses found.')).toBeInTheDocument();
   });
 
   it('copies a media image URL with the current site origin', async () => {

@@ -14,24 +14,22 @@ const { getStorageProvider } = require('../../utils/storage');
 
 const storage = getStorageProvider();
 
-const { Op } = require('sequelize');
+const { Op, QueryTypes } = require('sequelize');
+const { mediaUsageCountSql, mediaInUseSql, mediaUsageDetailsSql } = require('./mediaUsage');
 
-// Count each explicit media reference, including repeated placements of the
-// same image. URL-backed avatar references are included for older records.
-const mediaUsageCountSql = () => `(
-  (SELECT COUNT(*) FROM tags WHERE image_id = "Media"."id") +
-  (SELECT COUNT(*) FROM product_images WHERE media_id = "Media"."id") +
-  (SELECT COUNT(*) FROM product_variants WHERE media_id = "Media"."id" AND deleted_at IS NULL) +
-  (SELECT COUNT(*) FROM gallery_items WHERE media_id = "Media"."id") +
-  (SELECT COUNT(*) FROM galleries WHERE cover_media_id = "Media"."id") +
-  (SELECT COUNT(*) FROM blog_posts WHERE featured_image_id = "Media"."id" AND deleted_at IS NULL) +
-  (SELECT COUNT(*) FROM user_profiles WHERE avatar = "Media"."url") +
-  (SELECT COUNT(*) FROM attribute_values
-    CROSS JOIN LATERAL jsonb_array_elements(
-      CASE WHEN jsonb_typeof(metadata->'images') = 'array' THEN metadata->'images' ELSE '[]'::jsonb END
-    ) AS attribute_image
-    WHERE COALESCE(attribute_image->>'mediaId', attribute_image->>'media_id') = "Media"."id"::text)
-)`;
+const storefrontOriginsSql = () => {
+  const configured = [
+    process.env.CLIENT_URL || 'http://localhost:5173', process.env.APP_URL, process.env.ORBI_STOREFRONT_URL,
+  ].filter(Boolean).flatMap((value) => value.split(','));
+  const origins = new Set();
+  for (const value of configured) {
+    const origin = value.trim();
+    if (!URL.canParse(origin)) continue;
+    const url = new URL(origin);
+    if (['http:', 'https:'].includes(url.protocol)) origins.add(url.origin);
+  }
+  return `ARRAY[${[...origins].map((origin) => Media.sequelize.escape(origin)).join(', ')}]::text[]`;
+};
 
 exports.uploadMedia = async (file, type = 'image', { allowDuplicate = false } = {}) => {
   if (!file) throw new AppError('VALIDATION_ERROR', 400, 'No file provided');
@@ -191,11 +189,12 @@ exports.listMedia = async (page, limit, sortBy = 'createdAt', sortDir = 'DESC', 
     }
   }
 
-  const usageCountSql = mediaUsageCountSql();
+  const origins = storefrontOriginsSql();
+  const usageCountSql = mediaUsageCountSql(origins);
   if (usage === 'used') {
-    where[Op.and] = [...(where[Op.and] || []), Media.sequelize.literal(`${usageCountSql} > 0`)];
+    where[Op.and] = [...(where[Op.and] || []), Media.sequelize.literal(mediaInUseSql(origins))];
   } else if (usage === 'unused') {
-    where[Op.and] = [...(where[Op.and] || []), Media.sequelize.literal(`${usageCountSql} = 0`)];
+    where[Op.and] = [...(where[Op.and] || []), Media.sequelize.literal(`NOT ${mediaInUseSql(origins)}`)];
   }
 
   const term = String(search || '').trim();
@@ -217,9 +216,20 @@ exports.listMedia = async (page, limit, sortBy = 'createdAt', sortDir = 'DESC', 
   return getPagingData(rows, count, page, queryLimit);
 };
 
+exports.getMediaUsage = async (id, page, permissions) => {
+  const { limit, offset } = getPagination(page, 25);
+  const rows = await Media.sequelize.query(mediaUsageDetailsSql(permissions, storefrontOriginsSql()), {
+    replacements: { id, limit, offset },
+    type: QueryTypes.SELECT,
+  });
+  if (!rows.length) throw new AppError('NOT_FOUND', 404, 'Media not found');
+  const items = rows.filter(({ type }) => type).map(({ total, ...item }) => item);
+  return getPagingData(items, rows[0].total ?? 0, page, limit);
+};
+
 exports.deleteMedia = async (id) => {
   const mediaRecord = await Media.findByPk(id, {
-    attributes: { include: [[Media.sequelize.literal(mediaUsageCountSql()), 'usageCount']] },
+    attributes: { include: [[Media.sequelize.literal(mediaUsageCountSql(storefrontOriginsSql())), 'usageCount']] },
   });
   if (!mediaRecord) throw new AppError('NOT_FOUND', 404, 'Media not found');
   if (Number(mediaRecord.get('usageCount') || 0) > 0) {

@@ -91,7 +91,7 @@ describe('media type segregation', () => {
     const query = findAndCountAll.mock.calls[0][0];
     expect(query.attributes.include[0][1]).toBe('usageCount');
     expect(query.where[Op.and]).toHaveLength(1);
-    expect(query.where[Op.and][0].val).toContain('= 0');
+    expect(query.where[Op.and][0].val).toContain('NOT (EXISTS');
     expect(query.where[Op.and][0].val).toContain('product_images');
     expect(query.where[Op.and][0].val).toContain('attribute_values');
     expect(query.where[Op.and][0].val).toContain('FROM tags WHERE image_id');
@@ -106,7 +106,7 @@ describe('media type segregation', () => {
     await service.listMedia(1, 20, 'createdAt', 'desc', 'image', 'used');
 
     const where = findAndCountAll.mock.calls[0][0].where;
-    expect(where[Op.and][0].val).toContain('> 0');
+    expect(where[Op.and][0].val).toContain('(EXISTS');
   });
 });
 

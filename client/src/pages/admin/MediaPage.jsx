@@ -49,6 +49,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { useAuth } from '../../hooks/useAuth';
 import { PERMISSIONS } from '../../utils/permissions';
 import MediaUploader from '../../components/common/MediaUploader';
+import MediaUsageDialog from '../../components/admin/MediaUsageDialog';
 import { getMediaUrl } from '../../utils/media';
 import CategoryIconRenderer, { CATEGORY_ICONS } from '../../components/common/CategoryIcon';
 
@@ -96,9 +97,21 @@ const getTypeGroup = (mimeType) => {
 
 // ─── MediaCard ───────────────────────────────────────────────────────────────
 
-const MediaCard = ({ file, canDeleteMedia, canUpdateMedia, canEditImage, onTransform, onCopy, onDelete, onEdit, selected, onSelect, busy }) => {
+const MediaUsageStatus = ({ file, onOpen }) => {
+  const count = Number(file.usageCount) || 0;
+  return count > 0 ? (
+    <Button size="small" onClick={() => onOpen(file)} aria-haspopup="dialog"
+      sx={{ minWidth: 0, p: 0, px: 0.25, fontSize: '0.75rem', textTransform: 'none', textDecoration: 'underline',
+        '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: 2 } }}>
+      Used {count} {count === 1 ? 'time' : 'times'}
+    </Button>
+  ) : (
+    <Typography variant="caption" color="warning.dark" sx={{ display: 'block' }}>Unused</Typography>
+  );
+};
+
+const MediaCard = ({ file, canDeleteMedia, canUpdateMedia, canEditImage, onTransform, onCopy, onDelete, onEdit, onUsage, selected, onSelect, busy }) => {
   const url = getMediaUrl(file.url, file.updatedAt);
-  const usageCount = Number(file.usageCount) || 0;
   return (
     <Card
       elevation={0}
@@ -140,11 +153,7 @@ const MediaCard = ({ file, canDeleteMedia, canUpdateMedia, canEditImage, onTrans
         <Typography variant="caption" color="text.disabled" sx={{ fontSize: '0.65rem' }}>
           {formatSize(file.size)}
         </Typography>
-        <Tooltip title="Counts saved references in products, tags, galleries, blogs, product attributes, and account avatars.">
-          <Typography variant="caption" color={usageCount > 0 ? 'text.secondary' : 'warning.dark'} sx={{ display: 'block', fontSize: '0.65rem', cursor: 'help' }}>
-            {usageCount > 0 ? `Used ${usageCount} ${usageCount === 1 ? 'time' : 'times'}` : 'Unused'}
-          </Typography>
-        </Tooltip>
+        <Box><MediaUsageStatus file={file} onOpen={onUsage} /></Box>
       </Box>
       <CardActions sx={{ justifyContent: 'flex-end', p: 0.5, mt: 'auto' }}>
         <Tooltip title="Copy URL">
@@ -193,6 +202,7 @@ const MediaPage = () => {
   const [sortDir, setSortDir] = useState('desc'); // 'asc' | 'desc'
   const [groupBy, setGroupBy] = useState('none'); // 'none' | 'date' | 'size' | 'type'
   const [usageFilter, setUsageFilter] = useState('all');
+  const [usageFile, setUsageFile] = useState(null);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [selectedFiles, setSelectedFiles] = useState([]);
@@ -512,6 +522,7 @@ const MediaPage = () => {
             onCopy={copyUrl}
             onDelete={handleDelete}
             onEdit={handleEditClick}
+            onUsage={setUsageFile}
             selected={selectedIds.has(file.id)}
             onSelect={toggleSelection}
             busy={batchDeleting}
@@ -523,6 +534,7 @@ const MediaPage = () => {
 
   return (
     <Box>
+      {usageFile && <MediaUsageDialog key={usageFile.id} file={usageFile} onClose={() => setUsageFile(null)} />}
       {/* Header */}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h5" component="h1" fontWeight={700}>Media Library</Typography>
@@ -835,6 +847,7 @@ const MediaPage = () => {
                           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }} noWrap>
                             custom
                           </Typography>
+                          <MediaUsageStatus file={icon} onOpen={setUsageFile} />
                           <CardActions sx={{ justifyContent: 'center', p: 0, mt: 0.5, gap: 0.5 }}>
                             <Tooltip title="Copy icon URL">
                               <IconButton size="small" aria-label={`Copy ${icon.originalName || 'custom'} icon URL`} onClick={() => copyCustomIconUrl(icon.url)}>

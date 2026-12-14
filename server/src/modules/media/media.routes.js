@@ -11,7 +11,7 @@ const { mediaUploadLimiter } = require('../../middleware/rateLimiter.middleware'
 const { PERMISSIONS } = require('../../config/permissions');
 const { validate } = require('../../middleware/validate.middleware');
 const { idParamSchema } = require('../../utils/common.validation');
-const { updateMediaSchema, listMediaSchema, cropPresetSchema } = require('./media.validation');
+const { updateMediaSchema, listMediaSchema, mediaUsageQuerySchema, cropPresetSchema } = require('./media.validation');
 
 // Keep named routes before the generic /:id media routes.
 router.get('/crop-presets', authenticate, authorizeAnyPermission(PERMISSIONS.MEDIA_UPLOAD, PERMISSIONS.MEDIA_UPDATE), cropPresetController.list);
@@ -57,6 +57,9 @@ router.get('/',
     validate(listMediaSchema, 'query'),
     mediaController.list
 );
+
+router.get('/:id/usage', authenticate, authorizePermissions(PERMISSIONS.MEDIA_READ),
+    validate(idParamSchema, 'params'), validate(mediaUsageQuerySchema, 'query'), mediaController.usage);
 
 router.put('/:id/image', authenticate, authorizePermissions(PERMISSIONS.MEDIA_UPDATE),
     validate(idParamSchema, 'params'), mediaUploadLimiter, memoryUpload.single('file'), auditLog('Media'), mediaController.replaceImage);
