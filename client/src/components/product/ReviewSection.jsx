@@ -136,7 +136,7 @@ const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
         }).catch((error) => {
             if (controller.signal.aborted) return;
             setUploadList('error');
-            setSubmitStatus({ type: 'error', message: getApiErrorMessage(error, 'Could not load saved review images. Reopen the form to retry.') });
+            setSubmitStatus({ type: 'error', message: getApiErrorMessage(error, 'Could not load saved review attachments. Reopen the form to retry.') });
         });
         return () => {
             controller.abort();
@@ -159,7 +159,7 @@ const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
             try {
                 result = await reviewService.uploadImage(slug, item.id, item.file, { signal });
             } catch (error) {
-                result = { status: 'failed', error: getApiErrorMessage(error, 'Image upload failed. Try again.') };
+                result = { status: 'failed', error: getApiErrorMessage(error, 'Upload failed. Try again.') };
             }
             if (!signal.aborted) setUploads((current) => current.map((row) => row.id === item.id ? { ...row, ...result } : row));
         }
@@ -168,13 +168,20 @@ const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
 
     const addImages = (files) => {
         if (!files.length) return;
-        if (files.length + uploads.length > imagePolicy.maxImages
-            || files.some((file) => !imagePolicy.formats.includes(file.type) || file.size > imagePolicy.maxImageMb * 1024 * 1024)) {
-            setSubmitStatus({ type: 'error', message: 'Select images that fit the formats, sizes, and count shown below.' });
+        const selections = files.map((file) => ({
+            file, kind: file.type.startsWith('video/') ? 'video' : 'image',
+        }));
+        const videos = [...uploads, ...selections].filter((item) => item.kind === 'video').length;
+        const photos = uploads.length + selections.length - videos;
+        if (photos > imagePolicy.maxImages || videos > (imagePolicy.maxVideos || 0)
+            || selections.some(({ file, kind }) => kind === 'video'
+                ? !imagePolicy.videosEnabled || !imagePolicy.videoFormats?.includes(file.type) || file.size > imagePolicy.maxVideoMb * 1024 * 1024
+                : !imagePolicy.formats.includes(file.type) || file.size > imagePolicy.maxImageMb * 1024 * 1024)) {
+            setSubmitStatus({ type: 'error', message: 'Select files that fit the formats, sizes, and counts shown below.' });
             return;
         }
         setSubmitStatus(null);
-        uploadImages(files.map((file) => ({ id: crypto.randomUUID(), file })));
+        uploadImages(selections.map((selection) => ({ ...selection, id: crypto.randomUUID() })));
     };
 
     const removeImage = async (upload) => {
@@ -185,7 +192,7 @@ const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
             await reviewService.discardImage(slug, upload.id, { signal });
             if (!signal.aborted) setUploads((current) => current.filter((item) => item.id !== upload.id));
         } catch (error) {
-            if (!signal.aborted) setSubmitStatus({ type: 'error', message: getApiErrorMessage(error, 'Could not remove the image.') });
+            if (!signal.aborted) setSubmitStatus({ type: 'error', message: getApiErrorMessage(error, 'Could not remove the attachment.') });
         } finally {
             if (!signal.aborted) setUploadBusy(false);
         }

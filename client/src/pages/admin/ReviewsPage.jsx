@@ -182,7 +182,7 @@ const ReviewsPage = () => {
       } : current);
       fetchReviews();
     } catch (error) {
-      notify(getApiErrorMessage(error, 'Could not update the review image.'), 'error');
+      notify(getApiErrorMessage(error, 'Could not update the review attachment.'), 'error');
     } finally {
       setModeratingImage(false);
     }
@@ -243,7 +243,7 @@ const ReviewsPage = () => {
       sortable: false,
       renderCell: ({ row }) => (
         <Stack direction="row" spacing={0.5} alignItems="center" height="100%">
-          <Tooltip title={row.images?.length ? `View review and ${row.images.length} photos` : "View Details"}>
+          <Tooltip title={row.images?.length ? `View review and ${row.images.length} attachments` : "View Details"}>
             <IconButton size="small" color="primary" onClick={() => setViewReview(row)}>
               <VisibilityIcon fontSize="small" />
             </IconButton>
@@ -353,7 +353,7 @@ const ReviewsPage = () => {
               }}
             />
           </Box>
-          <FormControlLabel label="With pending photos" control={<Checkbox size="small" checked={pendingImages}
+          <FormControlLabel label="With pending attachments" control={<Checkbox size="small" checked={pendingImages}
             onChange={(event) => {
               setPendingImages(event.target.checked);
               if (event.target.checked) setStatusFilter('');
@@ -427,18 +427,18 @@ const ReviewsPage = () => {
               <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>{viewReview.body}</Typography>
               {viewReview.images?.length > 0 && (
                 <>
-                  <Typography variant="subtitle2" sx={{ mt: 2 }}>Review photos</Typography>
+                  <Typography variant="subtitle2" sx={{ mt: 2 }}>Review attachments</Typography>
                   <Typography variant="body2" color="text.secondary">
                     A photo appears on the storefront once both the photo and its review are approved.
                   </Typography>
                   {viewReview.images.map((image, index) => (
                     <Stack key={image.id} direction="row" spacing={1} alignItems="center" flexWrap="wrap">
                       <ReviewImageGallery images={[image]} reviewId={viewReview.id} audience="staff" />
-                      <Chip size="small" label={`Photo ${index + 1} · ${image.status}`} />
+                      <Chip size="small" label={`${image.kind === 'video' ? 'Video' : 'Photo'} ${index + 1} · ${image.status}`} />
                       {canModerateReviews && (
                         <>
-                          <Button size="small" disabled={moderatingImage || image.status === 'approved'} onClick={() => handleImageStatus(viewReview.id, image.id, 'approved')}>Approve photo</Button>
-                          <Button size="small" color="error" disabled={moderatingImage || image.status === 'rejected'} onClick={() => handleImageStatus(viewReview.id, image.id, 'rejected')}>Reject photo</Button>
+                          <Button size="small" disabled={moderatingImage || image.status === 'approved'} onClick={() => handleImageStatus(viewReview.id, image.id, 'approved')}>Approve {image.kind === 'video' ? 'video' : 'photo'}</Button>
+                          <Button size="small" color="error" disabled={moderatingImage || image.status === 'rejected'} onClick={() => handleImageStatus(viewReview.id, image.id, 'rejected')}>Reject {image.kind === 'video' ? 'video' : 'photo'}</Button>
                         </>
                       )}
                     </Stack>

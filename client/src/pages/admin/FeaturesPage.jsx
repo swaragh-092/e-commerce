@@ -27,7 +27,8 @@ import { useMode } from '../../hooks/useSettings';
 import platformFeatures from '../../../../shared/platform-features.json';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 
-const reviewImageFields = ['enabled', 'maxImages', 'maxImageMb', 'formats'];
+const reviewMediaFields = ['enabled', 'maxImages', 'maxImageMb', 'formats', 'videosEnabled', 'maxVideos', 'maxVideoMb', 'videoFormats'];
+const reviewVideoFormats = { 'video/mp4': 'MP4', 'video/webm': 'WebM' };
 const reviewFormats = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/webp': 'WebP' };
 
 const FeaturesPage = () => {
@@ -118,7 +119,7 @@ const FeaturesPage = () => {
         });
       }
 
-      const reviewMedia = reviewImageFields
+      const reviewMedia = reviewMediaFields
         .filter((key) => form[`reviewMedia.${key}`] !== undefined)
         .map((key) => ({ group: 'reviewMedia', key, value: form[`reviewMedia.${key}`] }));
       await updateSettings([...featureKeys, ...visibilityKeys, ...reviewMedia]);
@@ -353,10 +354,10 @@ const FeaturesPage = () => {
           </Paper>
         </Box>
 
-        <Paper component="section" aria-labelledby="review-images-heading" variant="outlined" sx={{ p: 2.5, mb: 3 }}>
-          <Typography id="review-images-heading" variant="h6" component="h2" fontWeight={700}>Review photos</Typography>
+        <Paper component="section" aria-labelledby="review-media-heading" variant="outlined" sx={{ p: 2.5, mb: 3 }}>
+          <Typography id="review-media-heading" variant="h6" component="h2" fontWeight={700}>Review photos and videos</Typography>
           <FormControlLabel
-            label="Allow review photos"
+            label="Allow review attachments"
             control={<Switch checked={form['reviewMedia.enabled'] === true} disabled={saving || !isSuperAdmin}
               onChange={(event) => set('reviewMedia.enabled', event.target.checked)}
             />}
@@ -380,6 +381,34 @@ const FeaturesPage = () => {
               }}
             >
               {Object.entries(reviewFormats).map(([type, label]) => <MenuItem key={type} value={type}>{label}</MenuItem>)}
+            </TextField>
+          </Box>
+          <FormControlLabel
+            sx={{ mt: 2 }}
+            label="Allow video uploads"
+            control={<Switch checked={form['reviewMedia.videosEnabled'] ?? true} disabled={saving || !isSuperAdmin}
+              onChange={(event) => set('reviewMedia.videosEnabled', event.target.checked)}
+            />}
+          />
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mt: 1 }}>
+            <TextField select size="small" label="Videos per review" disabled={saving || !isSuperAdmin}
+              value={form['reviewMedia.maxVideos'] ?? 3} onChange={(event) => set('reviewMedia.maxVideos', Number(event.target.value))}
+            >
+              {[1, 2, 3].map((count) => <MenuItem key={count} value={count}>{count}</MenuItem>)}
+            </TextField>
+            <TextField select size="small" label="Maximum size per video" disabled={saving || !isSuperAdmin}
+              value={form['reviewMedia.maxVideoMb'] ?? 25} onChange={(event) => set('reviewMedia.maxVideoMb', Number(event.target.value))}
+            >
+              {Array.from({ length: 25 }, (_, index) => index + 1).map((size) => <MenuItem key={size} value={size}>{size} MB</MenuItem>)}
+            </TextField>
+            <TextField select size="small" label="Allowed video formats" disabled={saving || !isSuperAdmin}
+              value={form['reviewMedia.videoFormats'] || Object.keys(reviewVideoFormats)}
+              SelectProps={{ multiple: true, renderValue: (values) => values.map((value) => reviewVideoFormats[value]).join(', ') }}
+              onChange={(event) => {
+                if (event.target.value.length) set('reviewMedia.videoFormats', event.target.value);
+              }}
+            >
+              {Object.entries(reviewVideoFormats).map(([type, label]) => <MenuItem key={type} value={type}>{label}</MenuItem>)}
             </TextField>
           </Box>
         </Paper>

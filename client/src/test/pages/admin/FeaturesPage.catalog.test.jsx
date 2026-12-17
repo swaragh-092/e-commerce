@@ -33,6 +33,30 @@ describe('Platform optional feature catalog', () => {
     for (const name of ['Newsletter', 'Gallery', 'Blogs', 'Pages', 'Customers', 'Customer Account Deletion', 'Require Login for Enquiries']) expect(screen.getByRole('checkbox', { name, exact: true })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save Platform Features' })).toBeDisabled();
   });
+  it('saves independent review video upload controls', async () => {
+    getAllSettings.mockResolvedValue({ general: { mode: 'ecommerce' }, reviewMedia: {
+      enabled: true, videosEnabled: true, maxVideos: 3, maxVideoMb: 25, videoFormats: ['video/mp4', 'video/webm'],
+    } });
+    view();
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Videos per review' })).toHaveTextContent('3'));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Allow video uploads' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Videos per review' }));
+    fireEvent.click(screen.getByRole('option', { name: '2', exact: true }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Maximum size per video' }));
+    fireEvent.click(screen.getByRole('option', { name: '20 MB', exact: true }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Allowed video formats' }));
+    fireEvent.click(screen.getByRole('option', { name: 'WebM' }));
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save Platform Features' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, Save Features' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith(expect.arrayContaining([
+      { group: 'reviewMedia', key: 'videosEnabled', value: false },
+      { group: 'reviewMedia', key: 'maxVideos', value: 2 },
+      { group: 'reviewMedia', key: 'maxVideoMb', value: 20 },
+      { group: 'reviewMedia', key: 'videoFormats', value: ['video/mp4'] },
+    ])));
+  });
+
   it.each(['ecommerce', 'catalog'])('can enable new support intake in %s mode', async (mode) => {
     getAllSettings.mockResolvedValue({ general: { mode }, features: {} });
     view();

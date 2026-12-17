@@ -1,46 +1,90 @@
 'use strict';
 
+const { execFile } = require('node:child_process');
 const sharp = require('sharp');
 const { Op } = require('sequelize');
 const { sequelize, ReviewImage, Review, Product } = require('../index');
 const SettingsService = require('../settings/settings.service');
 const AuditService = require('../audit/audit.service');
 const AppError = require('../../utils/AppError');
-const { DEFAULT_POLICY, MB, DAY } = require('./reviewImage.policy');
+const { DEFAULT_POLICY, VIDEO_TYPES, isVideo, MB, DAY } = require('./reviewImage.policy');
 
 const publicProduct = { status: 'published', isEnabled: true };
 const active = () => ({ [Op.or]: [{ expiresAt: null }, { expiresAt: { [Op.gt]: new Date() } }] });
 const staged = (userId, productId) => ({ userId, productId, status: 'staged' });
 const notFound = () => new AppError('NOT_FOUND', 404, 'Review image not found');
-const metadata = ({ id, status }) => ({ id, status });
+const metadata = ({ id, status, sourceType }) => ({ id, status, ...(isVideo(sourceType) && { kind: 'video' }) });
 const getPolicy = async () => ({ ...DEFAULT_POLICY, ...await SettingsService.getByGroup('reviewMedia') });
 
-function validateImagePolicy(file, policy) {
-  if (!policy.enabled) throw new AppError('FORBIDDEN', 403, 'Review images are disabled');
-  if (!policy.formats.includes(file.sourceType)) {
-    throw new AppError('VALIDATION_ERROR', 400, 'This image format is not allowed');
+function validateMediaPolicy(file, policy) {
+  if (!policy.enabled) throw new AppError('FORBIDDEN', 403, 'Review attachments are disabled');
+  const video = isVideo(file.sourceType);
+  if (video && !policy.videosEnabled) throw new AppError('FORBIDDEN', 403, 'Review video uploads are disabled');
+  const formats = video ? policy.videoFormats : policy.formats;
+  const maxMb = video ? policy.maxVideoMb : policy.maxImageMb;
+  if (!formats.includes(file.sourceType)) {
+    throw new AppError('VALIDATION_ERROR', 400, 'This file format is not allowed');
   }
-  if (file.sourceBytes > policy.maxImageMb * MB) {
-    throw new AppError('FILE_TOO_LARGE', 413, `Each image must be at most ${policy.maxImageMb} MB`);
+  if (file.sourceBytes > maxMb * MB) {
+    throw new AppError('FILE_TOO_LARGE', 413, `Each ${video ? 'video' : 'photo'} must be at most ${maxMb} MB`);
   }
 }
 
+function checkCount(count, video, policy) {
+  const limit = video ? policy.maxVideos : policy.maxImages;
+  if (count > limit) {
+    throw new AppError('VALIDATION_ERROR', 400, `You can attach up to ${limit} ${video ? 'videos' : 'photos'}`);
+  }
+}
+
+function validateVideoTrack(buffer) {
+  return new Promise((resolve, reject) => {
+    const probe = execFile('ffprobe', [
+      '-v', 'error', '-protocol_whitelist', 'pipe', '-select_streams', 'v:0',
+      '-show_entries', 'stream=codec_name,width,height', '-of', 'json', '-i', 'pipe:0',
+    ], { timeout: 8000, maxBuffer: 16 * 1024 }, (error, stdout) => {
+      if (error?.code === 'ENOENT') {
+        return reject(new AppError('SERVICE_UNAVAILABLE', 503, 'Video uploads are temporarily unavailable'));
+      }
+      if (!error) {
+        try {
+          const [track] = JSON.parse(stdout).streams;
+          if (track?.codec_name && track.width > 0 && track.height > 0) return resolve();
+        } catch {
+          // Reject invalid or incomplete probe output.
+        }
+      }
+      return reject(new AppError('VALIDATION_ERROR', 400, 'Upload a video with a readable video track'));
+    });
+    // The probe can finish or reject malformed data before consuming the whole input.
+    probe.stdin.on('error', () => {});
+    probe.stdin.end(buffer);
+  });
+}
+
 async function normalize(file, policy) {
-  if (!file) throw new AppError('VALIDATION_ERROR', 400, 'Choose an image to upload');
+  if (!file) throw new AppError('VALIDATION_ERROR', 400, 'Choose a photo or video to upload');
   const source = { sourceType: file.mimetype, sourceBytes: file.size };
-  validateImagePolicy(source, policy);
+  validateMediaPolicy(source, policy);
 
   const { fileTypeFromBuffer } = await import('file-type');
   try {
     const detected = await fileTypeFromBuffer(file.buffer);
-    if (detected?.mime !== source.sourceType) throw new Error('Image type does not match');
+    if (detected?.mime !== source.sourceType) throw new Error('File type does not match');
+    // Videos use the existing attachment storage and have no generated thumbnail.
+    if (isVideo(source.sourceType)) {
+      await validateVideoTrack(file.buffer);
+      return { ...source, image: file.buffer, thumbnail: Buffer.alloc(0) };
+    }
     const input = sharp(file.buffer, { limitInputPixels: 40_000_000, failOn: 'warning' }).rotate();
     // Re-encoding keeps only pixels and strips embedded metadata.
     const image = await input.resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
     const thumbnail = await sharp(image).resize({ width: 320, height: 320, fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
     return { ...source, image, thumbnail };
-  } catch {
-    throw new AppError('VALIDATION_ERROR', 400, 'Upload a valid JPEG, PNG, or WebP image');
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError('VALIDATION_ERROR', 400, isVideo(source.sourceType)
+      ? 'Upload a valid MP4 or WebM video' : 'Upload a valid JPEG, PNG, or WebP image');
   }
 }
 
@@ -48,10 +92,12 @@ async function stage({ id, userId, productId, file, policy, transaction }) {
   const where = { ...staged(userId, productId), ...active() };
   const existing = await ReviewImage.findOne({ where: { ...where, id }, transaction });
   if (existing) return metadata(existing);
-  if (await ReviewImage.count({ where, transaction }) >= policy.maxImages) {
-    throw new AppError('VALIDATION_ERROR', 400, `You can attach up to ${policy.maxImages} images`);
-  }
-  validateImagePolicy(file, policy);
+  validateMediaPolicy(file, policy);
+  const video = isVideo(file.sourceType);
+  const count = await ReviewImage.count({
+    where: { ...where, sourceType: { [video ? Op.in : Op.notIn]: VIDEO_TYPES } }, transaction,
+  });
+  checkCount(count + 1, video, policy);
   await ReviewImage.destroy({
     where: { ...staged(userId, productId), id, expiresAt: { [Op.lte]: new Date() } }, transaction,
   });
@@ -75,17 +121,17 @@ const discard = (id, userId, productId) => ReviewImage.destroy({
 
 async function attach(review, ids, policy, transaction) {
   if (!ids?.length) return;
-  if (ids.length > policy.maxImages) {
-    throw new AppError('VALIDATION_ERROR', 400, `You can attach up to ${policy.maxImages} images`);
-  }
   const rows = await ReviewImage.findAll({
     where: { id: ids, ...staged(review.userId, review.productId), ...active() }, transaction, lock: true,
   });
   if (rows.length !== ids.length) {
-    throw new AppError('VALIDATION_ERROR', 400, 'One or more review images are unavailable. Refresh your uploads and try again.');
+    throw new AppError('VALIDATION_ERROR', 400, 'One or more review attachments are unavailable. Refresh your uploads and try again.');
   }
+  const videoCount = rows.filter((row) => isVideo(row.sourceType)).length;
+  checkCount(videoCount, true, policy);
+  checkCount(rows.length - videoCount, false, policy);
   for (const row of rows) {
-    validateImagePolicy(row, policy);
+    validateMediaPolicy(row, policy);
     await row.update({ reviewId: review.id, status: 'pending', position: ids.indexOf(row.id), expiresAt: null }, { transaction });
   }
 }
@@ -93,7 +139,7 @@ async function attach(review, ids, policy, transaction) {
 async function withImages(reviews, { publicOnly = false } = {}) {
   if (!reviews.length) return [];
   const rows = await ReviewImage.findAll({
-    attributes: ['id', 'status', 'reviewId'],
+    attributes: ['id', 'status', 'reviewId', 'sourceType'],
     where: { reviewId: reviews.map(review => review.id), ...active(), ...(publicOnly && { status: 'approved' }) },
     order: [['position', 'ASC'], ['id', 'ASC']],
   });
@@ -105,7 +151,7 @@ async function withImages(reviews, { publicOnly = false } = {}) {
   return reviews.map(review => ({ ...review.toJSON(), images: imagesByReview.get(review.id) || [] }));
 }
 
-async function read({ id, slug, reviewId, userId, audience, size }) {
+async function read({ id, slug, reviewId, userId, audience, size, selectRange }) {
   const field = size === 'thumbnail' ? 'thumbnail' : 'image';
   const where = { id, ...active() };
   const include = [];
@@ -128,9 +174,32 @@ async function read({ id, slug, reviewId, userId, audience, size }) {
     }
   }
 
-  const row = await ReviewImage.unscoped().findOne({ attributes: [field], where, include });
-  if (!row) throw notFound();
-  return row[field];
+  if (selectRange && field === 'image') {
+    const imageColumn = sequelize.col('ReviewImage.image');
+    const metadata = await ReviewImage.unscoped().findOne({
+      attributes: ['sourceType', [sequelize.fn('octet_length', imageColumn), 'byteLength']],
+      where, include,
+    });
+    if (!metadata) throw notFound();
+    if (isVideo(metadata.sourceType)) {
+      const length = metadata.get('byteLength');
+      const range = selectRange(length);
+      if (range === -1) return { type: metadata.sourceType, length, unsatisfiable: true };
+      if (range?.type === 'bytes' && range.length === 1) {
+        const [{ start, end }] = range;
+        const chunk = await ReviewImage.unscoped().findOne({
+          attributes: [[sequelize.fn('substr', imageColumn, start + 1, end - start + 1), 'chunk']],
+          where, include,
+        });
+        if (!chunk) throw notFound();
+        return { bytes: chunk.get('chunk'), type: metadata.sourceType, length, start, end };
+      }
+    }
+  }
+
+  const row = await ReviewImage.unscoped().findOne({ attributes: [field, 'sourceType'], where, include });
+  if (!row || (field === 'thumbnail' && isVideo(row.sourceType))) throw notFound();
+  return { bytes: row[field], type: isVideo(row.sourceType) ? row.sourceType : 'image/webp' };
 }
 
 async function updateReviewVisibility(review, status, transaction) {

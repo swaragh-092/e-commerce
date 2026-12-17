@@ -39,6 +39,7 @@ export const reviewService = {
     const form = new FormData();
     form.append('file', file);
     const response = await api.put(`${reviewsPath(slug)}/uploads/${id}`, form, {
+      timeout: file.type.startsWith('video/') ? 300_000 : 60_000,
       ...options,
       headers: { 'Content-Type': 'multipart/form-data' },
     });

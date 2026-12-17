@@ -3,7 +3,7 @@ FROM clamav/clamav:1.4 AS clamav-signatures
 FROM node:20-alpine AS base
 WORKDIR /app/server
 # sharp (libvips) needs libc6-compat on Alpine
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat ffmpeg
 COPY server/package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
