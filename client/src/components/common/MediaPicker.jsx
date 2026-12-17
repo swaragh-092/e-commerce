@@ -515,7 +515,7 @@ const MediaPicker = ({ open, onClose, onSelect, multiple = false, title = 'Selec
             disabled={selected.length === 0}
             sx={{ px: 4 }}
           >
-            {multiple ? `Select ${selected.length} items` : 'Select'}
+            {multiple ? `Select ${selected.length} item${selected.length === 1 ? '' : 's'}` : 'Select'}
           </Button>
         </Box>
       </DialogActions>

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import SaleLabelsPage from '../../../pages/admin/SaleLabelsPage';
-import { createSaleLabel, getSaleLabels, getSaleLabelUsage, reorderSaleLabels, deleteSaleLabel } from '../../../services/adminService';
+import { createSaleLabel, getSaleLabels, updateSaleLabel, getSaleLabelUsage, reorderSaleLabels, deleteSaleLabel } from '../../../services/adminService';
 import { useNotification } from '../../../context/NotificationContext';
 import { bulkUpdateProducts, getProducts } from '../../../services/productService';
 
@@ -92,4 +92,33 @@ it('previews the badge and prevents an invalid schedule from reaching the API', 
   expect(editor.getByRole('button', { name: 'Save Label' })).toBeDisabled();
   fireEvent.submit(editor.getByRole('button', { name: 'Save Label' }).form);
   expect(createSaleLabel).not.toHaveBeenCalled();
+});
+
+it('saves local schedule inputs as UTC and keeps the same times when reopened and saved', async () => {
+  let labels = [];
+  getSaleLabels.mockImplementation(async () => ({ data: { data: labels } }));
+  createSaleLabel.mockImplementation(async (label) => { labels = [label]; });
+  updateSaleLabel.mockImplementation(async (id, patch) => {
+    labels = labels.map((label) => label.id === id ? { ...label, ...patch } : label);
+  });
+
+  render(<SaleLabelsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'New Label' }));
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.change(dialog.getByLabelText(/Label ID/), { target: { value: 'seasonal' } });
+  fireEvent.change(dialog.getByLabelText(/Display Name/i), { target: { value: 'Seasonal' } });
+  const start = '2026-12-22T10:00';
+  const end = '2026-12-23T10:00';
+  fireEvent.change(dialog.getByLabelText('Global Start Date'), { target: { value: start } });
+  fireEvent.change(dialog.getByLabelText('Global End Date'), { target: { value: end } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Save Label' }));
+  await waitFor(() => expect(createSaleLabel).toHaveBeenCalledWith(expect.objectContaining({
+    startDate: new Date(start).toISOString(), endDate: new Date(end).toISOString(),
+  })));
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Seasonal' }));
+  expect(screen.getByLabelText('Global Start Date')).toHaveValue(start);
+  expect(screen.getByLabelText('Global End Date')).toHaveValue(end);
+  fireEvent.click(screen.getByRole('button', { name: 'Save Label' }));
+  await waitFor(() => expect(updateSaleLabel).toHaveBeenCalledWith('seasonal', { name: 'Seasonal', color: '#EF4444', isActive: true }));
 });

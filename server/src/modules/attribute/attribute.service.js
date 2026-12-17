@@ -298,14 +298,24 @@ const deleteAttribute = (id) => sequelize.transaction(async (transaction) => {
 /**
  * Attribute Value CRUD
  */
+const assertUniqueAttributeValue = (attribute, value, currentId) => {
+    const normalize = (label) => label.trim().replace(/\s+/g, ' ').toLowerCase();
+    const normalized = normalize(value);
+    if (attribute.values.some((entry) => entry.id !== currentId && normalize(entry.value) === normalized)) {
+        throw new AppError('CONFLICT', 409, `“${value}” already exists for this attribute.`);
+    }
+};
+
 const addValue = async (attributeId, data) => {
     return sequelize.transaction(async (transaction) => {
         await lockUnitSettings(transaction);
         const attr = await getAttributeById(attributeId, transaction);
+        const value = data.value.trim();
+        assertUniqueAttributeValue(attr, value);
         const settings = await readUnitSettings(transaction);
         const unitLabel = validateValueUnit(attr, data.unitLabel || attr.unit, settings);
-        const slug = await generateSlug(data.value, AttributeValue, 'slug', { where: { attributeId }, transaction });
-        return AttributeValue.create({ ...data, unitLabel, attributeId, slug }, { transaction });
+        const slug = await generateSlug(value, AttributeValue, 'slug', { where: { attributeId }, transaction });
+        return AttributeValue.create({ ...data, value, unitLabel, attributeId, slug }, { transaction });
     });
 };
 
@@ -317,11 +327,14 @@ const updateValue = async (attributeId, valueId, data) => {
         if (!val) throw new AppError('NOT_FOUND', 404, 'Attribute value not found');
 
         const updates = { ...data };
+        if (data.value !== undefined) updates.value = data.value.trim();
+        const renamed = updates.value !== undefined && updates.value !== val.value;
         if (data.unitLabel !== undefined) {
             const settings = await readUnitSettings(transaction);
             updates.unitLabel = validateValueUnit(attr, data.unitLabel, settings, val.unitLabel || attr.unit || null);
         }
-        if (updates.value && updates.value !== val.value) {
+        if (renamed) {
+            assertUniqueAttributeValue(attr, updates.value, valueId);
             updates.slug = await generateSlug(updates.value, AttributeValue, 'slug', { where: { attributeId }, transaction });
         }
 

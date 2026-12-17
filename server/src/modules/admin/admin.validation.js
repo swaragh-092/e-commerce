@@ -51,12 +51,12 @@ const salesChartQuerySchema = Joi.object({
     .default('monthly'),
   startDate: Joi.when('period', {
     is: 'custom',
-    then: Joi.date().iso().required(),
+    then: Joi.date().iso().raw().required(),
     otherwise: Joi.forbidden(),
   }),
   endDate: Joi.when('period', {
     is: 'custom',
-    then: Joi.date().iso().min(Joi.ref('startDate')).required(),
+    then: Joi.date().iso().min(Joi.ref('startDate')).raw().required(),
     otherwise: Joi.forbidden(),
   }),
 });
@@ -97,6 +97,13 @@ const analyticsTrendSchema = Joi.object({
   period: Joi.string().valid('daily', 'weekly', 'monthly').default('monthly'),
 });
 
+const aovTrendQuerySchema = analyticsQuerySchema.keys({
+  period: analyticsQuerySchema.extract('period').allow('daily', 'weekly', 'monthly').default('monthly'),
+  interval: Joi.string().valid('daily', 'weekly', 'monthly'),
+  startDate: analyticsQuerySchema.extract('startDate').raw(),
+  endDate: analyticsQuerySchema.extract('endDate').raw(),
+});
+
 const campaignSpendSchema = Joi.object({
   spendDate: Joi.date().iso().required(),
   source: Joi.string().trim().min(1).max(255).required(),
@@ -118,5 +125,6 @@ module.exports = {
   analyticsQuerySchema,
   catalogAnalyticsQuerySchema,
   analyticsTrendSchema,
+  aovTrendQuerySchema,
   campaignSpendSchema,
 };

@@ -1086,6 +1086,19 @@ describe('Coupon Audit Fixes Verification', () => {
     });
 
     describe('21. Expiry job and getCouponStatus reporting', () => {
+        it('persists a hidden future coupon as paused when an older client sends active and disabled', async () => {
+            vi.spyOn(sequelize, 'transaction').mockImplementation(async (callback) => callback({}));
+            vi.spyOn(Coupon, 'create').mockImplementation(async (data) => Coupon.build(data));
+            const { value: payload } = createCouponSchema.validate({
+                name: 'Future offer', code: 'FUTURE10', type: 'percentage', value: 10,
+                visibility: 'private', campaignStatus: 'active', isActive: false,
+                startDate: new Date(Date.now() + 86400000), endDate: new Date(Date.now() + 172800000),
+            });
+            const coupon = await CouponService.create(payload, 'admin-1');
+            expect(Coupon.create).toHaveBeenCalledWith(expect.objectContaining({ campaignStatus: 'paused', isActive: false }), expect.anything());
+            expect(coupon).toMatchObject({ campaignStatus: 'paused', isActive: false, status: 'paused' });
+        });
+
         it('reports status as expired for past endDate even if isActive is false', () => {
             const expiredCoupon = {
                 id: 'exp-1',

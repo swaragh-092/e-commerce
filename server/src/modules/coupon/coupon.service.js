@@ -244,9 +244,8 @@ const getCouponStatus = (coupon, referenceDate = new Date()) => {
 
     const now = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
     if (coupon.endDate && now > new Date(coupon.endDate)) return 'expired';
-    if (coupon.startDate && now < new Date(coupon.startDate)) return 'scheduled';
-
     if (coupon.campaignStatus === 'paused' || !coupon.isActive) return 'paused';
+    if (coupon.startDate && now < new Date(coupon.startDate)) return 'scheduled';
 
     if (coupon.usageLimit !== null && coupon.usageLimit !== undefined && coupon.usedCount >= coupon.usageLimit) {
         return 'usage_limit_reached';
@@ -331,11 +330,14 @@ const normalizeCouponPayload = (payload, existing = {}) => {
     const merged = { ...existing, ...payload };
     const normalized = { ...payload };
 
-    if ('campaignStatus' in payload) {
-        normalized.campaignStatus = payload.campaignStatus;
-        normalized.isActive = payload.campaignStatus === 'active';
-    } else if ('isActive' in payload && !('campaignStatus' in existing)) {
-        normalized.campaignStatus = payload.isActive ? 'active' : 'paused';
+    if ('campaignStatus' in payload || 'isActive' in payload) {
+        const savedLifecycle = existing.campaignStatus;
+        const enabledLifecycle = ['draft', 'archived'].includes(savedLifecycle)
+            ? savedLifecycle
+            : (payload.isActive ? 'active' : 'paused');
+        const lifecycle = payload.campaignStatus ?? enabledLifecycle;
+        normalized.campaignStatus = lifecycle === 'active' && payload.isActive === false ? 'paused' : lifecycle;
+        normalized.isActive = normalized.campaignStatus === 'active';
     }
 
     if ('applicationMode' in payload || 'applicationMode' in existing) {

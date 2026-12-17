@@ -5,6 +5,7 @@ const AnalyticsService = require('./analytics.service');
 const CatalogAnalyticsService = require('./catalogAnalytics.service');
 const AnalyticsReportService = require('./analyticsReport.service');
 const InventoryAlertService = require('../inventory/inventoryAlert.service');
+const { aovTrendQuerySchema } = require('./admin.validation');
 const AppError = require('../../utils/AppError');
 const { success, paginated } = require('../../utils/response');
 
@@ -447,7 +448,13 @@ const exportAnalyticsCsv = async (req, res, next) => {
       }
     }
 
-    const data = await AnalyticsService[method](req.query);
+    let query = req.query;
+    if (metric === 'aov-trend') {
+      const { value, error } = aovTrendQuerySchema.validate(query, { stripUnknown: true });
+      if (error) throw new AppError('VALIDATION_ERROR', 400, error.message);
+      query = value;
+    }
+    const data = await AnalyticsService[method](query);
     const rows = Array.isArray(data) ? data : (data.actual || [data]);
     if (rows.length === 0) return res.status(200).send('');
 
