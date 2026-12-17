@@ -28,7 +28,7 @@ export default function DownloadDelivery({ orderId }) {
     setError('');
     try {
       const { data } = await api.post(endpoint);
-      setDelivery(data.data);
+      setDelivery((previous) => ({ ...previous, ...data.data }));
     } catch (requestError) {
       setError(requestError.response?.data?.error?.message || 'Could not queue the download email.');
     } finally {
@@ -45,6 +45,9 @@ export default function DownloadDelivery({ orderId }) {
         {delivery && (
           <>
             <Typography variant="body2">Status · {labels[delivery.status]}</Typography>
+            {delivery.guestLinkStatus && (
+              <Typography variant="body2">Guest link email · {labels[delivery.guestLinkStatus]}</Typography>
+            )}
             <Stack direction="row" spacing={1}>
               <Button variant="outlined" disabled={saving || !delivery.canSend} onClick={queue}>
                 {delivery.status === 'sent' ? 'Resend email' : delivery.status === 'failed' ? 'Retry email' : 'Queue email'}

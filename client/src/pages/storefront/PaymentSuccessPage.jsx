@@ -117,6 +117,9 @@ const PaymentSuccessPage = () => {
     const orderNumber = order?.orderNumber;
     const isCod = order?.paymentMethod === 'cod';
     const orderDetailPath = orderId ? `/account/orders/${orderId}` : '/orders';
+    const downloadOnly = order?.shippingAddressSnapshot?.downloadOnly === true;
+    const hasDownloads = downloadOnly || order?.items?.some((item) => item.unlimitedStock);
+    const isGuestOrder = Boolean(order?.guestEmail && !order.userId);
 
     useEffect(() => {
         fetchCart();
@@ -287,7 +290,9 @@ const PaymentSuccessPage = () => {
                     Order Placed!
                 </Typography>
                 <Typography color="text.secondary" sx={{ maxWidth: 560, mx: 'auto', mb: 3, lineHeight: 1.7 }}>
-                    Thank you for your order. We are getting it ready now and will keep you updated as it moves forward.
+                    {downloadOnly
+                        ? 'Thank you for your order. Use the download link below to get your files.'
+                        : 'Thank you for your order. We are getting it ready now and will keep you updated as it moves forward.'}
                     {orderNumber ? ` Order reference: #${orderNumber}` : orderId ? ` Order reference: #${orderId}` : ''}
                 </Typography>
 
@@ -297,7 +302,12 @@ const PaymentSuccessPage = () => {
                     justifyContent="center"
                     sx={{ mb: 4 }}
                 >
-                    <Button variant="contained" size="large" component={Link} to="/orders" startIcon={<ReceiptLongIcon />}>
+                    {hasDownloads && (
+                        <Button variant="contained" size="large" component={Link} to={isGuestOrder ? '/downloads' : '/account'}>
+                            {isGuestOrder ? 'Request a download link' : 'Open My Account Downloads'}
+                        </Button>
+                    )}
+                    <Button variant={hasDownloads ? 'outlined' : 'contained'} size="large" component={Link} to="/orders" startIcon={<ReceiptLongIcon />}>
                         View Orders
                     </Button>
                     <Button variant="outlined" size="large" component={Link} to="/products" startIcon={<ShoppingBagOutlinedIcon />}>
@@ -305,9 +315,9 @@ const PaymentSuccessPage = () => {
                     </Button>
                 </Stack>
 
-                <Divider sx={{ mb: 3 }} />
+                {!downloadOnly && <Divider sx={{ mb: 3 }} />}
 
-                <Box
+                {!downloadOnly && <Box
                     sx={{
                         display: 'grid',
                         gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, 1fr)' },
@@ -355,7 +365,7 @@ const PaymentSuccessPage = () => {
                             </Box>
                         </Box>
                     ))}
-                </Box>
+                </Box>}
             </Paper>
         </Container>
     );

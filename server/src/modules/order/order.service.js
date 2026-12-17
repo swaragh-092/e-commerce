@@ -1736,8 +1736,7 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
         // For COD orders, create the Payment record immediately inside the transaction.
         // This mirrors how Razorpay creates a pending Payment; it is updated to 'completed'
         // by the admin "Mark COD as Collected" endpoint later.
-    const isFreeSettledOrder = paymentMethod !== 'cod' && Number(order.total) <= 0.009;
-    if (paymentMethod === 'cod' || isFreeSettledOrder) {
+        if (paymentMethod === 'cod') {
             const currencySetting = await Setting.findOne({ where: { group: 'general', key: 'currency' }, transaction: t });
             const currency = (currencySetting?.value || 'INR').toUpperCase();
             await Payment.create({

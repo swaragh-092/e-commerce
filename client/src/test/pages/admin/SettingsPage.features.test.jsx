@@ -34,6 +34,7 @@ vi.mock('../../../components/admin/settings/LiveStorefrontPreview', () => ({ def
 vi.mock('../../../components/admin/settings/SettingsPreviewPanel', () => ({ default: () => null }));
 vi.mock('../../../components/admin/settings/InventoryAlertSettingsPanel', () => ({ default: () => <div>Inventory alert configuration</div> }));
 vi.mock('../../../components/admin/settings/CssVarsPanel', () => ({ default: () => null }));
+vi.mock('../../../components/admin/settings/DigitalDownloadsSettings', () => ({ default: () => <div>Download policy controls</div> }));
 
 const view = () => <MemoryRouter><SettingsContext.Provider value={{ features: state.features, refreshSettings: vi.fn() }}><SettingsPage /></SettingsContext.Provider></MemoryRouter>;
 const openTab = name => fireEvent.click(screen.getByRole('tab', { name, exact: true }));
@@ -46,6 +47,16 @@ beforeEach(() => {
 });
 
 describe('Settings follow platform features and permissions', () => {
+  it('places Digital Downloads in Catalog settings', async () => {
+    render(view());
+    await screen.findByDisplayValue('Test Shop');
+    expect(screen.queryByText('Digital Downloads', { exact: true })).not.toBeInTheDocument();
+
+    openTab('Catalog');
+    expect(screen.getByText('Digital Downloads', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('Download policy controls')).toBeInTheDocument();
+  });
+
   it('identifies the homepage count as published rather than draft sections', async () => {
     state.features = { ...state.features, themes: true };
     getAllSettings.mockResolvedValueOnce({ general: { storeName: 'Test Shop' }, homepage: { sections: Array.from({ length: 6 }, (_, id) => ({ id })) } });
@@ -139,6 +150,8 @@ describe('Settings follow platform features and permissions', () => {
     openTab('Advanced');
     expect(screen.queryByRole('link', { name: 'Platform Features' })).not.toBeInTheDocument();
     expect(designerLinks()).toHaveLength(0);
+    openTab('Catalog');
+    expect(screen.queryByText('Digital Downloads', { exact: true })).not.toBeInTheDocument();
   });
 
   it('removes checkout destinations when their capabilities are disabled', async () => {

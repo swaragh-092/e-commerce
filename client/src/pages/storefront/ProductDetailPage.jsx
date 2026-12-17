@@ -352,6 +352,8 @@ const ProductDetailPage = () => {
     const productStructuredData = [customSchema || productJsonLd, showBreadcrumbs ? breadcrumbStructuredData : null].filter(Boolean);
 
     const hasVariants = product.type === 'variable';
+    const isDigitalDownload = product.downloadEnabled === true;
+    const downloadFulfillmentLabel = 'Digital download available after payment';
     const enquiryListActions = enquiryEnabled && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
             <Button disabled={isReadOnlyStorefrontPreview || (hasVariants && !selectedVariant)} onClick={handleAddToEnquiry}>Add to enquiry list</Button>
@@ -363,7 +365,7 @@ const ProductDetailPage = () => {
         <Divider sx={{ my: 2 }} />
         <Box sx={{ display: 'grid', gap: 1 }}>
             {[
-                ['Delivery', 'Fast dispatch after confirmation'],
+                ['Delivery', isDigitalDownload ? downloadFulfillmentLabel : 'Fast dispatch after confirmation'],
                 ['Payment', 'Secure transaction'],
                 ['Support', 'Order updates available'],
             ].map(([label, value]) => (
@@ -417,7 +419,7 @@ const ProductDetailPage = () => {
              {pp.showStockBadge !== false && (
                  <Chip
                      {...themedChipProps({
-                         label: stockAvailable ? 'In Stock' : 'Out of Stock',
+                         label: isDigitalDownload ? 'Digital download' : (stockAvailable ? 'In Stock' : 'Out of Stock'),
                          color: stockAvailable ? 'success' : 'default',
                          sx: { fontWeight: 800 },
                      })}
@@ -1038,7 +1040,7 @@ const ProductDetailPage = () => {
                             </Typography>
                         )}
                         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                            Ships from <strong>{storeName}</strong>
+                            {isDigitalDownload ? downloadFulfillmentLabel : <>Ships from <strong>{storeName}</strong></>}
                         </Typography>
                         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                             Sold by <strong>{storeName}</strong>

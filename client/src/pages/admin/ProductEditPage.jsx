@@ -786,12 +786,16 @@ const ProductEditPage = () => {
   const productTypeLabel = formData.type === 'variable' ? 'Variable' : formData.type === 'combo' ? 'Combo' : 'Simple';
 
   const pricingLabel = pricingEnabled ? 'Pricing & Tax' : 'Selling Price';
+  const canSetUpDigitalFiles = pricingCapability && canSaveProduct && canUploadMedia && !isNew
+    && dbProduct?.downloadEnabled && formData.downloadEnabled && dbProduct.requiresShipping === false
+    && formData.requiresShipping === false && formData.type === dbProduct.type && dbProduct.type !== 'combo';
   const hasInventorySection = formData.type !== 'combo' || !isNew;
   const inventoryLabel = formData.type === 'variable' ? 'Inventory & Variants' : 'Inventory';
   const sections = [
     ['storefront', 'Storefront', true],
     ['basic-info', 'Basic Info', true],
     ['pricing-tax', pricingLabel, pricingCapability],
+    ['digital-files', 'Digital file setup', canSetUpDigitalFiles],
     ['media', 'Media', true],
     ['inventory', inventoryLabel, hasInventorySection],
     ['categories', 'Categories & Brand', true],
@@ -1355,12 +1359,12 @@ const ProductEditPage = () => {
               </Paper>
             )}
 
-            {pricingCapability && canSaveProduct && canUploadMedia && !isNew
-              && dbProduct?.downloadEnabled && formData.downloadEnabled && dbProduct.requiresShipping === false && formData.requiresShipping === false
-              && formData.type === dbProduct.type && dbProduct.type !== 'combo' && (
+            {canSetUpDigitalFiles && (
+              <Box {...editorSection('digital-files', 'Digital file setup')}>
                 <ProductDigitalFiles key={id} productId={id}
                   variants={dbProduct.type === 'variable' ? inventoryVariants : undefined} />
-              )}
+              </Box>
+            )}
 
             <Paper {...editorSection('media', 'Media')} variant="outlined" sx={editorPanelSx}>
               <Typography variant="h6" component="h2" gutterBottom>

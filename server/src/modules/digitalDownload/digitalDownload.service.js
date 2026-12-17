@@ -134,17 +134,24 @@ async function validateDownloadProduct(data, product, pricingEnabled, transactio
 }
 
 async function markUnlimitedStock(products, transaction) {
-  const eligible = products.filter((product) => product.downloadEnabled && product.requiresShipping === false && product.type !== 'combo');
-  if (!eligible.length || !await salesEnabled(transaction)) return;
-  const [rows] = await sequelize.query(`
-    SELECT product_id AS "productId", variant_id AS "variantId"
-    FROM digital_download_assets WHERE active AND product_id = ANY(CAST($ids AS uuid[]))
-  `, { bind: { ids: [...new Set(eligible.map(({ id }) => id))] }, transaction, logging: false });
-  const configured = new Set(rows.map(({ productId, variantId }) => `${productId}/${variantId ?? ''}`));
-  for (const product of eligible) {
-    if (product.type !== 'variable' && configured.has(`${product.id}/`)) product.unlimitedStock = true;
+  const downloads = products.filter((product) => product.downloadEnabled);
+  if (!downloads.length) return;
+  const eligible = downloads.filter((product) => product.requiresShipping === false && product.type !== 'combo');
+  const configured = new Set();
+  if (eligible.length && await salesEnabled(transaction)) {
+    const [rows] = await sequelize.query(`
+      SELECT product_id AS "productId", variant_id AS "variantId"
+      FROM digital_download_assets WHERE active AND product_id = ANY(CAST($ids AS uuid[]))
+    `, { bind: { ids: [...new Set(eligible.map(({ id }) => id))] }, transaction, logging: false });
+    for (const { productId, variantId } of rows) configured.add(`${productId}/${variantId ?? ''}`);
+  }
+  for (const product of downloads) {
+    // Digital stock comes from the file, even when the product still has physical inventory.
+    product.quantity = 0;
+    product.unlimitedStock = product.type !== 'variable' && configured.has(`${product.id}/`);
     for (const variant of product.variants ?? []) {
-      if (variant.isActive !== false && configured.has(`${product.id}/${variant.id}`)) variant.unlimitedStock = true;
+      variant.stockQty = 0;
+      variant.unlimitedStock = variant.isActive !== false && configured.has(`${product.id}/${variant.id}`);
     }
   }
 }
@@ -220,11 +227,6 @@ const paidPurchaseQuery = `
       SELECT 1 FROM jsonb_array_elements(payment.metadata->'downloadDisputes') AS dispute
       WHERE dispute->>'status' IN ('open', 'lost')
     )
-    AND NOT EXISTS (
-      SELECT 1 FROM order_refunds refund
-      WHERE refund.order_id = buyer_order.id AND refund.status IN ('refunded', 'partially_refunded')
-        AND refund.return_id IS NULL AND refund.metadata->'downloadReview' IS NULL
-    )
     AND item.quantity > COALESCE((
       SELECT SUM(return_item.quantity)
       FROM order_return_items return_item
@@ -296,9 +298,12 @@ async function queueEligibleDeliveries() {
     INSERT INTO digital_download_deliveries (order_id)
     SELECT DISTINCT buyer_order.id
     ${paidPurchaseQuery}
-    AND NOT EXISTS (SELECT 1 FROM digital_download_deliveries delivery WHERE delivery.order_id = buyer_order.id)
+    AND NOT EXISTS (
+      SELECT 1 FROM digital_download_deliveries delivery
+      WHERE delivery.order_id = buyer_order.id AND delivery.kind = 'ready'
+    )
     ORDER BY buyer_order.id LIMIT 100
-    ON CONFLICT (order_id) DO NOTHING
+    ON CONFLICT (order_id, kind) DO NOTHING
   `, { logging: false });
 }
 

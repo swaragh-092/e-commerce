@@ -13,7 +13,7 @@ function readTicket() {
 }
 
 export default function GuestDownloadsPage() {
-  const [ticket] = useState(readTicket);
+  const [ticket, setTicket] = useState(readTicket);
   const [items, setItems] = useState([]);
   const [orderNumber, setOrderNumber] = useState('');
   const [email, setEmail] = useState('');
@@ -22,8 +22,21 @@ export default function GuestDownloadsPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    const readNewLink = () => {
+      const nextTicket = readTicket();
+      if (nextTicket) setTicket(nextTicket);
+    };
+    window.addEventListener('hashchange', readNewLink);
+    return () => window.removeEventListener('hashchange', readNewLink);
+  }, []);
+
+  useEffect(() => {
     if (!ticket) return undefined;
     const controller = new AbortController();
+    setBusy(true);
+    setItems([]);
+    setMessage('');
+    setError('');
     window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
     api.post(`${endpoint}/files`, ticket, { signal: controller.signal })
       .then(({ data }) => {
