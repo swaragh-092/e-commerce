@@ -292,7 +292,7 @@ it('edits the single review block and exposes its layout controls', () => {
   const onChange = vi.fn();
   const onBlur = vi.fn();
   render(<DesignerSectionEditor section={{ id: 'reviews', type: 'product-reviews' }} onChange={onChange} onBlur={onBlur} />);
-  fireEvent.click(screen.getByLabelText('Show review photos'));
+  fireEvent.click(screen.getByLabelText('Show review photos and videos'));
   expect(onChange).toHaveBeenCalledWith('reviewShowImages', false);
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Reviews placement' }));
   fireEvent.click(screen.getByRole('option', { name: 'Below product details' }));

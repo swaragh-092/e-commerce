@@ -92,7 +92,7 @@ describe('ReviewsPage', () => {
   });
   it('requests the pending-photo moderation queue', async () => {
     render(<MemoryRouter><ReviewsPage /></MemoryRouter>);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'With pending photos' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'With pending attachments' }));
     await waitFor(() => expect(getAdminReviews).toHaveBeenLastCalledWith(expect.objectContaining({
       pendingImages: true, status: '', page: 1,
     })));

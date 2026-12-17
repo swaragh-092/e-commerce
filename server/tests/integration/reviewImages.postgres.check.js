@@ -2,6 +2,8 @@
 
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const { readFile } = require('node:fs/promises');
+const { join } = require('node:path');
 const { once } = require('node:events');
 const jwt = require('jsonwebtoken');
 const sharp = require('sharp');
@@ -46,11 +48,12 @@ async function run() {
   try {
     await once(api, 'listening');
     const base = `http://127.0.0.1:${api.address().port}/api`;
-    const call = async (path, { actor: token, method = 'GET', body, form, status = 200 } = {}) => {
+    const call = async (path, { actor: token, method = 'GET', body, form, headers, status = 200 } = {}) => {
       const response = await fetch(base + path, {
         method,
         body: form || (body === undefined ? undefined : JSON.stringify(body)),
         headers: {
+          ...headers,
           ...(token && { Authorization: `Bearer ${token}` }),
           ...(body !== undefined && { 'Content-Type': 'application/json' }),
         },
@@ -196,6 +199,63 @@ async function run() {
     await call(replacementAdmin, { actor: moderator, method: 'DELETE' });
     assert.equal(await ReviewImage.findByPk(replacement), null);
 
+    const video = await readFile(join(__dirname, '../fixtures/review-video.webm'));
+    const uploadVideo = (videoId, status = 201, bytes = video) => {
+      const form = new FormData();
+      form.append('file', new Blob([bytes], { type: 'video/webm' }), 'customer-video.webm');
+      return call(`${path}/uploads/${videoId}`, { actor: owner, form, method: 'PUT', status });
+    };
+    await setPolicy(designer, 'maxVideos', 2, 403);
+    await setPolicy(superAdmin, 'maxVideos', 4, 400);
+    await setPolicy(superAdmin, 'maxVideoMb', 26, 400);
+    await setPolicy(superAdmin, 'maxImages', 2);
+    await setPolicy(superAdmin, 'maxVideos', 2);
+    await setPolicy(superAdmin, 'maxVideoMb', 1);
+    await setPolicy(superAdmin, 'videosEnabled', false);
+    await uploadVideo(randomUUID(), 403);
+    await setPolicy(superAdmin, 'videosEnabled', true);
+    await setPolicy(superAdmin, 'videoFormats', ['video/mp4']);
+    await uploadVideo(randomUUID(), 400);
+    await setPolicy(superAdmin, 'videoFormats', ['video/webm']);
+    assert.deepEqual((await call('/settings/public/reviewMedia')).data.videoFormats, ['video/webm']);
+    await uploadVideo(randomUUID(), 400, png);
+    await uploadVideo(randomUUID(), 400, video.subarray(0, 40));
+    await uploadVideo(randomUUID(), 413, Buffer.concat([video, Buffer.alloc(MB)]));
+
+    const photoIds = [randomUUID(), randomUUID()];
+    const videoIds = [randomUUID(), randomUUID()];
+    await Promise.all(photoIds.map((photoId) => upload(photoId, owner)));
+    await Promise.all(videoIds.map((videoId) => uploadVideo(videoId)));
+    await upload(randomUUID(), owner, 400);
+    await uploadVideo(randomUUID(), 400);
+    const ownerVideo = `${path}/mine/images/${videoIds[0]}`;
+    const publicVideo = `${path}/images/${videoIds[0]}`;
+    await call(ownerVideo, { actor: other, status: 404 });
+    const videoPreview = await call(ownerVideo, { actor: owner, headers: { Range: 'bytes=0-15' }, status: 206 });
+    assert.equal(videoPreview.headers.get('content-type'), 'video/webm');
+    assert.equal(videoPreview.headers.get('content-range'), `bytes 0-15/${video.length}`);
+    assert.deepEqual(Buffer.from(videoPreview.result), video.subarray(0, 16));
+
+    const mixedBody = { title: 'Photos and videos', rating: 5, imageIds: [photoIds[0], videoIds[0], photoIds[1], videoIds[1]] };
+    await setPolicy(superAdmin, 'maxVideos', 1);
+    await call(path, { method: 'POST', actor: owner, body: mixedBody, status: 400 });
+    await setPolicy(superAdmin, 'maxVideos', 2);
+    const { data: mixed } = await call(path, { method: 'POST', actor: owner, body: mixedBody, status: 201 });
+    const mixedAdmin = `/admin/reviews/${mixed.id}`;
+    const stagedMixed = (await call(`${path}/mine`, { actor: owner })).data;
+    assert.deepEqual(stagedMixed.images.map(({ id, kind }) => [id, kind || 'image']), [
+      [photoIds[0], 'image'], [videoIds[0], 'video'], [photoIds[1], 'image'], [videoIds[1], 'video'],
+    ]);
+    await call(`${mixedAdmin}/images/${videoIds[0]}`, { actor: reader });
+    await call(`${mixedAdmin}/moderate`, { method: 'PUT', actor: moderator, body: { status: 'approved' } });
+    await call(publicVideo, { status: 404 });
+    await call(`${mixedAdmin}/images/${videoIds[0]}/moderate`, { method: 'PUT', actor: moderator, body: { status: 'approved' } });
+    assert.deepEqual(Buffer.from((await call(publicVideo)).result), video);
+    await call(publicVideo, { headers: { Range: `bytes=${video.length}-` }, status: 416 });
+    await call(`${path}/images/${videoIds[1]}`, { status: 404 });
+    const [mixedPublic] = (await call(path)).data.rows;
+    assert.deepEqual(mixedPublic.images, [{ id: videoIds[0], status: 'approved', kind: 'video' }]);
+
     const design = { group: 'productPage', key: 'sections', value: [{
       id: `reviews-${randomUUID()}`, type: 'product-reviews', enabled: true, reviewPlacement: 'below', reviewGalleryLayout: 'large', reviewShowImages: false,
     }] };
@@ -207,7 +267,7 @@ async function run() {
     await call('/settings/design-draft/publish', { method: 'POST', actor: designer, body: { expectedRevision: stagedDesign.revision } });
     assert.deepEqual((await call('/settings/public/productPage')).data.sections, design.value);
     assert.equal((await call('/settings/public/theme')).data.mode, 'dark');
-    console.log('PASS: review image upload, ownership, moderation, retention, policy, and Designer publish.');
+    console.log('PASS: mixed review uploads, ownership, moderation, retention, policy, streaming, and Designer publish.');
   } finally {
     await new Promise((resolve) => api.close(resolve));
     await sequelize.close();

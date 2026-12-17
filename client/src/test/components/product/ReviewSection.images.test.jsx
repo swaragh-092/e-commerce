@@ -5,6 +5,7 @@ import ReviewSection from '../../../components/product/ReviewSection';
 
 const state = vi.hoisted(() => ({
   canCreate: true,
+  videosEnabled: false,
   list: vi.fn(),
   getMyReview: vi.fn(),
   getEligibility: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('../../../hooks/useSettings', () => ({
   useFeature: (key) => key === 'reviews',
   useSettings: () => ({ settings: { reviewMedia: {
     enabled: true, maxImages: 5, maxImageMb: 10, formats: ['image/png'],
+    videosEnabled: state.videosEnabled, maxVideos: 2, maxVideoMb: 4, videoFormats: ['video/webm'],
   } } }),
 }));
 
@@ -32,6 +34,7 @@ vi.mock('../../../services/reviewService', () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   state.canCreate = true;
+  state.videosEnabled = false;
   state.list.mockResolvedValue({ data: [] });
   state.getMyReview.mockResolvedValue(null);
   state.getEligibility.mockResolvedValue({ isVerifiedPurchase: false, canSubmit: true });
@@ -60,6 +63,43 @@ describe('review photos', () => {
     await waitFor(() => expect(state.create).toHaveBeenCalledWith('a-product', {
       title: 'Great fit', body: '', rating: 5, imageIds: [id],
     }));
+  });
+
+  it('submits multiple photos and videos together', async () => {
+    state.videosEnabled = true;
+    state.uploadImage.mockImplementation(async (_, id, file) => ({
+      id, status: 'staged', ...(file.type === 'video/webm' && { kind: 'video' }),
+    }));
+    state.create.mockResolvedValue({});
+    view();
+    fireEvent.click(await screen.findByRole('button', { name: 'Write a Review' }));
+    const input = screen.getByLabelText('Add review photos and videos');
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(input).toHaveAttribute('accept', 'image/png,video/webm');
+    const photo = (name) => new File(['pixels'], name, { type: 'image/png' });
+    const video = (name) => new File(['video'], name, { type: 'video/webm' });
+    fireEvent.change(input, { target: { files: [photo('one.png'), video('one.webm'), photo('two.png'), video('two.webm')] } });
+    await waitFor(() => expect(state.uploadImage).toHaveBeenCalledTimes(4));
+    await waitFor(() => expect(input).toBeEnabled());
+    expect(input).toHaveAttribute('accept', 'image/png');
+    fireEvent.click(screen.getByLabelText('5 Stars'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Review Title' }), { target: { value: 'Mixed uploads' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Review' }));
+    await waitFor(() => expect(state.create).toHaveBeenCalledWith('a-product', {
+      title: 'Mixed uploads', body: '', rating: 5, imageIds: state.uploadImage.mock.calls.map((call) => call[1]),
+    }));
+  });
+
+  it('plays an approved review video', async () => {
+    state.list.mockResolvedValue({ data: [{
+      id: 'review', status: 'approved', rating: 4,
+      images: [{ id: 'public-video', status: 'approved', kind: 'video' }],
+    }] });
+    view();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open review video 1' }));
+    const player = screen.getByLabelText('Review video 1', { selector: 'video' });
+    expect(player).toHaveAttribute('src', '/test-images/public-video');
+    expect(player).toHaveAttribute('controls');
   });
 
   it('shows a public approved image while withholding the composer from an account without reviews.create', async () => {

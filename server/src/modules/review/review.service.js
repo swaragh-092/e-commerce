@@ -85,7 +85,7 @@ const checkImageUpload = async (userId, slug) => {
     ReviewImages.getPolicy(),
   ]);
   assertEligible(features, purchase, existing);
-  if (!policy.enabled) throw new AppError('FORBIDDEN', 403, 'Review images are disabled');
+  if (!policy.enabled) throw new AppError('FORBIDDEN', 403, 'Review attachments are disabled');
   return { productId: product.id, policy };
 };
 

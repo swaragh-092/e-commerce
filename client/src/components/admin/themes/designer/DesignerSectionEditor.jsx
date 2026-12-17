@@ -622,7 +622,7 @@ const DesignerSectionEditor = ({
                 <MenuItem value="below">Below product details</MenuItem>
               </TextField>
               <FormControlLabel
-                label="Show review photos"
+                label="Show review photos and videos"
                 control={<Switch checked={section.reviewShowImages !== false}
                   onChange={(event) => { onChange('reviewShowImages', event.target.checked); onBlur(); }}
                 />}
