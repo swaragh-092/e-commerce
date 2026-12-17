@@ -10,12 +10,13 @@ const { validate } = require('../../middleware/validate.middleware');
 const { createLimiter } = require('../../middleware/rateLimiter.middleware');
 const { PERMISSIONS } = require('../../config/permissions');
 const { success } = require('../../utils/response');
+const { isGuestSessionId } = require('../../utils/guestSession');
 const { getPolicy, savePolicy } = require('./downloadSettings');
 const { auditLog } = require('../audit/audit.middleware');
 const AppError = require('../../utils/AppError');
 const {
   MAX_BYTES, uploadAsset, listCurrentAssets, listBuyerDownloads, getBuyerDownload, reviewableRefunds, reviewRefund,
-  findGuestOrder, guestDownloads,
+  findGuestOrder, findGuestOrderBySession, guestDownloads, listSandboxProducts,
 } = require('./digitalDownload.service');
 const { issueTicket, verifyTicket, guestSubject } = require('./downloadTicket');
 const { recordDispute, listDisputes } = require('./downloadDispute');
@@ -75,9 +76,31 @@ const refundReviewAccess = [
 ];
 const uuid = Joi.string().uuid().required();
 
-router.post('/sandbox/orders', authenticate,
+const sandboxAccess = [authenticate,
   authorizePermissions(PERMISSIONS.SETTINGS_MANAGE, PERMISSIONS.CHECKOUT_SELF),
-  featureGate('checkout'), limit,
+  featureGate('checkout'),
+  async (req, res, next) => {
+    try {
+      res.set('Cache-Control', 'private, no-store');
+      const policy = await getPolicy();
+      if (process.env.DIGITAL_DOWNLOAD_SANDBOX !== 'true' || policy.checkout || !policy.buyerAccess) {
+        throw new AppError('DIGITAL_SANDBOX_UNAVAILABLE', 403, 'Enable server sandbox testing and buyer access, and keep new digital sales off.');
+      }
+      next();
+    } catch (error) { next(error); }
+  },
+];
+
+router.get('/sandbox/products', ...sandboxAccess, buyerLimit,
+  validate(Joi.object({ search: Joi.string().trim().allow('').max(255).default('') }), 'query'),
+  async (req, res, next) => {
+    try {
+      return success(res, await listSandboxProducts(req.query.search));
+    } catch (error) { next(error); }
+  },
+);
+
+router.post('/sandbox/orders', ...sandboxAccess, limit,
   validate(Joi.object({
     productId: uuid,
     variantId: Joi.string().uuid(),
@@ -85,16 +108,11 @@ router.post('/sandbox/orders', authenticate,
   })),
   async (req, res, next) => {
     try {
-      const policy = await getPolicy();
-      if (process.env.DIGITAL_DOWNLOAD_SANDBOX !== 'true' || policy.checkout || !policy.buyerAccess) {
-        throw new AppError('DIGITAL_SANDBOX_UNAVAILABLE', 403, 'Enable server sandbox testing and buyer access, and keep new digital sales off.');
-      }
       await require('../payment/payment.service').getRazorpayClient(true);
       const { productId, variantId, billingState } = req.validated;
       const { order } = await require('../order/order.service').placeOrder(req.user.id, {
         billingState, paymentMethod: 'razorpay', buyNowItem: { productId, variantId, quantity: 1 },
       }, { sandboxDownload: true });
-      res.set('Cache-Control', 'private, no-store');
       return success(res, { orderId: order.id }, 'Sandbox order created.', 201);
     } catch (error) {
       next(error);
@@ -164,6 +182,21 @@ router.post('/guest/request', ...guestAccess, guestRequestLimit, validate(Joi.ob
     next(error);
   }
 });
+
+router.post('/guest/orders/:orderId/request', ...guestAccess, guestRequestLimit,
+  validate(Joi.object({ orderId: uuid }), 'params'),
+  async (req, res, next) => {
+    try {
+      const sessionId = req.get('X-Session-Id') || req.cookies?.sessionId;
+      const order = isGuestSessionId(sessionId)
+        ? await findGuestOrderBySession(req.params.orderId, sessionId)
+        : null;
+      if (!order) throw new AppError('NOT_FOUND', 404, 'Request a new link from Guest downloads.');
+      await queueGuestLink(order.id);
+      return success(res, { message: 'Download link requested. Check the email you used at checkout.' }, 'Request accepted', 202);
+    } catch (error) { next(error); }
+  },
+);
 
 router.post('/guest/files', ...guestAccess, validate(guestTicket), async (req, res, next) => {
   try {

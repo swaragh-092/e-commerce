@@ -4,7 +4,7 @@ const { execFile } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { mkdtemp, writeFile, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
-const { join } = require('node:path');
+const { extname, join } = require('node:path');
 const { promisify } = require('node:util');
 const { sequelize, Product, ProductVariant, Setting, Order, OrderRefund } = require('../index');
 const { getPolicy } = require('./downloadSettings');
@@ -133,27 +133,82 @@ async function validateDownloadProduct(data, product, pricingEnabled, transactio
   if (!await salesEnabled(transaction)) throw new AppError('DIGITAL_SALES_DISABLED', 409, 'Digital sales are disabled. Keep this product as a draft.');
 }
 
-async function markUnlimitedStock(products, transaction) {
+async function markUnlimitedStock(products, transaction, { includeFileDetails = false } = {}) {
   const downloads = products.filter((product) => product.downloadEnabled);
   if (!downloads.length) return;
   const eligible = downloads.filter((product) => product.requiresShipping === false && product.type !== 'combo');
-  const configured = new Set();
+  const configured = new Map();
   if (eligible.length && await salesEnabled(transaction)) {
     const [rows] = await sequelize.query(`
       SELECT product_id AS "productId", variant_id AS "variantId"
+        ${includeFileDetails ? ', filename, octet_length(content) AS "sizeBytes"' : ''}
       FROM digital_download_assets WHERE active AND product_id = ANY(CAST($ids AS uuid[]))
     `, { bind: { ids: [...new Set(eligible.map(({ id }) => id))] }, transaction, logging: false });
-    for (const { productId, variantId } of rows) configured.add(`${productId}/${variantId ?? ''}`);
+    for (const row of rows) configured.set(`${row.productId}/${row.variantId ?? ''}`, row);
   }
   for (const product of downloads) {
     // Digital stock comes from the file, even when the product still has physical inventory.
     product.quantity = 0;
-    product.unlimitedStock = product.type !== 'variable' && configured.has(`${product.id}/`);
+    const file = configured.get(`${product.id}/`);
+    product.unlimitedStock = product.type !== 'variable' && Boolean(file);
+    if (includeFileDetails && product.unlimitedStock) product.downloadFile = publicFileDetails(file);
     for (const variant of product.variants ?? []) {
       variant.stockQty = 0;
-      variant.unlimitedStock = variant.isActive !== false && configured.has(`${product.id}/${variant.id}`);
+      const variantFile = configured.get(`${product.id}/${variant.id}`);
+      variant.unlimitedStock = variant.isActive !== false && Boolean(variantFile);
+      if (includeFileDetails && variant.unlimitedStock) variant.downloadFile = publicFileDetails(variantFile);
     }
   }
+}
+
+function publicFileDetails({ filename, sizeBytes }) {
+  const extension = extname(filename).slice(1);
+  return { format: /^[a-z0-9]{1,12}$/i.test(extension) ? extension.toUpperCase() : null, sizeBytes };
+}
+
+async function listSandboxProducts(search) {
+  const [rows] = await sequelize.query(`
+    WITH ready_files AS (
+      SELECT product.id, product.name, product.type, asset.filename,
+        variant.id AS variant_id, variant.sku, variant.sort_order
+      FROM products product
+      JOIN digital_download_assets asset ON asset.product_id = product.id AND asset.active
+      LEFT JOIN product_variants variant
+        ON variant.id = asset.variant_id AND variant.product_id = product.id
+        AND variant.is_active AND variant.deleted_at IS NULL AND variant.price > 0
+      WHERE product.status = 'draft' AND product.is_enabled AND product.deleted_at IS NULL
+        AND product.download_enabled AND product.requires_shipping = false
+        AND (strpos(lower(product.name), lower($search)) > 0
+          OR strpos(lower(COALESCE(product.sku, '')), lower($search)) > 0)
+        AND ((product.type = 'variable' AND variant.id IS NOT NULL)
+          OR (product.type = 'simple' AND asset.variant_id IS NULL AND product.price > 0
+            AND NOT EXISTS (
+              SELECT 1 FROM product_variants active_variant
+              WHERE active_variant.product_id = product.id
+                AND active_variant.is_active AND active_variant.deleted_at IS NULL
+            )))
+    ), matched_products AS (
+      SELECT DISTINCT id, name, type FROM ready_files ORDER BY name, id LIMIT 50
+    )
+    SELECT product.id, product.name, product.type,
+      MAX(file.filename) FILTER (WHERE file.variant_id IS NULL) AS filename,
+      COALESCE(jsonb_agg(jsonb_build_object(
+        'id', file.variant_id, 'label', COALESCE(options.label, NULLIF(file.sku, ''), file.filename),
+        'filename', file.filename
+      ) ORDER BY file.sort_order, file.variant_id) FILTER (WHERE file.variant_id IS NOT NULL), '[]') AS variants
+    FROM matched_products product
+    JOIN ready_files file ON file.id = product.id
+    LEFT JOIN LATERAL (
+      SELECT string_agg(attribute.name || ': ' || value.value, ', ' ORDER BY attribute.sort_order, attribute.name) AS label
+      FROM variant_options choice
+      JOIN attribute_templates attribute ON attribute.id = choice.attribute_id
+      JOIN attribute_values value ON value.id = choice.value_id
+      WHERE choice.variant_id = file.variant_id
+    ) options ON true
+    GROUP BY product.id, product.name, product.type
+    ORDER BY product.name, product.id
+  `, { bind: { search }, logging: false });
+  return rows;
 }
 
 async function recordPurchase(orderItemId, assetId, transaction) {
@@ -277,6 +332,17 @@ async function findGuestOrder(orderNumber, email) {
   return order;
 }
 
+async function findGuestOrderBySession(orderId, guestSessionId) {
+  const [[order]] = await sequelize.query(`
+    SELECT buyer_order.id ${paidPurchaseQuery}
+    AND buyer_order.id = $orderId AND buyer_order.user_id IS NULL
+    AND buyer_order.guest_session_id = $guestSessionId
+    AND NULLIF(trim(buyer_order.guest_email), '') IS NOT NULL
+    LIMIT 1
+  `, { bind: { orderId, guestSessionId }, logging: false });
+  return order;
+}
+
 async function guestDownloads(orderId, email, orderItemId) {
   const [rows] = await sequelize.query(`
     SELECT item.id AS "orderItemId", item.snapshot_name AS "productName", asset.filename
@@ -327,6 +393,6 @@ async function hasEligibleOrderDownload(orderId) {
 
 module.exports = {
   MAX_BYTES, uploadAsset, listCurrentAssets, findCheckoutAsset, markUnlimitedStock, validateDownloadProduct, recordPurchase,
-  listBuyerDownloads, getBuyerDownload, reviewableRefunds, reviewRefund, findGuestOrder, guestDownloads,
+  listSandboxProducts, listBuyerDownloads, getBuyerDownload, reviewableRefunds, reviewRefund, findGuestOrder, findGuestOrderBySession, guestDownloads,
   queueEligibleDeliveries, findDeliveryRecipient, hasEligibleOrderDownload,
 };

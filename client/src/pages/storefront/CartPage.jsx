@@ -34,6 +34,7 @@ import EnquiryModal from '../../components/storefront/EnquiryModal';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import { calculateTaxSummary } from '../../utils/gst';
 import { getApiErrorMessage } from '../../utils/apiErrors';
+import { formatDownloadFile } from '../../utils/formatFileSize';
 
 const row = (align = 'center', justify = 'flex-start') => ({
     display: 'flex', alignItems: align, justifyContent: justify,
@@ -111,6 +112,7 @@ const QttyStepper = ({ qty, isUpdating, onDecrement, onIncrement, atMax }) => (
 const CartItem = React.memo(({ item, getQty, handleUpdate, handleRemove, removingIds, updatingIds, formatPrice, cartItemStyle = {}, showPrices = true }) => {
     const product = item.product;
     const variant = item.variant;
+    const downloadFile = item.variantId ? variant?.downloadFile : product?.downloadFile;
     const itemPrice = getCartItemUnitPrice(item);
     const regularPrice = getVariantRegularPrice(product, variant);
     const discountPct = getVariantDiscountPercent(product, variant);
@@ -156,6 +158,11 @@ const CartItem = React.memo(({ item, getQty, handleUpdate, handleRemove, removin
                                 <Box sx={{ display: 'inline-block', mt: 0.6, px: 1, py: 0.2, border: '1px solid', borderColor: 'divider', borderRadius: 0.75, fontSize: '0.68rem', fontWeight: 600, color: 'text.secondary' }}>
                                     {getVariantOptionLabel(variant)}
                                 </Box>
+                            )}
+                            {downloadFile && (
+                                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
+                                    {formatDownloadFile(downloadFile)}
+                                </Typography>
                             )}
                             {!variant && (product?.hasVariants || (Array.isArray(product?.variants) && product.variants.length > 0)) && (
                                 <Box component={Link} to={`/products/${product?.slug}`} sx={{ display: 'inline-block', mt: 0.6, px: 1, py: 0.2, bgcolor: 'warning.light', color: 'warning.dark', borderRadius: 0.75, fontSize: '0.68rem', fontWeight: 700, textDecoration: 'none' }}>
