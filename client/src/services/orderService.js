@@ -17,6 +17,11 @@ export const orderService = {
     return response.data;
   },
 
+  requestGuestDownloadLink: async (orderId) => {
+    const response = await api.post(`/digital-downloads/guest/orders/${orderId}/request`);
+    return response.data.data;
+  },
+
   claimGuestOrders: async (token) => {
     const response = await api.post('/orders/guest-orders/claim', { token });
     return response.data;

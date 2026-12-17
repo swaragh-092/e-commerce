@@ -281,7 +281,10 @@ Accurate dimensions prevent shipping charge surprises:
 1. In **Settings → Catalog → Digital Downloads**, enable file uploads, buyer access, and new digital sales in Ecommerce mode.
 2. In **Catalog → Products**, open or create a simple or variable product. In **Storefront**, turn on **Sell as a download** and save it as a draft.
 3. Open **Digital file setup** from **On this page** on desktop or **Jump to section** on mobile. Upload one file up to 20 MB. For a variable product, create the variants in **Inventory & Variants** and upload one file per active variant. Publish after the files pass scanning.
-4. After payment, the confirmation page links signed-in buyers to **My Account → Downloads**. Guests select **Request a download link**, enter their order number and checkout email, and open the emailed link within five minutes of sending.
+4. Buyers see the file format and size on the product page and in the cart. For a variable product, the product page updates the details with the chosen variant.
+5. After payment, signed-in buyers open **My Account → Downloads**. Guests select **Request a download link** on the confirmation page and open the emailed link within five minutes of sending. They can also request a new link from **Guest downloads** using their order number and checkout email.
+
+To run a Razorpay sandbox order, use **Settings → Catalog → Digital Downloads**. With sandbox testing and buyer access enabled and new sales paused, choose a draft and, where applicable, a variant with a scanned file.
 
 Guest links and staff-queued emails require working SMTP. The automatic email setting controls the initial notification that downloads are ready.
 

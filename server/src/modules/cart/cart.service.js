@@ -104,11 +104,12 @@ const fetchCartWithItems = async (cartId, transaction) => {
         ...product,
         variants: variant ? [variant] : [],
     }));
-    await markUnlimitedStock(stockProducts, transaction);
+    await markUnlimitedStock(stockProducts, transaction, { includeFileDetails: true });
     stockProducts.forEach((product, index) => {
         if (product.downloadEnabled) {
             items[index].product.quantity = product.quantity;
             items[index].product.unlimitedStock = product.unlimitedStock;
+            if (product.downloadFile) items[index].product.downloadFile = product.downloadFile;
         }
     });
 

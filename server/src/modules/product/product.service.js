@@ -835,7 +835,7 @@ exports.getProductBySlug = async (slug, { adminView = false } = {}) => {
   if (!product) throw new AppError('NOT_FOUND', 404, 'Product not found');
   const labelPresets = await getLabelPresets();
   const serialized = serializeProductPricing(product, { adminView, features }, labelPresets);
-  if (!adminView && features.pricing) await markUnlimitedStock([serialized]);
+  if (!adminView && features.pricing) await markUnlimitedStock([serialized], undefined, { includeFileDetails: true });
   return brandsVisible ? serialized : stripBrandFields(serialized);
 };
 

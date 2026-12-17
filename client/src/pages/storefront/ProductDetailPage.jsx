@@ -52,6 +52,7 @@ import { resolveCanonicalUrl } from '../../utils/seo/formatSeoTitle';
 import { getProductShareImage } from '../../utils/seo/productShareImage';
 import { getBadgeChipProps } from '../../utils/componentStyles';
 import StorefrontButton from '../../components/storefront/StorefrontButton';
+import { formatDownloadFile } from '../../utils/formatFileSize';
 
 const ProductDetailPage = () => {
     const { slug } = useParams();
@@ -354,6 +355,12 @@ const ProductDetailPage = () => {
     const hasVariants = product.type === 'variable';
     const isDigitalDownload = product.downloadEnabled === true;
     const downloadFulfillmentLabel = 'Digital download available after payment';
+    const downloadFile = hasVariants ? selectedVariant?.downloadFile : product.downloadFile;
+    const downloadFileInfo = isDigitalDownload && downloadFile && (
+        <Typography variant="body2" color="text.secondary" aria-live="polite" sx={{ mb: 1.5 }}>
+            {formatDownloadFile(downloadFile)}
+        </Typography>
+    );
     const enquiryListActions = enquiryEnabled && (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
             <Button disabled={isReadOnlyStorefrontPreview || (hasVariants && !selectedVariant)} onClick={handleAddToEnquiry}>Add to enquiry list</Button>
@@ -544,6 +551,7 @@ const ProductDetailPage = () => {
           ),
 
         purchase: <Box sx={{ display: { xs: 'block', md: showStickyPurchasePanel ? 'none' : 'block' }, mb: 4, mt: 3 }}>
+             {downloadFileInfo}
              {cartMsg && (
                  <Alert severity={cartMsg.type} sx={{ mb: 1 }}>
                      {cartMsg.text}
@@ -1042,6 +1050,7 @@ const ProductDetailPage = () => {
                         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
                             {isDigitalDownload ? downloadFulfillmentLabel : <>Ships from <strong>{storeName}</strong></>}
                         </Typography>
+                        {downloadFileInfo}
                         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                             Sold by <strong>{storeName}</strong>
                         </Typography>

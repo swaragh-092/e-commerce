@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,6 +13,22 @@ vi.mock('../../../services/productService', async (importOriginal) => ({
   getProduct: vi.fn(),
   trackProductView: vi.fn(),
 }));
+
+function renderProductPage(slug, settings = {}) {
+  render(
+    <MemoryRouter initialEntries={[`/products/${slug}`]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <HelmetProvider>
+        <SettingsContext.Provider value={{ settings }}>
+          <AuthContext.Provider value={{ isAuthenticated: false }}>
+            <CartProvider>
+              <Routes><Route path="/products/:slug" element={<ProductDetailPage />} /></Routes>
+            </CartProvider>
+          </AuthContext.Provider>
+        </SettingsContext.Provider>
+      </HelmetProvider>
+    </MemoryRouter>,
+  );
+}
 
 describe('product profile details', () => {
   it('displays each characteristic once, including those after the first six', async () => {
@@ -40,19 +56,7 @@ describe('product profile details', () => {
       ] } },
     };
 
-    render(
-      <MemoryRouter initialEntries={['/products/muskmelon']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <HelmetProvider>
-          <SettingsContext.Provider value={{ settings: { storefrontDesign: { document } } }}>
-            <AuthContext.Provider value={{ isAuthenticated: false }}>
-              <CartProvider>
-                <Routes><Route path="/products/:slug" element={<ProductDetailPage />} /></Routes>
-              </CartProvider>
-            </AuthContext.Provider>
-          </SettingsContext.Provider>
-        </HelmetProvider>
-      </MemoryRouter>,
-    );
+    renderProductPage('muskmelon', { storefrontDesign: { document } });
 
     const heading = await screen.findByRole('heading', { name: 'Characteristics' });
     expect(screen.queryByRole('heading', { name: 'At a glance' })).not.toBeInTheDocument();
@@ -62,5 +66,27 @@ describe('product profile details', () => {
     }
     expect(screen.getByRole('heading', { name: 'Description' })).toBeVisible();
     expect(screen.getByText('Orange-fleshed muskmelon.')).toBeVisible();
+  });
+
+  it('shows the format and size for the selected download variant', async () => {
+    const variant = (id, name, format, sizeBytes) => ({
+      id, unlimitedStock: true, price: 100, downloadFile: { format, sizeBytes },
+      options: [{
+        attribute: { id: 'edition', name: 'Edition', displayType: 'button' },
+        value: { id, value: name },
+      }],
+    });
+    getProduct.mockResolvedValue({ data: { product: {
+      id: 'worksheet', slug: 'worksheet', name: 'Worksheet', type: 'variable',
+      downloadEnabled: true, requiresShipping: false,
+      variants: [variant('standard', 'Standard', 'PDF', 512), variant('deluxe', 'Deluxe', 'ZIP', 2048)],
+    } } });
+    renderProductPage('worksheet');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Standard/ }));
+    expect(await screen.findAllByText('PDF file · 512 B')).not.toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /Deluxe/ }));
+    expect(await screen.findAllByText('ZIP file · 2.0 KB')).not.toHaveLength(0);
+    expect(screen.queryByText('PDF file · 512 B')).not.toBeInTheDocument();
   });
 });

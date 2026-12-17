@@ -51,19 +51,13 @@ import { PERMISSIONS } from '../../utils/permissions';
 import MediaUploader from '../../components/common/MediaUploader';
 import MediaUsageDialog from '../../components/admin/MediaUsageDialog';
 import { getMediaUrl } from '../../utils/media';
+import { formatFileSize } from '../../utils/formatFileSize';
 import CategoryIconRenderer, { CATEGORY_ICONS } from '../../components/common/CategoryIcon';
 
 const BulkMediaCropDialog = lazy(() => import('../../components/common/BulkMediaCropDialog'));
 const MediaImageEditor = lazy(() => import('../../components/common/MediaImageEditor'));
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
-
-const formatSize = (bytes) => {
-  if (!bytes) return '—';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${((bytes / 1024)).toFixed(1)} KB`;
-  return `${((bytes / (1024 * 1024))).toFixed(1)} MB`;
-};
 
 const getDateGroup = (dateStr) => {
   if (!dateStr) return 'Unknown';
@@ -151,7 +145,7 @@ const MediaCard = ({ file, canDeleteMedia, canUpdateMedia, canEditImage, onTrans
           {file.originalName || file.filename}
         </Typography>
         <Typography variant="caption" color="text.disabled" sx={{ fontSize: '0.65rem' }}>
-          {formatSize(file.size)}
+          {formatFileSize(file.size)}
         </Typography>
         <Box><MediaUsageStatus file={file} onOpen={onUsage} /></Box>
       </Box>
@@ -1027,7 +1021,7 @@ const MediaPage = () => {
                   />
                 </Box>
                 <Typography variant="caption" color="text.secondary">
-                  {[editingFile.mimeType, formatSize(editingFile.size), `Used ${Number(editingFile.usageCount) || 0} time${Number(editingFile.usageCount) === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
+                  {[editingFile.mimeType, formatFileSize(editingFile.size), `Used ${Number(editingFile.usageCount) || 0} time${Number(editingFile.usageCount) === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
                 </Typography>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                   <Tooltip title={editingFile.mimeType === 'image/gif' ? 'GIF editing is unavailable to preserve animation' : ''}>

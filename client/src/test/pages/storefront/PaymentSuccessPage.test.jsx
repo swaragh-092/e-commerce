@@ -1,16 +1,20 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PaymentSuccessPage from '../../../pages/storefront/PaymentSuccessPage';
 
 const mocks = vi.hoisted(() => ({
   getMyOrderById: vi.fn(),
+  requestGuestDownloadLink: vi.fn(),
   fetchCart: vi.fn(),
 }));
 const { getMyOrderById, fetchCart } = mocks;
 
 vi.mock('../../../services/orderService', () => ({
-  orderService: { getMyOrderById: mocks.getMyOrderById },
+  orderService: {
+    getMyOrderById: mocks.getMyOrderById,
+    requestGuestDownloadLink: mocks.requestGuestDownloadLink,
+  },
 }));
 
 vi.mock('../../../hooks/useCart', () => ({
@@ -27,6 +31,7 @@ describe('PaymentSuccessPage', () => {
   beforeEach(() => {
     getMyOrderById.mockReset();
     fetchCart.mockReset();
+    mocks.requestGuestDownloadLink.mockReset();
   });
 
   it('does not claim success without an order id', () => {
@@ -89,20 +94,38 @@ describe('PaymentSuccessPage', () => {
     expect(screen.queryByText('Order Placed!')).not.toBeInTheDocument();
   });
 
-  it.each([
-    [{ userId: 'buyer' }, 'Open My Account Downloads', '/account'],
-    [{ userId: null, guestEmail: 'guest@example.test' }, 'Request a download link', '/downloads'],
-  ])('links buyers to their download entry point after payment', async (buyer, label, path) => {
-    getMyOrderById.mockResolvedValue({
-      ...buyer,
-      orderNumber: 'ORD-1',
-      status: 'closed',
-      paymentMethod: 'razorpay',
-      Payment: { status: 'paid_online' },
-      shippingAddressSnapshot: { downloadOnly: true },
-    });
+  const paidDownload = {
+    orderNumber: 'ORD-1',
+    status: 'closed',
+    paymentMethod: 'razorpay',
+    Payment: { status: 'paid_online' },
+    shippingAddressSnapshot: { downloadOnly: true },
+  };
+
+  it('links signed-in buyers to their account downloads after payment', async () => {
+    getMyOrderById.mockResolvedValue({ ...paidDownload, userId: 'buyer' });
     renderPage('/payment/success?orderId=order-1');
-    expect(await screen.findByRole('link', { name: label })).toHaveAttribute('href', path);
+    expect(await screen.findByRole('link', { name: 'Open My Account Downloads' })).toHaveAttribute('href', '/account');
     expect(screen.queryByText('Preparing items')).not.toBeInTheDocument();
+  });
+
+  it('lets a paid guest request the link on the confirmation page', async () => {
+    getMyOrderById.mockResolvedValue({ ...paidDownload, userId: null, guestEmail: 'guest@example.test' });
+    mocks.requestGuestDownloadLink.mockResolvedValue({ message: 'Download link requested. Check your email.' });
+    renderPage('/payment/success?orderId=order-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Request a download link' }));
+    expect(await screen.findByText('Download link requested. Check your email.')).toBeInTheDocument();
+    expect(mocks.requestGuestDownloadLink).toHaveBeenCalledWith('order-1');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('links to guest recovery when a confirmation request fails', async () => {
+    getMyOrderById.mockResolvedValue({
+      ...paidDownload, userId: null, guestEmail: 'guest@example.test',
+    });
+    mocks.requestGuestDownloadLink.mockRejectedValue(new Error('Session expired'));
+    renderPage('/payment/success?orderId=order-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Request a download link' }));
+    expect(await screen.findByRole('link', { name: 'Open Guest downloads' })).toHaveAttribute('href', '/downloads');
   });
 });

@@ -104,6 +104,39 @@ const getVerificationState = (verifiedOrder) => {
     return 'error';
 };
 
+function GuestDownloadRequest({ orderId }) {
+    const [sending, setSending] = React.useState(false);
+    const [message, setMessage] = React.useState('');
+    const [failed, setFailed] = React.useState(false);
+
+    const requestLink = async () => {
+        setSending(true);
+        setFailed(false);
+        try {
+            const result = await orderService.requestGuestDownloadLink(orderId);
+            setMessage(result.message);
+        } catch {
+            setFailed(true);
+        } finally {
+            setSending(false);
+        }
+    };
+
+    return (
+        <Stack spacing={1}>
+            <Button variant="contained" size="large" disabled={sending || Boolean(message)} onClick={requestLink}>
+                {sending ? 'Requesting link…' : message ? 'Link requested' : 'Request a download link'}
+            </Button>
+            {message && <Alert severity="success">{message}</Alert>}
+            {failed && (
+                <Alert severity="error">
+                    Could not request the link here. <Link to="/downloads">Open Guest downloads</Link> to request it.
+                </Alert>
+            )}
+        </Stack>
+    );
+}
+
 const PaymentSuccessPage = () => {
     const location = useLocation();
     const { fetchCart } = useCart();
@@ -302,10 +335,9 @@ const PaymentSuccessPage = () => {
                     justifyContent="center"
                     sx={{ mb: 4 }}
                 >
-                    {hasDownloads && (
-                        <Button variant="contained" size="large" component={Link} to={isGuestOrder ? '/downloads' : '/account'}>
-                            {isGuestOrder ? 'Request a download link' : 'Open My Account Downloads'}
-                        </Button>
+                    {hasDownloads && (isGuestOrder
+                        ? <GuestDownloadRequest key={orderId} orderId={orderId} />
+                        : <Button variant="contained" size="large" component={Link} to="/account">Open My Account Downloads</Button>
                     )}
                     <Button variant={hasDownloads ? 'outlined' : 'contained'} size="large" component={Link} to="/orders" startIcon={<ReceiptLongIcon />}>
                         View Orders
