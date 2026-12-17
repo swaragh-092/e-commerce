@@ -8,7 +8,7 @@ const endpoint = '/digital-downloads';
 const controls = {
   assetSetup: 'Allow file uploads',
   buyerAccess: 'Allow buyer access',
-  autoEmail: 'Send download emails',
+  autoEmail: 'Automatically email buyers when downloads are ready',
   checkout: 'Allow new digital sales',
 };
 
@@ -52,6 +52,10 @@ export default function DigitalDownloadsSettings() {
       {error && <Alert severity="error">{error}</Alert>}
       {policy && (
         <>
+          <Typography variant="body2" color="text.secondary">
+            Upload files from Digital file setup in the product editor after saving a draft with Sell as a download enabled.
+            Signed-in buyers use My Account → Downloads. Guests request a link from Guest downloads using their order number and checkout email.
+          </Typography>
           {Object.entries(controls).map(([key, label]) => (
             <FormControlLabel key={key} label={label} control={
               <Switch checked={policy[key]} disabled={busy}

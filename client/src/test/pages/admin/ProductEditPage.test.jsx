@@ -30,6 +30,7 @@ vi.mock('../../../components/admin/UnitSelector', () => ({ default: () => null }
 vi.mock('../../../components/admin/ProductCustomTabs', () => ({ default: () => null }));
 vi.mock('../../../components/admin/ProductRelatedPicker', () => ({ default: () => null }));
 vi.mock('../../../components/admin/ProductTaxConfig', () => ({ default: () => null }));
+vi.mock('../../../components/admin/ProductDigitalFiles', () => ({ default: () => <button type="button">Upload file</button> }));
 vi.mock('../../../components/admin/ProductComboBuilder', () => ({ default: () => <div>Bundle builder</div> }));
 vi.mock('../../../components/admin/ProductVariantsPanel', () => ({ default: ({ onStockTotalChange, pricingEnabled }) => <div data-testid="variant-editor" data-pricing-enabled={pricingEnabled}>Variant editor<button type="button" onClick={() => onStockTotalChange(14, 2, undefined, 2)}>Update variant stock</button><button type="button" onClick={() => onStockTotalChange(14, 1, undefined, 1, [{ id: 'v', stockQty: 14, reservedQty: 2, isActive: true, _dirty: true }])}>Draft variant stock</button><button type="button" onClick={() => onStockTotalChange(0, 0, undefined, 1, [{ id: 'v', stockQty: 5, reservedQty: 2, isActive: false, _dirty: true }])}>Draft variant disabled</button></div> }));
 
@@ -55,6 +56,25 @@ beforeEach(() => {
 });
 
 describe('product editor section navigation', () => {
+  it('opens Digital file setup after saving a downloadable draft', async () => {
+    mount();
+    await loaded();
+    expect(screen.queryByRole('region', { name: 'Digital file setup' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sell as a download' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Product' }));
+    await waitFor(() => expect(updateProduct).toHaveBeenCalledWith('product', expect.objectContaining({
+      downloadEnabled: true,
+      requiresShipping: false,
+      status: 'draft',
+    })));
+    const files = await screen.findByRole('region', { name: 'Digital file setup' });
+    files.scrollIntoView = vi.fn();
+    fireEvent.change(screen.getByLabelText('Jump to section'), { target: { value: 'digital-files' } });
+    expect(files).toHaveFocus();
+    expect(within(files).getByRole('button', { name: 'Upload file' })).toBeInTheDocument();
+  });
+
   it('exposes every edit section and moves focus without resetting the product form', async () => {
     disabledFeatures.delete('seo');
     mount();

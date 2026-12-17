@@ -271,10 +271,19 @@ Creating a variable product with multiple sizes and colors is effortless:
 
 ## 3.7 Shipping Dimensions & Package Setup
 Accurate dimensions prevent shipping charge surprises:
-- **Requires Shipping**: Toggle on for physical goods, off for digital downloads or services.
+- **Requires Shipping** controls whether checkout asks for shipping. Use **Sell as a download** to attach a file buyers can retrieve after payment.
 - **Packing Mode**: `Standard` or `Fragile / Bulky`.
 - **Weight**: Enter weight in **grams** (e.g., `450` for 0.45 kg).
 - **Dimensions**: Enter **Length &times; Breadth &times; Height in centimeters (cm)**. These numbers are used by integrated shipping couriers (e.g. Shiprocket, FedEx) to calculate volumetric rates.
+
+### Selling digital downloads
+
+1. In **Settings → Digital Downloads**, enable file uploads, buyer access, and new digital sales in Ecommerce mode.
+2. In **Catalog → Products**, open or create a simple or variable product. In **Storefront**, turn on **Sell as a download** and save it as a draft.
+3. Select **Digital file setup** from **Jump to section**. Upload one file up to 20 MB. For a variable product, create the variants in **Inventory & Variants** and upload one file per active variant. Publish after the files pass scanning.
+4. After payment, the confirmation page links signed-in buyers to **My Account → Downloads**. Guests select **Request a download link**, enter their order number and checkout email, and open the emailed link within five minutes of sending.
+
+Guest links and staff-queued emails require working SMTP. The automatic email setting controls the initial notification that downloads are ready.
 
 ## 3.8 Custom Product Tabs & SEO Metadata
 - **Product Tabs**: Add custom tabs beneath the product description (e.g., *Fabric & Care*, *Size Guide*, *Shipping & Returns*). You can format content with rich text and bullet lists.

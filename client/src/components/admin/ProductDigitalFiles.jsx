@@ -40,7 +40,10 @@ export default function ProductDigitalFiles({ productId, variants }) {
     setBusy(true);
     setError('');
     try {
-      const { data } = await api.post(endpoint, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      const { data } = await api.post(endpoint, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 180000,
+      });
       setAssets((previous) => [...previous.filter((asset) => asset.variantId !== targetId), { ...data.data, variantId: targetId }]);
     } catch (requestError) {
       setError(requestError.response?.data?.error?.message || 'Could not upload the digital file.');
@@ -52,7 +55,7 @@ export default function ProductDigitalFiles({ productId, variants }) {
   if (!assets && !error) return null;
   return (
     <Paper sx={{ p: 3, mb: 3 }}>
-      <Typography variant="h6" gutterBottom>Digital file setup</Typography>
+      <Typography variant="h6" component="h2" gutterBottom>Digital file setup</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         Attach a private file up to 20 MB. The file must pass scanning before it can be sold.
       </Typography>

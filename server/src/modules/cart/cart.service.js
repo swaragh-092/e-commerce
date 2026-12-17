@@ -106,7 +106,10 @@ const fetchCartWithItems = async (cartId, transaction) => {
     }));
     await markUnlimitedStock(stockProducts, transaction);
     stockProducts.forEach((product, index) => {
-        if (product.unlimitedStock) items[index].product.unlimitedStock = true;
+        if (product.downloadEnabled) {
+            items[index].product.quantity = product.quantity;
+            items[index].product.unlimitedStock = product.unlimitedStock;
+        }
     });
 
     return {

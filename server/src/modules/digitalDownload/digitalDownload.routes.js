@@ -17,15 +17,13 @@ const {
   MAX_BYTES, uploadAsset, listCurrentAssets, listBuyerDownloads, getBuyerDownload, reviewableRefunds, reviewRefund,
   findGuestOrder, guestDownloads,
 } = require('./digitalDownload.service');
-const { issueTicket, verifyTicket } = require('./downloadTicket');
+const { issueTicket, verifyTicket, guestSubject } = require('./downloadTicket');
 const { recordDispute, listDisputes } = require('./downloadDispute');
-const { getDeliveryStatus, queueStaffDelivery } = require('./downloadDelivery');
-const { getClientBaseUrl } = require('../auth/authRedirects');
-const emailChannel = require('../notification/channels/email.channel');
+const { getDeliveryStatus, queueGuestLink, queueStaffDelivery } = require('./downloadDelivery');
 const { Order } = require('../index');
-const logger = require('../../utils/logger');
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 1, fields: 1, parts: 3 } });
+// Multer rejects on reaching its limit. The service accepts exactly MAX_BYTES.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES + 1, files: 1, fields: 1, parts: 3 } });
 const limit = createLimiter(5, 60, 'Too many digital file uploads.', { prefix: 'digital-download-upload' });
 const buyerLimit = createLimiter(60, 60, 'Too many download requests.', { prefix: 'digital-download-buyer' });
 const policyAccess = (...keys) => async (req, res, next) => {
@@ -107,7 +105,7 @@ const staffDeliveryAccess = [
   authenticate,
   authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS),
   buyerLimit,
-  policyAccess('buyerAccess', 'autoEmail'),
+  policyAccess('buyerAccess'),
   validate(Joi.object({ orderId: uuid }), 'params'),
 ];
 
@@ -136,7 +134,6 @@ const guestTicket = Joi.object({
   expiresAt: Joi.number().integer().required(),
   ticket: Joi.string().hex().length(64).required(),
 });
-const guestSubject = (email) => `guest-download:${email}`;
 
 async function verifiedGuestEmail({ orderId, expiresAt, ticket }) {
   const order = await Order.findByPk(orderId, { attributes: ['guestEmail', 'userId'] });
@@ -161,21 +158,8 @@ router.post('/guest/request', ...guestAccess, guestRequestLimit, validate(Joi.ob
   try {
     const { orderNumber, email } = req.validated;
     const order = await findGuestOrder(orderNumber, email);
-    if (order) {
-      const { expiresAt, ticket } = issueTicket(guestSubject(email), order.id);
-      const url = `${getClientBaseUrl()}/downloads#${order.id}/${expiresAt}/${ticket}`;
-      try {
-        await emailChannel.send({
-          to: email,
-          subject: 'Access your purchased downloads',
-          text: `Open this link within five minutes to access your files: ${url}`,
-          confidential: true,
-        });
-      } catch {
-        logger.warn('Guest download access email could not be sent', { orderId: order.id });
-      }
-    }
-    return success(res, { message: 'If the order has available downloads, we’ll send a link to the email on the order.' });
+    if (order) await queueGuestLink(order.id);
+    return success(res, { message: 'If downloads are available, look for an email with your link. Check your spam folder or contact support if it doesn’t arrive.' });
   } catch (error) {
     next(error);
   }

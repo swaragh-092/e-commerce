@@ -12,7 +12,7 @@ function run() {
     running = true;
     try {
       const policy = await getPolicy();
-      if (policy.buyerAccess && policy.autoEmail) await processDeliveries();
+      if (policy.buyerAccess) await processDeliveries(policy.autoEmail);
     } catch (error) {
       logger.error('Digital download delivery worker failed', { type: error.name });
     } finally {

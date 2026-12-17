@@ -31,6 +31,8 @@ it('returns no file when the buyer has no eligible purchase', async () => {
   expect(sql).toContain("payment.metadata->>'fullyRefundedAt'");
   expect(sql).toContain('refund.return_id IS NULL');
   expect(sql).toContain('SUM(return_item.quantity)');
+  expect(sql).not.toMatch(/refund\.metadata->'downloadReview' IS NULL/);
+  expect(sql).toContain("review_item->>'orderItemId' = item.id::text");
   expect(options.bind).toEqual({ userId: 'buyer', orderItemId: 'line' });
 });
 

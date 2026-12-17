@@ -4,6 +4,7 @@ const { createHmac, timingSafeEqual } = require('node:crypto');
 const AppError = require('../../utils/AppError');
 
 const LIFETIME_MS = 5 * 60 * 1000;
+const guestSubject = (email) => `guest-download:${email.trim().toLowerCase()}`;
 
 function signature(userId, orderItemId, expiresAt) {
   const secret = process.env.CREDENTIAL_ENCRYPTION_KEY;
@@ -26,4 +27,4 @@ function verifyTicket(userId, orderItemId, expiresAt, ticket, now = Date.now()) 
   return timingSafeEqual(signature(userId, orderItemId, expiresAt), Buffer.from(ticket, 'hex'));
 }
 
-module.exports = { issueTicket, verifyTicket };
+module.exports = { issueTicket, verifyTicket, guestSubject };

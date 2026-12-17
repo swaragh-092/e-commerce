@@ -19,6 +19,19 @@ it('leaves legacy checkout alone when download checkout is disabled', async () =
   expect(query).not.toHaveBeenCalled();
 });
 
+it('does not offer downloads using leftover physical inventory when digital sales are paused', async () => {
+  vi.stubEnv('DIGITAL_DOWNLOAD_CHECKOUT', 'false');
+  const products = [
+    { id: 'simple', downloadEnabled: true, requiresShipping: false, quantity: 4 },
+    { id: 'variable', downloadEnabled: true, requiresShipping: false, type: 'variable', variants: [{ stockQty: 5 }] },
+    { id: 'physical', quantity: 8 },
+  ];
+  await downloads.markUnlimitedStock(products);
+  expect(products[0]).toMatchObject({ quantity: 0, unlimitedStock: false });
+  expect(products[1].variants[0]).toMatchObject({ stockQty: 0, unlimitedStock: false });
+  expect(products[2].quantity).toBe(8);
+});
+
 it('snapshots the exact variant file inside the order transaction', async () => {
   vi.stubEnv('DIGITAL_DOWNLOAD_CHECKOUT', 'true');
   vi.stubEnv('DIGITAL_DOWNLOAD_BUYER_ACCESS', 'true');

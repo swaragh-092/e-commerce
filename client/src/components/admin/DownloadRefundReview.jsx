@@ -54,7 +54,7 @@ export default function DownloadRefundReview({ orderId, refundVersion, formatPri
         {error && <Alert severity="error">{error}</Alert>}
         {selectedRefund && (
           <>
-            <Alert severity="warning">Downloads are on hold. Enter the refunded quantity for each file. Leave quantities at zero if the refund covers no downloads.</Alert>
+            <Alert severity="info">Enter the refunded quantity for each file. Leave quantities at zero if the refund covers no downloads. Access ends for files whose full quantity is refunded.</Alert>
             <TextField select label="Refund" value={selectedRefund.id} disabled={busy}
               onChange={(event) => { setRefundId(event.target.value); setQuantities({}); setReason(''); }}>
               {data.refunds.map((refund) => (

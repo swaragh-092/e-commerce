@@ -88,4 +88,21 @@ describe('PaymentSuccessPage', () => {
     expect(screen.getByText(/remains cancelled and will not be shipped/i)).toBeInTheDocument();
     expect(screen.queryByText('Order Placed!')).not.toBeInTheDocument();
   });
+
+  it.each([
+    [{ userId: 'buyer' }, 'Open My Account Downloads', '/account'],
+    [{ userId: null, guestEmail: 'guest@example.test' }, 'Request a download link', '/downloads'],
+  ])('links buyers to their download entry point after payment', async (buyer, label, path) => {
+    getMyOrderById.mockResolvedValue({
+      ...buyer,
+      orderNumber: 'ORD-1',
+      status: 'closed',
+      paymentMethod: 'razorpay',
+      Payment: { status: 'paid_online' },
+      shippingAddressSnapshot: { downloadOnly: true },
+    });
+    renderPage('/payment/success?orderId=order-1');
+    expect(await screen.findByRole('link', { name: label })).toHaveAttribute('href', path);
+    expect(screen.queryByText('Preparing items')).not.toBeInTheDocument();
+  });
 });

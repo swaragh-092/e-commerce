@@ -261,6 +261,11 @@ server {
     }
 
     location /api/ {
+        location ~ ^/api/digital-downloads/products/[^/]+/assets\$ {
+            client_max_body_size 21m;
+            proxy_read_timeout 135s;
+            proxy_pass http://localhost:5000;
+        }
         client_max_body_size 16m;
         proxy_pass http://localhost:5000;
         proxy_http_version 1.1;
