@@ -357,23 +357,26 @@ const getStockoutHistory = async ({ period = '12m', limit = 50, _dateRange, star
 /**
  * Average Order Value trend over time.
  */
-const getAovTrend = async ({ period = 'monthly' } = {}) => {
-  const trunc = period === 'daily' ? 'day' : period === 'weekly' ? 'week' : 'month';
-  const daysBack = period === 'daily' ? 90 : period === 'weekly' ? 364 : 365;
-  const start = new Date(Date.now() - daysBack * 864e5);
+const getAovTrend = async (params = {}) => {
+  const { period = 'monthly', interval = period } = params;
+  const trunc = interval === 'daily' ? 'day' : interval === 'weekly' ? 'week' : 'month';
+  const legacyDays = { daily: 90, weekly: 364, monthly: 365 }[period];
+  const range = getDateRange({ ...params, period: legacyDays ? `${legacyDays}d` : period });
+  const bucket = fn('DATE_TRUNC', trunc, col('"Order".created_at'));
+  const date = legacyDays ? bucket : fn('GREATEST', bucket, range.start);
 
   const rows = await Order.findAll({
     attributes: [
-      [fn('DATE_TRUNC', trunc, col('"Order".created_at')), 'date'],
+      [date, 'date'],
       [fn('COALESCE', fn('AVG', col('"Order".total')), 0), 'aov'],
       [fn('COUNT', col('"Order".id')), 'orderCount'],
     ],
     where: {
       status: { [Op.in]: VALID_STATUSES },
-      createdAt: { [Op.gte]: start },
+      createdAt: { [Op.between]: [range.start, range.end] },
     },
-    group: [fn('DATE_TRUNC', trunc, col('"Order".created_at'))],
-    order: [[fn('DATE_TRUNC', trunc, col('"Order".created_at')), 'ASC']],
+    group: [bucket],
+    order: [[bucket, 'ASC']],
     raw: true,
   });
 

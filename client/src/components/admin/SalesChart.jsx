@@ -14,7 +14,7 @@ import { useTheme } from '@mui/material/styles';
 import { useCurrency } from '../../hooks/useSettings';
 
 const fmt = (d) => {
-  const date = new Date(d);
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T00:00:00` : d);
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 };
 
@@ -153,6 +153,7 @@ const SalesChart = ({ defaultPeriod = 'monthly' }) => {
               stroke={theme.palette.primary.main}
               fill="url(#colorRev)"
               strokeWidth={2}
+              dot={chartData.length === 1}
             />
           </AreaChart>
         </ResponsiveContainer>

@@ -28,7 +28,7 @@ const updateAttributeSchema = Joi.object({
 // --- Attribute Value schemas ---
 
 const addValueSchema = Joi.object({
-    value: Joi.string().max(100).required()
+    value: Joi.string().trim().max(100).required()
         .messages({ 'any.required': 'Value is required' }),
     sortOrder: Joi.number().integer().min(0).default(0),
     displayLabel: Joi.string().max(100).allow('', null),
@@ -39,7 +39,7 @@ const addValueSchema = Joi.object({
 });
 
 const updateValueSchema = Joi.object({
-    value: Joi.string().max(100),
+    value: Joi.string().trim().max(100),
     sortOrder: Joi.number().integer().min(0),
     displayLabel: Joi.string().max(100).allow('', null),
     swatchColor: Joi.string().max(32).allow('', null),

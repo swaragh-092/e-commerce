@@ -53,3 +53,14 @@ it('keeps a queued upload visible when the initial media library request finishe
   expect(screen.getByRole('button', { name: 'Upload 1 image' })).toBeEnabled();
   expect(screen.getByRole('tab', { name: 'Upload Files' })).toHaveAttribute('aria-selected', 'true');
 });
+
+it('uses the singular label when exactly one image is selected', async () => {
+  const item = { id: 'first', url: '/first.png' };
+  mediaService.uploadMedia.mockResolvedValueOnce({ data: { media: item } });
+  const select = vi.fn();
+  render(<MediaPicker open multiple onClose={vi.fn()} onSelect={select} />);
+  fireEvent.change(screen.getByLabelText('Choose images'), { target: { files: [new File(['image'], 'one.png', { type: 'image/png' })] } });
+  fireEvent.click(screen.getByRole('button', { name: /Upload 1 image/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Select 1 item', exact: true }));
+  expect(select).toHaveBeenCalledWith([item]);
+});

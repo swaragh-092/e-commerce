@@ -7,7 +7,7 @@ const { authorizeAnyPermission, authorizePermissions } = require('../../middlewa
 const adminController = require('./admin.controller');
 const { PERMISSIONS } = require('../../config/permissions');
 const { validate } = require('../../middleware/validate.middleware');
-const { updateUserRoleSchema, updateStaffStatusSchema, accessUsersQuerySchema, createRoleSchema, updateRoleSchema, deleteRoleSchema, salesChartQuerySchema, lowStockQuerySchema, createStaffUserSchema, analyticsQuerySchema, analyticsTrendSchema, catalogAnalyticsQuerySchema, campaignSpendSchema } = require('./admin.validation');
+const { updateUserRoleSchema, updateStaffStatusSchema, accessUsersQuerySchema, createRoleSchema, updateRoleSchema, deleteRoleSchema, salesChartQuerySchema, lowStockQuerySchema, createStaffUserSchema, analyticsQuerySchema, analyticsTrendSchema, aovTrendQuerySchema, catalogAnalyticsQuerySchema, campaignSpendSchema } = require('./admin.validation');
 const { idParamSchema } = require('../../utils/common.validation');
 const { inventoryAlertConfigSchema, updateInventoryAlertSchema } = require('../inventory/inventoryAlert.validation');
 
@@ -103,7 +103,7 @@ router.get('/analytics/product-profitability', ...analyticsOnly, ordersFeature, 
 router.get('/analytics/variant-performance', ...analyticsOnly, ordersFeature, validate(analyticsQuerySchema, 'query'), adminController.getVariantPerformance);
 router.get('/analytics/inventory-performance', ...analyticsOnly, ordersFeature, validate(analyticsQuerySchema, 'query'), adminController.getInventoryPerformance);
 router.get('/analytics/stockout-history', ...analyticsOnly, ordersFeature, validate(analyticsQuerySchema, 'query'), adminController.getStockoutHistory);
-router.get('/analytics/aov-trend', ...analyticsOnly, ordersFeature, validate(analyticsTrendSchema, 'query'), adminController.getAovTrend);
+router.get('/analytics/aov-trend', ...analyticsOnly, ordersFeature, validate(aovTrendQuerySchema, 'query'), adminController.getAovTrend);
 router.get('/analytics/abandoned-carts', ...analyticsOnly, ordersFeature, validate(analyticsQuerySchema, 'query'), adminController.getAbandonedCarts);
 router.get('/analytics/revenue-by-category', ...analyticsOnly, ordersFeature, validate(analyticsQuerySchema, 'query'), adminController.getRevenueByCategory);
 router.get('/analytics/tax-report', ...analyticsOnly, ordersFeature, validate(analyticsQuerySchema, 'query'), adminController.getTaxReport);

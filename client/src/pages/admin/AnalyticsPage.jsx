@@ -17,6 +17,7 @@ import { useTheme } from '@mui/material/styles';
 import { useCurrency, useSettings } from '../../hooks/useSettings';
 import { useAuth } from '../../hooks/useAuth';
 import { PERMISSIONS } from '../../utils/permissions';
+import { getOrderStatusLabel, getPaymentStatusLabel } from '../../utils/orderWorkflow';
 import { CATALOG_ANALYTICS_WIDGETS, SALES_ANALYTICS_WIDGETS } from '../../utils/analyticsWidgets';
 import CatalogAnalytics from '../../components/admin/analytics/CatalogAnalytics';
 import { AnalyticsRequestContext, AnalyticsDisplayProvider, AnalyticsCustomizeButton, AnalyticsWidget, AnalyticsField, useAnalyticsDisplay } from '../../components/admin/analytics/AnalyticsCustomization';
@@ -269,6 +270,7 @@ const SalesAnalyticsPage = ({ userId, report, groups, selectReport }) => {
 
   const qp = { period, ...(period === 'custom' ? customRange : {}), ...(compare ? { compare: true } : {}) };
   const tp = { period: trendPeriod, ...(compare ? { compare: true } : {}) };
+  const aovParams = { ...qp, interval: trendPeriod };
 
   useEffect(() => {
     try { localStorage.setItem(savedViewsKey, JSON.stringify(savedViews)); } catch { /* Storage may be disabled or full. */ }
@@ -308,7 +310,7 @@ const SalesAnalyticsPage = ({ userId, report, groups, selectReport }) => {
       ['variantPerformance', () => getVariantPerformance({ ...qp, limit: 20 })],
       ['inventoryPerformance', () => getInventoryPerformance({ ...qp, limit: 50 })],
       ['stockoutHistory', () => getStockoutHistory({ ...qp, limit: 50 })],
-      ['aovTrend', () => getAovTrend(tp)],
+      ['aovTrend', () => getAovTrend(aovParams)],
       ['abandonedCarts', () => getAbandonedCarts(qp)],
       ['revenueByCategory', () => getRevenueByCategory({ ...qp, limit: 10 })],
       ['taxReport', () => getTaxReport(qp)],
@@ -916,8 +918,8 @@ const SalesAnalyticsPage = ({ userId, report, groups, selectReport }) => {
               <ReportTable size="small" metric="orderStatus" rows={data.orderStatus} fields={["orderStatus", "paymentStatus", "orders", "orderValue"]}
                   renderRow={(row) => (
                   <TableRow key={`${row.orderStatus}-${row.paymentStatus}`}>
-                    <AnalyticsField name="0">{row.orderStatus}</AnalyticsField>
-                    <AnalyticsField name="1">{row.paymentStatus}</AnalyticsField>
+                    <AnalyticsField name="0">{getOrderStatusLabel(row.orderStatus)}</AnalyticsField>
+                    <AnalyticsField name="1">{row.paymentStatus === 'pending_cod' ? 'Pending cash on delivery' : getPaymentStatusLabel(row.paymentStatus)}</AnalyticsField>
                     <AnalyticsField name="2" align="right">{row.orders}</AnalyticsField>
                     <AnalyticsField name="3" align="right">{formatPrice(row.orderValue)}</AnalyticsField>
                   </TableRow>
@@ -1082,7 +1084,7 @@ const SalesAnalyticsPage = ({ userId, report, groups, selectReport }) => {
         {/* AOV Trend */}
         <AnalyticsWidget metric="aovTrend" item xs={12} lg={6}>
           <Paper sx={{ p: 3 }} elevation={0}>
-            <SectionHeader title="Average Order Value" metric="aov-trend" params={tp} />
+            <SectionHeader title="Average Order Value" metric="aov-trend" params={aovParams} />
           <Select size="small" inputProps={{ "aria-label": "Trend interval" }} value={trendPeriod} onChange={(e) => setTrendPeriod(e.target.value)} sx={{ minWidth: 110 }}>
             {TREND_PERIODS.map(p => <MenuItem key={p.value} value={p.value}>{p.label}</MenuItem>)}
           </Select>
@@ -1096,8 +1098,8 @@ const SalesAnalyticsPage = ({ userId, report, groups, selectReport }) => {
                     <YAxis tick={{ fontSize: 11 }} />
                     <RTooltip formatter={(v, name) => name === 'AOV' ? [formatPrice(v), 'AOV'] : [v, 'Orders']} />
                     <Legend />
-                    <Line type="monotone" dataKey="aov" stroke={theme.palette.primary.main} strokeWidth={2} name="AOV" dot={false} />
-                    <Line type="monotone" dataKey="orderCount" stroke={theme.palette.success.main} strokeWidth={1} name="Orders" dot={false} />
+                    <Line type="monotone" dataKey="aov" stroke={theme.palette.primary.main} strokeWidth={2} name="AOV" dot={data.aovTrend.length === 1} />
+                    <Line type="monotone" dataKey="orderCount" stroke={theme.palette.success.main} strokeWidth={1} name="Orders" dot={data.aovTrend.length === 1} />
                   </LineChart>
                 </ResponsiveContainer>
               ) : <Typography color="text.secondary">No data.</Typography>

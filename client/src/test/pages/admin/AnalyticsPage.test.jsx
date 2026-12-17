@@ -2,7 +2,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AnalyticsPage from '../../../pages/admin/AnalyticsPage';
-import { getCatalogOverview, getTopProducts, getProductFunnel } from '../../../services/adminService';
+import { getAovTrend, getOrderStatusReport, getCatalogOverview, getTopProducts, getProductFunnel } from '../../../services/adminService';
 
 const actor = vi.hoisted(() => ({ mode: 'catalog', orders: false, id: 'staff-1', orderPermission: true, analytics: true }));
 vi.mock('../../../hooks/useSettings', () => ({
@@ -98,5 +98,16 @@ describe('Analytics in Catalog mode', () => {
     await waitFor(() => expect(getProductFunnel).toHaveBeenCalledWith(expect.objectContaining({ compare: true })));
     expect(getTopProducts).not.toHaveBeenCalled();
     expect(getCatalogOverview).not.toHaveBeenCalled();
+  });
+
+  it('requests the AOV trend for the selected report dates and shows readable statuses', async () => {
+    Object.assign(actor, { mode: 'ecommerce', orders: true });
+    getOrderStatusReport.mockResolvedValue({ data: { data: [{ orderStatus: 'ready_for_shipment', paymentStatus: 'pending_cod', orders: 1, orderValue: 100 }] } });
+    render(<AnalyticsPage />, { wrapper: ({ children }) => <MemoryRouter initialEntries={['?report=sales&period=7d']}>{children}</MemoryRouter> });
+    expect(await screen.findByText('Ready For Shipment')).toBeInTheDocument();
+    expect(screen.getByText('Pending cash on delivery')).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Trend interval' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Daily' }));
+    await waitFor(() => expect(getAovTrend).toHaveBeenLastCalledWith({ period: '7d', interval: 'daily' }));
   });
 });

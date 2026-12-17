@@ -223,13 +223,19 @@ const SaleLabelsPage = () => {
 
     try {
       setSaving(true);
+      const original = labels.find((label) => label.id === editingId);
+      const schedule = {};
+      for (const key of ['startDate', 'endDate']) {
+        if (!original || form[key] !== toDateTimeLocal(original[key])) {
+          schedule[key] = form[key] ? new Date(form[key]).toISOString() : null;
+        }
+      }
       if (editingId) {
         await updateSaleLabel(editingId, {
           name: form.name.trim(),
           color: form.color,
           isActive: form.isActive,
-          startDate: form.startDate || null,
-          endDate: form.endDate || null,
+          ...schedule,
         });
         notify('Sale label updated successfully.', 'success');
       } else {
@@ -238,8 +244,7 @@ const SaleLabelsPage = () => {
           name: form.name.trim(),
           color: form.color,
           isActive: form.isActive,
-          startDate: form.startDate || null,
-          endDate: form.endDate || null,
+          ...schedule,
         });
         notify('Sale label created successfully.', 'success');
       }

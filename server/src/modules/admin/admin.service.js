@@ -1,6 +1,6 @@
 'use strict';
 
-const { Op, fn, col, literal, UniqueConstraintError } = require('sequelize');
+const { Op, fn, col, cast, literal, UniqueConstraintError } = require('sequelize');
 const slugify = require('slugify');
 const db = require('../index');
 const { Order, User, Product, ProductVariant, Role, Permission, Review } = db;
@@ -230,11 +230,9 @@ const getStats = async (actingUser = null) => {
  * @param {'daily'|'weekly'|'monthly'} period
  */
 const getSalesChart = async ({ period = 'monthly', startDate, endDate }) => {
-  const { sequelize } = db;
-
   let trunc = 'month';
   let dateFilter = {};
-  const currentMax = Date.now();
+  let chartTimeZone;
 
   if (period === 'custom') {
     if (!startDate || !endDate) {
@@ -244,8 +242,11 @@ const getSalesChart = async ({ period = 'monthly', startDate, endDate }) => {
     }
     const start = new Date(startDate);
     const end = new Date(endDate);
+    const dateOnly = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
     
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+    if (isNaN(start.getTime()) || isNaN(end.getTime())
+      || (dateOnly(startDate) && start.toISOString().slice(0, 10) !== startDate)
+      || (dateOnly(endDate) && end.toISOString().slice(0, 10) !== endDate)) {
       const error = new Error('Invalid date format for startDate or endDate');
       error.statusCode = 400;
       throw error;
@@ -263,6 +264,22 @@ const getSalesChart = async ({ period = 'monthly', startDate, endDate }) => {
       [Op.gte]: start,
       [Op.lte]: end,
     };
+    if (dateOnly(startDate) && dateOnly(endDate)) {
+      const SettingsService = require('../settings/settings.service');
+      const { timezone } = await SettingsService.getByGroup('general');
+      chartTimeZone = 'UTC';
+      if (timezone) {
+        try {
+          chartTimeZone = new Intl.DateTimeFormat('en', { timeZone: timezone }).resolvedOptions().timeZone;
+          if (chartTimeZone === 'Asia/Calcutta') chartTimeZone = 'Asia/Kolkata';
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error;
+        }
+      }
+      const dayStart = (date) => fn('timezone', chartTimeZone, cast(`${date} 00:00:00`, 'timestamp'));
+      end.setUTCDate(end.getUTCDate() + 1);
+      dateFilter = { [Op.gte]: dayStart(startDate), [Op.lt]: dayStart(end.toISOString().slice(0, 10)) };
+    }
   } else {
     // Presets
     const now = new Date();
@@ -306,9 +323,11 @@ const getSalesChart = async ({ period = 'monthly', startDate, endDate }) => {
     };
   }
 
+  const createdAt = col('"Order".created_at');
+  const bucket = fn('DATE_TRUNC', trunc, chartTimeZone ? fn('timezone', chartTimeZone, createdAt) : createdAt);
   const rows = await Order.findAll({
     attributes: [
-      [fn('DATE_TRUNC', trunc, col('"Order".created_at')), 'date'],
+      [chartTimeZone ? fn('to_char', bucket, 'YYYY-MM-DD') : bucket, 'date'],
       [fn('COALESCE', fn('SUM', col('"Order".total')), 0), 'revenue'],
       [fn('COUNT', col('"Order".id')), 'orderCount'],
     ],
@@ -316,8 +335,8 @@ const getSalesChart = async ({ period = 'monthly', startDate, endDate }) => {
       status: { [Op.in]: ['confirmed', 'processing', 'ready_for_shipment', 'closed', 'on_hold'] },
       createdAt: dateFilter,
     },
-    group: [fn('DATE_TRUNC', trunc, col('"Order".created_at'))],
-    order: [[fn('DATE_TRUNC', trunc, col('"Order".created_at')), 'ASC']],
+    group: [bucket],
+    order: [[bucket, 'ASC']],
     raw: true,
   });
 

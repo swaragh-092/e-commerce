@@ -9,7 +9,7 @@ const saleLabelBodySchema = Joi.object({
   priority: Joi.number().integer().min(0).default(0),
   isActive: Joi.boolean().default(true),
   startDate: Joi.date().iso().allow(null, ''),
-  endDate:   Joi.date().iso().allow(null, '').greater(Joi.ref('startDate')),
+  endDate:   Joi.date().iso().allow(null, ''),
 });
 
 const updateSaleLabelBodySchema = Joi.object({
@@ -18,7 +18,7 @@ const updateSaleLabelBodySchema = Joi.object({
   priority:  Joi.number().integer().min(0),
   isActive:  Joi.boolean(),
   startDate: Joi.date().iso().allow(null, ''),
-  endDate:   Joi.date().iso().allow(null, '').greater(Joi.ref('startDate')),
+  endDate:   Joi.date().iso().allow(null, ''),
 }).min(1);
 
 /**
@@ -34,7 +34,7 @@ const replaceSaleLabelsBodySchema = Joi.object({
       priority:  Joi.number().integer().min(0).default(0),
       isActive:  Joi.boolean().default(true),
       startDate: Joi.date().iso().allow(null, ''),
-      endDate:   Joi.date().iso().allow(null, '').greater(Joi.ref('startDate')),
+      endDate:   Joi.date().iso().allow(null, ''),
     })
   ).min(0).required(),
 });

@@ -70,6 +70,16 @@ describe('attribute unit service enforcement', () => {
     expect(await service.addValue('attribute', { value: '600 - 900', unitLabel: 'cm' })).toMatchObject({ value: '600 - 900', unitLabel: 'cm' });
     expect(await service.addValue('attribute', { value: '1 - 1.5', unitLabel: 'm' })).toMatchObject({ value: '1 - 1.5', unitLabel: 'm' });
   });
+  it('rejects trimmed duplicates on add and rename while allowing an unchanged value', async () => {
+    const current = { id: 'current', value: 'Medium', update: vi.fn() };
+    attribute.values = [{ id: 'small', value: ' Small ' }, current];
+    await expect(service.addValue('attribute', { value: 'small', unitLabel: 'cm' })).rejects.toThrow(/already exists/);
+    db.AttributeValue.findOne.mockResolvedValueOnce(current);
+    await expect(service.updateValue('attribute', 'current', { value: ' Small ' })).rejects.toThrow(/already exists/);
+    db.AttributeValue.findOne.mockResolvedValueOnce(current);
+    await service.updateValue('attribute', 'current', { value: 'Medium', sortOrder: 1 });
+    expect(current.update).toHaveBeenCalledWith({ value: 'Medium', sortOrder: 1 }, expect.anything());
+  });
   it('rejects wrong-category and missing units before creating any value', async () => {
     await expect(service.addValue('attribute', { value: '10', unitLabel: 'ml' })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     await expect(service.addValue('attribute', { value: '10' })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });

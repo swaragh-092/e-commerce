@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CouponsPage from '../../../pages/admin/CouponsPage';
-import { getCoupons } from '../../../services/adminService';
+import { getCoupons, updateCoupon } from '../../../services/adminService';
 
 vi.mock('@mui/x-data-grid', () => ({
   DataGrid: ({ rows, columns }) => (
@@ -93,5 +93,15 @@ describe('CouponsPage duplicate flow', () => {
     expect(await screen.findByLabelText('Customer-facing code *')).toHaveValue('SUMMER_COPY_2');
     expect(screen.getByLabelText('Internal name *')).toHaveValue('Summer Sale Copy');
     await waitFor(() => expect(getCoupons).toHaveBeenCalledWith({ page: 2, limit: 1000 }));
+  });
+
+  it('pauses a scheduled promotion when Enabled is cleared', async () => {
+    getCoupons.mockResolvedValue({ data: { data: [{ ...baseCoupon, campaignStatus: 'active', isActive: true, status: 'scheduled', visibility: 'private' }], meta: { total: 1 } } });
+    updateCoupon.mockResolvedValue({});
+    render(<CouponsPage />);
+    fireEvent.click(within(await screen.findByRole('row')).getByTestId('EditIcon').closest('button'));
+    fireEvent.click(screen.getByLabelText('Enabled'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Promotion' }));
+    await waitFor(() => expect(updateCoupon).toHaveBeenCalledWith('coupon-1', expect.objectContaining({ isActive: false, campaignStatus: 'paused' })));
   });
 });

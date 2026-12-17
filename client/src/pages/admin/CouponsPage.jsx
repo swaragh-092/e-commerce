@@ -59,7 +59,6 @@ const empty = {
   perUserLimit: 1,
   startDate: '',
   endDate: '',
-  isActive: true,
   visibility: 'private',
   applicableTo: 'all',
   applicableIds: [],
@@ -88,6 +87,11 @@ const localToISO = (value) => {
   const d = new Date(value);
   if (isNaN(d)) return value;
   return d.toISOString();
+};
+
+const getCampaignStatus = ({ campaignStatus, isActive }) => {
+  const status = campaignStatus || 'active';
+  return status === 'active' && isActive === false ? 'paused' : status;
 };
 
 const CouponsPage = () => {
@@ -297,7 +301,7 @@ const CouponsPage = () => {
       excludedProductIds: row.excludedProductIds || [],
       excludedCategoryIds: row.excludedCategoryIds || [],
       excludedBrandIds: row.excludedBrandIds || [],
-      campaignStatus: row.campaignStatus || 'active',
+      campaignStatus: getCampaignStatus(row),
       applicationMode: row.applicationMode || 'manual',
       stackingRules: {
         allowOrderDiscounts: Boolean(row.stackingRules?.allowOrderDiscounts),
@@ -361,7 +365,7 @@ const CouponsPage = () => {
         excludedCategoryIds: row.excludedCategoryIds || [],
         excludedBrandIds: row.excludedBrandIds || [],
         value: row.type === 'free_shipping' ? '' : row.value,
-        campaignStatus: row.campaignStatus || 'active',
+        campaignStatus: getCampaignStatus(row),
         applicationMode: row.applicationMode || 'manual',
         stackingRules: {
           allowOrderDiscounts: Boolean(row.stackingRules?.allowOrderDiscounts),
@@ -399,7 +403,7 @@ const CouponsPage = () => {
     perUserLimit: Number(nextForm.perUserLimit || 1),
     startDate: localToISO(nextForm.startDate),
     endDate: localToISO(nextForm.endDate),
-    isActive: Boolean(nextForm.isActive) && nextForm.campaignStatus === 'active',
+    isActive: nextForm.campaignStatus === 'active',
     campaignStatus: nextForm.campaignStatus,
     applicationMode: nextForm.applicationMode,
     stackingRules: nextForm.stackingRules,
@@ -566,7 +570,7 @@ const CouponsPage = () => {
       field: 'campaignStatus',
       headerName: 'Lifecycle',
       minWidth: 130,
-      renderCell: ({ row }) => <Chip size="small" variant="outlined" label={(row.campaignStatus || (row.isActive === false ? 'paused' : 'active')).replaceAll('_', ' ')} />,
+      renderCell: ({ row }) => <Chip size="small" variant="outlined" label={getCampaignStatus(row).replaceAll('_', ' ')} />,
     },
     {
       field: 'status',
@@ -782,7 +786,7 @@ const CouponsPage = () => {
                   </FormControl>
                   <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
                     <FormControlLabel control={<Switch checked={Boolean(form.isExclusive)} onChange={(e) => set('isExclusive', e.target.checked)} />} label="Exclusive offer" />
-                    <FormControlLabel control={<Switch checked={Boolean(form.isActive)} onChange={(e) => set('isActive', e.target.checked)} />} label="Enabled" />
+                    <FormControlLabel control={<Switch checked={form.campaignStatus === 'active'} onChange={(e) => set('campaignStatus', e.target.checked ? 'active' : 'paused')} />} label="Enabled" />
                   </Box>
                   <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
                     <FormControlLabel control={<Switch checked={Boolean(form.stackingRules.allowOrderDiscounts)} onChange={(e) => set('stackingRules', { ...form.stackingRules, allowOrderDiscounts: e.target.checked })} />} label="Can combine with order discounts" />
