@@ -3,6 +3,9 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { once } = require('node:events');
+const { mkdtemp, writeFile, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
+const { join, delimiter } = require('node:path');
 const express = require('express');
 
 if (process.env.NODE_ENV !== 'test' || !/^download_verify(?:_[a-z0-9]+)?$/.test(process.env.DB_NAME || '')) {
@@ -12,8 +15,104 @@ if (process.env.NODE_ENV !== 'test' || !/^download_verify(?:_[a-z0-9]+)?$/.test(
 const { Coupon, OrderItem, Payment, Product, ProductVariant, Setting, User, sequelize } = require('../../src/modules');
 const payments = require('../../src/modules/payment/payment.service');
 const { placeOrder } = require('../../src/modules/order/order.service');
-const { getBuyerDownload, listSandboxProducts } = require('../../src/modules/digitalDownload/digitalDownload.service');
+const { getBuyerDownload, listSandboxProducts, validateDownloadProduct } = require('../../src/modules/digitalDownload/digitalDownload.service');
 const { getProductBySlug } = require('../../src/modules/product/product.service');
+
+// A generated 16 × 16 pixel JPEG.
+const jpeg = Buffer.from(
+  '/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYxLjMuMTAwAP/bAEMACAQEBAQEBQUFBQUFBgYGBgYGBgYGBgcHBwgICAcHBwYGBwcICAgICQkJCAgICAkJCgoKDAwLCw4ODhERFP/EAEwAAQEAAAAAAAAAAAAAAAAAAAAGAQEBAAAAAAAAAAAAAAAAAAAGBxABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIABAAEAMBIgACEQADEQD/2gAMAwEAAhEDEQA/AIsAUX9//9k=',
+  'base64',
+);
+
+async function checkJpgDelivery(buyer, id) {
+  // Keep this repeatable on CI without installing antivirus definitions.
+  // The app still invokes the scanner and waits for its exit before saving.
+  const scanner = await mkdtemp(join(tmpdir(), 'download-test-scanner-'));
+  const oldPath = process.env.PATH;
+  await writeFile(join(scanner, 'rejected'), 'fixture-scan-failure');
+  await writeFile(join(scanner, 'clamscan'), '#!/bin/sh\nif cmp -s "$3" "$(dirname "$0")/rejected"; then exit 1; fi\n[ -s "$3" ]\n', { mode: 0o700 });
+  process.env.PATH = scanner + delimiter + oldPath;
+  process.env.CREDENTIAL_ENCRYPTION_KEY ||= randomUUID();
+
+  const staff = await User.create({ email: `staff-${id}@example.com`, password: randomUUID() });
+  const product = await Product.create({
+    name: 'Digital image', slug: `digital-image-${id}`, type: 'simple', price: 149,
+    status: 'draft', isEnabled: true, requiresShipping: false, downloadEnabled: true,
+  });
+
+  const app = express();
+  app.use(express.json());
+  const auth = require('../../src/middleware/auth.middleware');
+  const authenticate = auth.authenticate;
+  // Substitute only session authentication for the two fixture accounts.
+  // The real router still applies its policies, permissions and file parsing.
+  auth.authenticate = (req, res, next) => {
+    req.user = req.get('X-Test-Account') === 'staff'
+      ? { id: staff.id, role: 'admin' } : { id: buyer.id, role: 'customer' };
+    next();
+  };
+  try {
+    app.use('/digital-downloads', require('../../src/modules/digitalDownload/digitalDownload.routes'));
+  } finally {
+    auth.authenticate = authenticate;
+  }
+  app.use((error, req, res, next) => res.status(error.statusCode || 500).json({ code: error.code, message: error.message }));
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const base = `http://127.0.0.1:${server.address().port}/digital-downloads`;
+    const upload = (body) => fetch(`${base}/products/${product.id}/assets`, {
+      method: 'POST', headers: { 'X-Test-Account': 'staff' }, body,
+    });
+    const checkPublish = () => validateDownloadProduct({ status: 'published' }, product, true);
+    await assert.rejects(checkPublish(), { code: 'DIGITAL_FILE_REQUIRED' });
+    const wrongEncoding = await upload('buyer-image.jpg');
+    assert.equal(wrongEncoding.status, 415);
+    assert.equal((await wrongEncoding.json()).code, 'DIGITAL_FILE_MULTIPART_REQUIRED');
+    const missing = await upload(new FormData());
+    assert.equal((await missing.json()).code, 'DIGITAL_FILE_MISSING');
+    const empty = new FormData();
+    empty.append('file', new Blob([]), 'empty.jpg');
+    assert.equal((await (await upload(empty)).json()).code, 'DIGITAL_FILE_EMPTY');
+    const rejected = new FormData();
+    rejected.append('file', new Blob(['fixture-scan-failure']), 'rejected.jpg');
+    assert.equal((await (await upload(rejected)).json()).code, 'DIGITAL_FILE_REJECTED');
+    await assert.rejects(checkPublish(), { code: 'DIGITAL_FILE_REQUIRED' });
+    const form = new FormData();
+    form.append('file', new Blob([jpeg], { type: 'image/jpeg' }), 'buyer-image.jpg');
+    const uploaded = await upload(form);
+    const result = await uploaded.json();
+    assert.equal(uploaded.status, 200, JSON.stringify(result));
+    assert.equal(result.data.filename, 'buyer-image.jpg');
+    assert.equal(result.data.sizeBytes, jpeg.length);
+    await checkPublish();
+    await product.update({ status: 'published' });
+
+    const { order } = await placeOrder(buyer.id, {
+      buyNowItem: { productId: product.id, quantity: 1 }, billingState: 'Maharashtra', paymentMethod: 'razorpay',
+    });
+    const item = await OrderItem.findOne({ where: { orderId: order.id } });
+    const url = `${base}/me/${item.id}`;
+    const ticket = () => fetch(`${url}/ticket`, { method: 'POST' });
+    assert.equal((await ticket()).status, 404, 'Unpaid order must not receive a download ticket');
+    await Payment.create({ orderId: order.id, provider: 'razorpay', amount: order.total, status: 'payment_pending' });
+    await payments.markOrderPaid({ orderId: order.id, provider: 'razorpay', transactionId: `test-${id}` });
+    const authorized = await ticket();
+    const ticketBody = await authorized.json();
+    assert.equal(authorized.status, 200, JSON.stringify(ticketBody));
+    const response = await fetch(`${url}/download`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ticketBody.data),
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-disposition'), /buyer-image\.jpg/);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), jpeg);
+    console.log('JPG uploaded over HTTP and the paid buyer downloaded the identical bytes.');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    process.env.PATH = oldPath;
+    await rm(scanner, { recursive: true, force: true });
+  }
+}
 
 async function checkGuestRequest(order) {
   const guestSessionId = randomUUID();
@@ -47,7 +146,7 @@ async function check() {
   await Setting.upsert({ group: 'payments', key: 'razorpayEnabled', value: true });
   await Setting.upsert({ group: 'payments', key: 'codEnabled', value: true });
   await Setting.upsert({
-    group: 'advanced', key: 'digitalDownloadPolicy', value: { buyerAccess: true, checkout: true },
+    group: 'advanced', key: 'digitalDownloadPolicy', value: { assetSetup: true, buyerAccess: true, checkout: true },
   });
 
   const id = randomUUID();
@@ -91,10 +190,12 @@ async function check() {
   assert.deepEqual(await listSandboxProducts(id), []);
   await product.update({ status: 'draft' });
   await ProductVariant.create({ productId: product.id, price: 149 });
+  await assert.rejects(validateDownloadProduct({ status: 'published' }, product, true), { code: 'DIGITAL_FILE_REQUIRED' });
   assert.deepEqual(await listSandboxProducts(id), [{
     id: product.id, name: product.name, type: 'variable', filename: null,
     variants: [{ id: variant.id, label: 'worksheet.txt', filename: 'worksheet.txt' }],
   }]);
+  await checkJpgDelivery(buyer, id);
   await checkGuestRequest(order);
   console.log('Verified public variant file details, ready sandbox choices, and guest-session authorization.');
 }

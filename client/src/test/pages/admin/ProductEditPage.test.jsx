@@ -70,9 +70,10 @@ describe('product editor section navigation', () => {
     })));
     const files = await screen.findByRole('region', { name: 'Digital file setup' });
     files.scrollIntoView = vi.fn();
-    fireEvent.change(screen.getByLabelText('Jump to section'), { target: { value: 'digital-files' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish checklist' }));
     expect(files).toHaveFocus();
     expect(within(files).getByRole('button', { name: 'Upload file' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add storefront preview' })).toBeInTheDocument();
   });
 
   it('exposes every edit section and moves focus without resetting the product form', async () => {

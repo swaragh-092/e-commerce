@@ -711,7 +711,11 @@ const ProductEditPage = () => {
         notify('Product updated successfully.', 'success');
       }
     } catch (err) {
-      const details = err?.response?.data?.error?.details;
+      const responseError = err?.response?.data?.error;
+      if (responseError?.code === 'DIGITAL_FILE_REQUIRED' && canSetUpDigitalFiles) {
+        jumpToSection('digital-files');
+      }
+      const details = responseError?.details;
       const validationMessage = Array.isArray(details)
         ? details.map((detail) => detail.message).filter(Boolean).join(' ')
         : '';
@@ -811,7 +815,7 @@ const ProductEditPage = () => {
     if (!section) return;
     setActiveSection(key);
     section.focus({ preventScroll: true });
-    section.scrollIntoView({ block: 'start' });
+    section.scrollIntoView?.({ block: 'start' });
   };
 
   if (!isNew && productLoadError) {
@@ -920,6 +924,11 @@ const ProductEditPage = () => {
           </Box>
 
           <Box sx={{ display: 'flex', justifyContent: { xs: 'space-between', md: 'flex-end' }, alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+            {canSetUpDigitalFiles && (
+              <Button type="button" size="small" onClick={() => jumpToSection('digital-files')}>
+                Publish checklist
+              </Button>
+            )}
             <FormControl size="small" sx={{ minWidth: 144 }}>
               <InputLabel id="product-storefront-state-label">Storefront state</InputLabel>
               <Select
@@ -1078,7 +1087,7 @@ const ProductEditPage = () => {
                   {formData.downloadEnabled && (
                     <FormHelperText>
                       {dbProduct?.downloadEnabled
-                        ? 'Upload a scanned file in Digital file setup before publishing.'
+                        ? 'Check that each buyer file is ready before publishing.'
                         : 'Save as a draft to unlock Digital file setup. Shipping is turned off.'}
                     </FormHelperText>
                   )}
@@ -1362,13 +1371,14 @@ const ProductEditPage = () => {
             {canSetUpDigitalFiles && (
               <Box {...editorSection('digital-files', 'Digital file setup')}>
                 <ProductDigitalFiles key={id} productId={id}
-                  variants={dbProduct.type === 'variable' ? inventoryVariants : undefined} />
+                  variants={dbProduct.type === 'variable' ? inventoryVariants : undefined}
+                  onOpenInventory={() => jumpToSection('inventory')} />
               </Box>
             )}
 
             <Paper {...editorSection('media', 'Media')} variant="outlined" sx={editorPanelSx}>
               <Typography variant="h6" component="h2" gutterBottom>
-                Media / Images
+                {formData.downloadEnabled ? 'Storefront preview' : 'Media / Images'}
               </Typography>
               {canUploadMedia ? (
                 <Box>
@@ -1389,7 +1399,7 @@ const ProductEditPage = () => {
                       },
                     }}
                   >
-                    Add Product Media
+                    {formData.downloadEnabled ? 'Add storefront preview' : 'Add Product Media'}
                   </Button>
                   <MediaPicker
                     open={mediaPickerOpen}
