@@ -280,7 +280,7 @@ Accurate dimensions prevent shipping charge surprises:
 
 1. In **Settings → Catalog → Digital Downloads**, enable file uploads, buyer access, and new digital sales in Ecommerce mode.
 2. In **Catalog → Products**, open or create a simple or variable product. In **Storefront**, turn on **Sell as a download** and save it as a draft.
-3. Select **Digital file setup** from **Jump to section**. Upload one file up to 20 MB. For a variable product, create the variants in **Inventory & Variants** and upload one file per active variant. Publish after the files pass scanning.
+3. Open **Digital file setup** from **On this page** on desktop or **Jump to section** on mobile. Upload one file up to 20 MB. For a variable product, create the variants in **Inventory & Variants** and upload one file per active variant. Publish after the files pass scanning.
 4. After payment, the confirmation page links signed-in buyers to **My Account → Downloads**. Guests select **Request a download link**, enter their order number and checkout email, and open the emailed link within five minutes of sending.
 
 Guest links and staff-queued emails require working SMTP. The automatic email setting controls the initial notification that downloads are ready.

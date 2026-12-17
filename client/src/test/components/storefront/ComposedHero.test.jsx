@@ -45,3 +45,14 @@ it('reads care instructions from each product and hides the heading when the fie
   rerender(<ComposedHero embedded section={section} product={product('  ')} />);
   expect(screen.queryByRole('heading', { name: 'Care instructions' })).not.toBeInTheDocument();
 });
+
+it('shows download fulfillment instead of a shipping origin for digital products', () => {
+  const section = { heroBlocks: [{ id: 'delivery', type: 'fulfillment' }] };
+  const product = { storefrontShipsFrom: 'The Store' };
+  const { rerender } = render(<ComposedHero embedded section={section} product={product} />);
+  expect(screen.getByText(/Ships from/)).toBeVisible();
+
+  rerender(<ComposedHero embedded section={section} product={{ ...product, downloadEnabled: true }} />);
+  expect(screen.getByText('Digital download available after payment')).toBeVisible();
+  expect(screen.queryByText(/Ships from/)).not.toBeInTheDocument();
+});

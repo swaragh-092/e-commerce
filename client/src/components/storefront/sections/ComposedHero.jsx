@@ -95,6 +95,10 @@ const HeroBlock = ({ block: configuredBlock, onSelect, catalog, product, depth =
       break;
     case 'fulfillment':
       {
+        if (product?.downloadEnabled === true) {
+          content = <Typography color="text.secondary">Digital download available after payment</Typography>;
+          break;
+        }
         const shipping = product?.storefrontShipping;
         const method = shipping?.method || 'flat_rate';
         const rate = Number(shipping?.flatRate || 0);
