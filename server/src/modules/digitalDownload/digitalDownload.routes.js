@@ -330,12 +330,20 @@ router.get('/products/:productId/assets', ...setupAccess, async (req, res, next)
 });
 
 router.post('/products/:productId/assets', ...setupAccess,
-  (req, res, next) => upload.single('file')(req, res, (error) => {
-    if (error instanceof multer.MulterError) {
-      return next(new AppError('DIGITAL_FILE_INVALID', 400, 'Upload one file up to 20 MB.'));
+  (req, res, next) => {
+    if (!req.is('multipart/form-data')) {
+      return next(new AppError('DIGITAL_FILE_MULTIPART_REQUIRED', 415, 'The request did not include a file upload. Select the file again and retry.'));
     }
-    next(error);
-  }),
+    return upload.single('file')(req, res, (error) => {
+      if (error?.code === 'LIMIT_FILE_SIZE') {
+        return next(new AppError('DIGITAL_FILE_TOO_LARGE', 413, 'This file exceeds the 20 MB limit. Choose a smaller file.'));
+      }
+      if (error instanceof multer.MulterError) {
+        return next(new AppError('DIGITAL_FILE_INVALID', 400, 'Upload one file at a time.'));
+      }
+      return next(error);
+    });
+  },
   validate(Joi.object({ variantId: Joi.string().uuid() })),
   async (req, res, next) => {
     try {

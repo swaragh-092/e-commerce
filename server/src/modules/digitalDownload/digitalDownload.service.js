@@ -28,9 +28,9 @@ async function scanFile(content) {
 }
 
 async function uploadAsset({ productId, variantId, file, userId }) {
-  if (!file?.buffer?.length || file.buffer.length > MAX_BYTES) {
-    throw new AppError('DIGITAL_FILE_INVALID', 400, 'Choose a non-empty file up to 20 MB.');
-  }
+  if (!file) throw new AppError('DIGITAL_FILE_MISSING', 400, 'No file reached the server. Select the file again and retry.');
+  if (!file.buffer?.length) throw new AppError('DIGITAL_FILE_EMPTY', 400, 'This file is empty. Choose a file that contains data.');
+  if (file.buffer.length > MAX_BYTES) throw new AppError('DIGITAL_FILE_TOO_LARGE', 413, 'This file exceeds the 20 MB limit. Choose a smaller file.');
   const filename = file.originalname.replace(/[\\/\x00-\x1f\x7f]/g, '_').trim().slice(0, 255);
   if (!filename) throw new AppError('DIGITAL_FILE_INVALID', 400, 'Choose a file with a valid name.');
   await scanFile(file.buffer);
@@ -66,13 +66,13 @@ async function uploadAsset({ productId, variantId, file, userId }) {
       INSERT INTO digital_download_assets (id, product_id, variant_id, filename, content, uploaded_by)
       VALUES ($id, $productId, $variantId, $filename, $content, $userId)
     `, { bind, transaction, logging: false });
-    return { id: bind.id, filename };
+    return { id: bind.id, filename, sizeBytes: file.buffer.length };
   });
 }
 
 async function listCurrentAssets(productId) {
   const [rows] = await sequelize.query(`
-    SELECT id, variant_id AS "variantId", filename FROM digital_download_assets
+    SELECT id, variant_id AS "variantId", filename, octet_length(content) AS "sizeBytes" FROM digital_download_assets
     WHERE product_id = $productId AND active
   `, { bind: { productId }, logging: false });
   return rows;
