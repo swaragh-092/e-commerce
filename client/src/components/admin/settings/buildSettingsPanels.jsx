@@ -53,12 +53,6 @@ export default function buildSettingsPanels(ctx) {
   return [
     // ─── 0: Store ───────────────────────────────────────────────────────
     [
-      ...(ctx.hasPermission?.(PERMISSIONS.SETTINGS_MANAGE) ? [section(
-        'Digital Downloads',
-        'Manage private files, buyer access, delivery emails, and sandbox orders.',
-        <DigitalDownloadsSettings />,
-        ['downloads', 'digital', 'sandbox'],
-      )] : []),
       section(
         'Store Identity',
         'Manage your store name, description, and the regional basics customers see across the storefront.',
@@ -277,6 +271,12 @@ function buildCatalogPanel(ctx) {
   const { form, set, section, field, toggle, imageField, adminVisibility = {} } = ctx;
   const canDesign = canUseSettingsDesigner(ctx);
   return [
+    ...(ctx.hasPermission?.(PERMISSIONS.SETTINGS_MANAGE) ? [section(
+      'Digital Downloads',
+      'Manage private files, buyer access, delivery emails, and sandbox orders.',
+      <DigitalDownloadsSettings />,
+      ['downloads', 'digital', 'sandbox'],
+    )] : []),
     section(
       'Catalog Listing',
       canDesign ? 'Edit collection layout in Store Designer and keep catalog operations here.' : 'Configure catalog sorting, page sizes, and stock thresholds.',
