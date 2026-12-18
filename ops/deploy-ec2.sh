@@ -231,6 +231,25 @@ sudo -n install -d -m 755 "$release_base" "$release"
 [[ "$(stat -c %d "$(dirname "$web")")" == "$(stat -c %d "$release_base")" ]] ||
   fail "The frontend and releases must be on the same filesystem."
 sudo -n rsync -rltp --chmod=D755,F644 "$incoming/dist/" "$release/"
+
+# Open tabs can still request lazy chunks and workshop ZIPs from the last build.
+# Record only this build's hashed assets before linking in the previous ones.
+list_vite_assets() {
+  find "$1/assets" -maxdepth 1 -regextype posix-extended -type f \
+    -regex '.*/[^/]+-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+' -printf '%f\0'
+}
+list_vite_assets "$release" > "$incoming/assets.list"
+sudo -n install -m 644 "$incoming/assets.list" "$release.assets"
+if [[ -d "$old_frontend/assets" ]]; then
+  previous_assets="$old_frontend.assets"
+  if [[ ! -f "$previous_assets" ]]; then
+    # The first deployment after introducing the asset list.
+    previous_assets="$incoming/previous-assets.list"
+    list_vite_assets "$old_frontend" > "$previous_assets"
+  fi
+  sudo -n rsync -t --ignore-existing --from0 --files-from="$previous_assets" \
+    --link-dest="$old_frontend/assets" "$old_frontend/assets/" "$release/assets/"
+fi
 if command -v selinuxenabled >/dev/null && selinuxenabled; then
   sudo -n chcon --reference="$old_frontend" "$release_base"
   sudo -n chcon -R --reference="$old_frontend" "$release"
@@ -312,7 +331,9 @@ prune_releases() {
     index=$((index + 1))
     [[ "$release_base/$name" != "$release" && "$release_base/$name" != "$old_frontend" &&
        "$release_base/$name" != "$previous" ]] || continue
-    if (( index > 5 )); then sudo -n rm -rf -- "$release_base/$name" || return 1; fi
+    if (( index > 5 )); then
+      sudo -n rm -rf -- "$release_base/$name" "$release_base/$name.assets" || return 1
+    fi
   done < <(find "$release_base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -t- -k2,2r -k3,3nr)
 }
 prune_backups || echo "::warning::Database backup retention cleanup failed."

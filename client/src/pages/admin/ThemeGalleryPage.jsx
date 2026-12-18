@@ -12,6 +12,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { SettingsContext } from '../../context/ThemeContext';
 import { reactThemes, themeGroup, themeSelection } from '../../storefront/themes/registry';
 import { loadReactThemeDraft, withReactThemeDraft } from '../../components/admin/themes/reactThemeDraft';
+import { downloadReactTheme, saveSourceArchive } from '../../components/admin/themes/reactThemeSource';
 import { getPresetPreview } from '../../components/admin/themes/presetPreview';
 import ThemeCard from '../../components/admin/themes/ThemeCard';
 import ThemePreviewModal from '../../components/admin/themes/ThemePreviewModal';
@@ -535,7 +536,6 @@ const ThemeGalleryPage = () => {
   const downloadSource = async (template) => {
     setDownloadingKey(templateKey(template));
     try {
-      const { downloadReactTheme, saveSourceArchive } = await import('../../components/admin/themes/reactThemeSource');
       if (template.source === 'react-source') {
         saveSourceArchive(await themeService.downloadReactSource(template.id), `${getMeta(template).slug}-release-source.zip`);
       } else {

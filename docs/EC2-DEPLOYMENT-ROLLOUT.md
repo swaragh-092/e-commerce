@@ -65,6 +65,13 @@ atomically. The smoke check compares the served login document and JavaScript
 asset with the build. On a failed smoke check the job restores the previous
 frontend.
 
+To keep open tabs working across a deployment, each new frontend also serves
+the previous build's hashed assets, including lazy JavaScript and Store Templates
+workshop ZIPs. The deploy script records each build's own files in a sibling
+`.assets` list before hard-linking missing files from the previous release.
+The list is removed with its release. Tabs older than one deployment may need
+a refresh before downloading a template.
+
 The script keeps the five newest completed backups in
 `$HOME/deployment-backups` and five frontend release directories under
 `WEB_ROOT.releases`, protecting the active and immediately previous releases.

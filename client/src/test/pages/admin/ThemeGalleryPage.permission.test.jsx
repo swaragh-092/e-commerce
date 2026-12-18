@@ -1,12 +1,13 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ThemeGalleryPage from '../../../pages/admin/ThemeGalleryPage';
 import { SettingsContext } from '../../../context/ThemeContext';
 import { reactThemes } from '../../../storefront/themes/registry';
 import { PERMISSIONS } from '../../../utils/permissions';
 
 const perms = vi.hoisted(() => ({ current: {} }));
+const notify = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../hooks/useAuth', () => ({
   useAuth: () => ({
@@ -19,6 +20,7 @@ vi.mock('../../../services/themeService', () => ({
     getBuiltinThemes: vi.fn(),
     getLibraryThemes: vi.fn(),
     getActivations: vi.fn(),
+    previewTheme: vi.fn(),
     exportDraftTheme: vi.fn(),
     exportTheme: vi.fn(),
     removeLibraryTheme: vi.fn(),
@@ -29,7 +31,7 @@ vi.mock('../../../services/themeService', () => ({
 vi.mock('../../../services/adminService', () => ({ updateSettings: vi.fn() }));
 vi.mock('../../../services/settingsService', () => ({ getDesignDraft: vi.fn(), getNamedDesignDrafts: vi.fn().mockResolvedValue([]) }));
 
-vi.mock('../../../context/NotificationContext', () => ({ useNotification: () => ({ notify: vi.fn() }) }));
+vi.mock('../../../context/NotificationContext', () => ({ useNotification: () => ({ notify }) }));
 vi.mock('../../../context/ThemeContext', async () => ({ SettingsContext: (await import('react')).createContext(null) }));
 
 // Keep the gallery and its controls real while isolating unrelated dialogs.
@@ -67,6 +69,8 @@ const grant = (manage = true) => ({
 });
 
 describe('ThemeGalleryPage permission gating', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   beforeEach(() => {
     vi.clearAllMocks();
     perms.current = grant(true);
@@ -117,6 +121,24 @@ describe('ThemeGalleryPage permission gating', () => {
     const card = screen.getByRole('heading', { name: 'Aster Vale Watches' }).closest('.MuiCard-root');
     fireEvent.click(within(card).getByRole('button', { name: 'Use template' }));
     expect(screen.getByRole('dialog', { name: 'Use Aster Vale Watches' })).toBeVisible();
+  });
+
+  it.each([
+    [200, 'text/html; charset=utf-8', '<!doctype html>'],
+    [404, 'text/plain', 'Not found'],
+  ])('offers recovery when an old workshop URL returns HTTP %i with %s', async (status, contentType, body) => {
+    themeService.getBuiltinThemes.mockResolvedValue([{ meta: { slug: 'orbi-seeds', name: 'Orbi Seeds' } }]);
+    themeService.previewTheme.mockResolvedValue({ draftSettings: [] });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, {
+      status, headers: { 'Content-Type': contentType },
+    })));
+
+    render(<MemoryRouter><ThemeGalleryPage /></MemoryRouter>);
+    const button = await screen.findByRole('button', { name: 'Download React files for Orbi Seeds' });
+    fireEvent.click(button);
+
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.stringMatching(/refresh the page/i), 'error'));
+    expect(button).toBeEnabled();
   });
 
   it('marks an existing built-in layout from the live route and shell even with customized content', async () => {
