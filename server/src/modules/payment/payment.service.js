@@ -8,6 +8,7 @@ const AuditService = require('../audit/audit.service');
 const { ACTIONS, ENTITIES } = require('../../config/constants');
 const logger = require('../../utils/logger');
 const NotificationService = require('../notification/notification.service');
+const BankOfferService = require('./bankOffer.service');
 
 let Razorpay;
 let razorpayClient = null;
@@ -332,6 +333,8 @@ const razorpayDuePaise = (order) => Math.round(Number(order.total) * 100) - (ord
 const createRazorpayOrder = async (userId, order) => {
     const sandbox = order.shippingAddressSnapshot?.downloadSandbox === true;
     const razorpay = await getRazorpayClient(sandbox);
+    const mode = /^rzp_(test|live)_/.exec(razorpay.key_id || '')?.[1];
+    const trackOffers = BankOfferService.tracksRazorpay(mode);
 
     // Read currency from settings, fallback to 'INR'
     const currencySetting = await Setting.findOne({ where: { group: 'general', key: 'currency' } });
@@ -346,12 +349,21 @@ const createRazorpayOrder = async (userId, order) => {
             Object.assign(paymentOptions, { transaction, lock: transaction.LOCK.UPDATE });
         }
         const existing = transaction ? await Payment.findOne(paymentOptions) : null;
-        if (transaction && existing?.transactionId?.startsWith('order_')) {
+        if (existing?.metadata?.bankOfferReview) {
+            throw new AppError('PAYMENT_REVIEW', 409, 'Your payment is under review. Please do not pay again.');
+        }
+        const previousSnapshot = existing?.metadata?.bankOfferAttempts?.[existing.transactionId];
+        const reusableOfferAttempt = previousSnapshot?.mode === mode
+            && previousSnapshot?.currency === currency && previousSnapshot?.expectedPaise === amountInSubunits;
+        if (existing?.transactionId?.startsWith('order_') && (order.giftCardAmountPaise || reusableOfferAttempt)) {
             return {
                 provider: 'razorpay', id: existing.transactionId, amount: amountInSubunits, currency,
                 keyId: sandbox ? razorpay.key_id : await getCredential('razorpay.keyId', 'RAZORPAY_KEY_ID'),
             };
         }
+        const bankOfferSnapshot = trackOffers
+            ? await BankOfferService.snapshotForRazorpay({ order, mode, expectedPaise: amountInSubunits, currency, transaction })
+            : null;
         const razorpayOrder = await razorpay.orders.create({
             amount: amountInSubunits,
             currency,
@@ -360,9 +372,19 @@ const createRazorpayOrder = async (userId, order) => {
                 orderId: order.id,
                 ...(userId ? { userId } : {}),
             },
+            ...(bankOfferSnapshot?.offers.length ? { offers: bankOfferSnapshot.offers.map(({ id }) => id) } : {}),
         });
         const previous = transaction ? existing : await Payment.findOne(paymentOptions);
         const cartId = await getActiveCartIdForUser(userId);
+        const metadata = buildAttemptMetadata(previous, { ...(cartId ? { cartId } : {}) });
+        if (bankOfferSnapshot || metadata.bankOfferAttempts) {
+            const existingSnapshots = metadata.bankOfferAttempts || {};
+            const snapshots = Object.fromEntries((metadata.attempts || [])
+                .filter((id) => existingSnapshots[id])
+                .map((id) => [id, existingSnapshots[id]]));
+            if (bankOfferSnapshot) snapshots[razorpayOrder.id] = bankOfferSnapshot;
+            metadata.bankOfferAttempts = snapshots;
+        }
         await Payment.upsert({
             orderId: order.id,
             provider: 'razorpay',
@@ -371,7 +393,7 @@ const createRazorpayOrder = async (userId, order) => {
             currency,
             status: 'payment_pending',
             expiresAt: previous?.expiresAt || null,
-            metadata: buildAttemptMetadata(previous, { ...(cartId ? { cartId } : {}) }),
+            metadata,
         }, ...(transaction ? [{ transaction }] : []));
 
         return {
@@ -384,10 +406,11 @@ const createRazorpayOrder = async (userId, order) => {
     };
 
     try {
-        if (!order.giftCardAmountPaise) return await open();
+        if (!order.giftCardAmountPaise && !trackOffers) return await open();
         return await sequelize.transaction(async (transaction) => {
             const lockedOrder = await Order.findByPk(order.id, { transaction, lock: transaction.LOCK.UPDATE });
-            if (!lockedOrder || lockedOrder.status !== 'pending_payment') {
+            const payableStatuses = order.giftCardAmountPaise ? ['pending_payment'] : ['pending_payment', 'confirmed', 'on_hold'];
+            if (!lockedOrder || !payableStatuses.includes(lockedOrder.status)) {
                 throw new AppError('PAYMENT_UNAVAILABLE', 409, 'This order can no longer accept payment.');
             }
             return open(transaction);
@@ -757,6 +780,9 @@ const createOrder = async (userId, orderId, guestSessionId = null) => {
             throw new AppError('VALIDATION_ERROR', 400, 'This order can no longer accept a payment attempt. Please start a new order.');
         }
         const lockedPayment = await Payment.findOne({ where: { orderId: lockedOrder.id }, transaction: t, lock: t.LOCK.UPDATE });
+        if (lockedPayment?.metadata?.bankOfferReview) {
+            throw new AppError('PAYMENT_REVIEW', 409, 'Your payment is under review. Please do not pay again.');
+        }
         if (lockedPayment && ['paid_online', 'paid_cod', 'refunded', 'partially_refunded'].includes(lockedPayment.status)) {
             throw new AppError('VALIDATION_ERROR', 400, `Payment is already ${lockedPayment.status} for this order`);
         }
@@ -840,7 +866,8 @@ const verifyRazorpayPayment = async (userId, orderId, paymentData, guestSessionI
     // Bind the verification to the provider order created for THIS order.
     // Without this, a signature from a cheap order could replay against an
     // expensive order (same key secret signs both).
-    if (payment.transactionId && payment.transactionId !== razorpay_order_id) {
+    const previousAttempts = Array.isArray(payment.metadata?.attempts) ? payment.metadata.attempts : [];
+    if (payment.transactionId !== razorpay_order_id && !previousAttempts.includes(razorpay_order_id)) {
         throw new AppError('PAYMENT_ERROR', 400, 'Payment order mismatch for this order');
     }
 
@@ -856,27 +883,40 @@ const verifyRazorpayPayment = async (userId, orderId, paymentData, guestSessionI
 
     // A signature proves this payment was created by Razorpay; it does not
     // prove that the captured amount and currency match this order.
+    let settlementEvidence;
     try {
         const razorpay = await getRazorpayClient(order.shippingAddressSnapshot?.downloadSandbox === true);
-        const providerPayment = await razorpay.payments.fetch(razorpay_payment_id);
-        validateRazorpayPayment(providerPayment, { order, payment, expectedOrderId: razorpay_order_id });
+        const providerPayment = await fetchRazorpayPayment(razorpay, razorpay_payment_id, Boolean(payment.metadata?.bankOfferAttempts?.[razorpay_order_id]));
+        if (providerPayment?.id !== razorpay_payment_id) {
+            throw new AppError('PAYMENT_ERROR', 400, 'Razorpay payment ID does not match the verification request');
+        }
+        settlementEvidence = await verifyRazorpayCapture(providerPayment, { order, payment, expectedOrderId: razorpay_order_id });
     } catch (err) {
         if (err instanceof AppError) throw err;
         // Provider fetch failed (network/SDK). Fail closed with provider detail
         // rather than marking paid on signature alone.
         throw new AppError('PAYMENT_ERROR', 400, `Razorpay verification failed: ${getErrorMessage(err)}`);
     }
+    if (settlementEvidence.review) {
+        throw new AppError('PAYMENT_REVIEW', 409, 'Your payment was captured and is under review. Please do not pay again.');
+    }
 
     const settlement = await markOrderPaid({
         orderId: order.id,
         provider: 'razorpay',
         transactionId: razorpay_payment_id,
-        metadata: { razorpay_order_id },
+        metadata: { razorpay_order_id, ...settlementEvidence.metadata },
     });
 
     return settlement.lateSettlement
         ? { success: true, status: 'late_settlement', orderCancelled: true, message: 'Payment was captured after this order was cancelled. Contact support for refund handling.' }
         : { success: true, status: 'paid' };
+};
+
+const fetchRazorpayPayment = (razorpay, paymentId, expandOffers) => {
+    if (!expandOffers) return razorpay.payments.fetch(paymentId);
+    // The installed SDK helper serializes a nested expand parameter.
+    return razorpay.api.get({ url: `/payments/${encodeURIComponent(paymentId)}`, data: { 'expand[]': 'offers' } });
 };
 
 const validateRazorpayPayment = (providerPayment, { order, payment, expectedOrderId }) => {
@@ -886,16 +926,100 @@ const validateRazorpayPayment = (providerPayment, { order, payment, expectedOrde
     if (expectedOrderId && providerPayment.order_id !== expectedOrderId) {
         throw new AppError('PAYMENT_ERROR', 400, 'Razorpay payment does not belong to this order');
     }
-    if (Number(providerPayment.amount) !== razorpayDuePaise(order)) {
-        throw new AppError('PAYMENT_ERROR', 400, 'Razorpay payment amount does not match order total');
-    }
-    if (String(providerPayment.currency).toUpperCase() !== String(payment.currency).toUpperCase()) {
-        throw new AppError('PAYMENT_ERROR', 400, 'Razorpay payment currency does not match order');
-    }
+    const snapshot = payment.metadata?.bankOfferAttempts?.[expectedOrderId];
+    const expectedCurrency = snapshot?.currency || payment.currency;
     if (String(providerPayment.status || '').toLowerCase() !== 'captured') {
         throw new AppError('PAYMENT_ERROR', 400, `Razorpay payment is ${providerPayment.status || 'not captured'}`);
     }
-    return providerPayment;
+    const capturedPaise = Number(providerPayment.amount_captured ?? providerPayment.amount);
+    if (!Number.isSafeInteger(capturedPaise) || capturedPaise <= 0) {
+        throw new AppError('PAYMENT_ERROR', 400, 'Invalid Razorpay capture amount');
+    }
+    if (String(providerPayment.currency).toUpperCase() !== String(expectedCurrency).toUpperCase()) {
+        if (snapshot) return { capturedPaise, review: 'Captured currency does not match order' };
+        throw new AppError('PAYMENT_ERROR', 400, 'Razorpay payment currency does not match order');
+    }
+    if (snapshot) return { capturedPaise, ...BankOfferService.reconcileRazorpay(snapshot, providerPayment, capturedPaise) };
+    if (capturedPaise !== razorpayDuePaise(order)) {
+        throw new AppError('PAYMENT_ERROR', 400, 'Razorpay payment amount does not match order total');
+    }
+    return {};
+};
+
+const verifyRazorpayCapture = async (providerPayment, context) => {
+    const result = validateRazorpayPayment(providerPayment, context);
+    if (!result.review) {
+        return {
+            metadata: result.bankOffer
+                ? { bankOffer: result.bankOffer }
+                : {},
+        };
+    }
+
+    const { order } = context;
+    await sequelize.transaction(async (transaction) => {
+        await Order.findByPk(order.id, { transaction, lock: transaction.LOCK.UPDATE });
+        const payment = await Payment.findOne({
+            where: { orderId: order.id, provider: 'razorpay' }, transaction, lock: transaction.LOCK.UPDATE,
+        });
+        if (!payment) return;
+        const existingReview = payment.metadata?.bankOfferReview;
+        if (existingReview || ['paid_online', 'refunded', 'partially_refunded'].includes(payment.status)) {
+            if (existingReview?.providerPaymentId !== providerPayment.id && payment.transactionId !== providerPayment.id) {
+                logger.error('Additional Razorpay capture requires payment reconciliation', {
+                    orderId: order.id,
+                    providerOrderId: providerPayment.order_id,
+                    providerPaymentId: providerPayment.id,
+                    capturedPaise: result.capturedPaise,
+                    currency: providerPayment.currency,
+                    reason: result.review,
+                });
+            }
+            return;
+        }
+        const bankOfferReview = {
+            reason: result.review,
+            providerOrderId: providerPayment.order_id,
+            providerPaymentId: providerPayment.id,
+            capturedPaise: result.capturedPaise,
+            currency: providerPayment.currency,
+        };
+        await payment.update({ metadata: { ...payment.metadata, bankOfferReview } }, { transaction });
+        await OrderStatusHistory.create({
+            orderId: order.id, entityType: 'Payment', entityId: payment.id, statusGroup: 'payment',
+            fromStatus: payment.status, toStatus: payment.status, changedBy: null, metadata: { bankOfferReview },
+        }, { transaction });
+    });
+    return { review: true };
+};
+
+const resolveBankOfferReview = async (orderId, userId) => {
+    const payment = await Payment.findOne({ where: { orderId, provider: 'razorpay' } });
+    const review = payment?.metadata?.bankOfferReview;
+    if (!review) throw new AppError('NOT_FOUND', 404, 'No bank-offer payment is under review.');
+    const razorpay = await getRazorpayClient();
+    const refunded = await razorpay.payments.fetch(review.providerPaymentId);
+    if (refunded?.id !== review.providerPaymentId || refunded.order_id !== review.providerOrderId
+        || refunded.status !== 'refunded' || Number(refunded.amount_refunded) !== review.capturedPaise
+        || String(refunded.currency).toUpperCase() !== String(review.currency).toUpperCase()) {
+        throw new AppError('PAYMENT_REVIEW', 409, 'Razorpay has not confirmed a full refund for this capture.');
+    }
+    return sequelize.transaction(async (transaction) => {
+        await Order.findByPk(orderId, { transaction, lock: transaction.LOCK.UPDATE });
+        const locked = await Payment.findOne({ where: { id: payment.id }, transaction, lock: transaction.LOCK.UPDATE });
+        if (locked?.metadata?.bankOfferReview?.providerPaymentId !== review.providerPaymentId) {
+            throw new AppError('PAYMENT_REVIEW', 409, 'The payment review has changed. Reload the order.');
+        }
+        const metadata = buildAttemptMetadata(locked);
+        delete metadata.bankOfferReview;
+        await locked.update({ transactionId: null, metadata }, { transaction });
+        await OrderStatusHistory.create({
+            orderId, entityType: 'Payment', entityId: payment.id, statusGroup: 'payment',
+            fromStatus: payment.status, toStatus: locked.status, changedBy: userId,
+            metadata: { bankOfferReviewRefunded: review },
+        }, { transaction });
+        return { success: true };
+    });
 };
 
 const markOrderPaid = async ({ orderId, provider, transactionId, metadata = {}, transaction = null }) => {
@@ -920,6 +1044,9 @@ const markOrderPaid = async ({ orderId, provider, transactionId, metadata = {}, 
             transaction: t,
             lock: t.LOCK.UPDATE,
         });
+        if (payment?.metadata?.bankOfferReview) {
+            throw new AppError('PAYMENT_REVIEW', 409, 'A captured payment is under review for this order.');
+        }
         const paymentAttemptExpired = Boolean(payment?.expiresAt && new Date(payment.expiresAt).getTime() <= Date.now());
         const previousPaymentStatus = payment?.status;
         const paymentWasAlreadyPaid = previousPaymentStatus === 'paid_online';
@@ -963,6 +1090,7 @@ const markOrderPaid = async ({ orderId, provider, transactionId, metadata = {}, 
             } : null;
             await payment.update({
                 status: 'paid_online',
+                ...(metadata.bankOffer ? { amount: metadata.bankOffer.capturedPaise / 100 } : {}),
                 expiresAt: null,
                 transactionId: transactionId || payment.transactionId,
                 metadata: {
@@ -1066,7 +1194,7 @@ const markOrderPaid = async ({ orderId, provider, transactionId, metadata = {}, 
                 orderNumber: lockedOrder.orderNumber,
                 orderDate: lockedOrder.createdAt,
                 paymentMethod: lockedOrder.paymentMethod,
-                total: lockedOrder.total,
+                total: metadata.bankOffer ? metadata.bankOffer.capturedPaise / 100 : lockedOrder.total,
                 userId: lockedOrder.userId,
             };
         }
@@ -1378,11 +1506,12 @@ const handleWebhook = async (rawOrParsedBody, signature) => {
     }
 
     let capturedOrderId = null;
+    let captureMetadata = {};
     let failedOrderId = null;
     if (event === 'payment.captured') {
         try {
             const razorpay = await getRazorpayClient();
-            const providerPayment = await razorpay.payments.fetch(paymentId);
+            let providerPayment = await razorpay.payments.fetch(paymentId);
             if (String(providerPayment?.status || '').toLowerCase() !== 'captured') {
                 throw new AppError('PAYMENT_ERROR', 400, 'Razorpay has not confirmed this payment as captured');
             }
@@ -1405,10 +1534,19 @@ const handleWebhook = async (rawOrParsedBody, signature) => {
             if (!knownProviderOrderIds.includes(providerPayment.order_id)) {
                 throw new AppError('PAYMENT_ERROR', 400, 'Razorpay provider order is not a recorded attempt for this checkout');
             }
-            validateRazorpayPayment(providerPayment, { order, payment, expectedOrderId: providerPayment.order_id });
             if (String(noteOrderId) !== String(order.id)) {
                 throw new AppError('PAYMENT_ERROR', 400, 'Razorpay webhook order reference does not match this payment');
             }
+            const expectedOrderId = providerPayment.order_id;
+            if (payment.metadata?.bankOfferAttempts?.[expectedOrderId]) {
+                providerPayment = await fetchRazorpayPayment(razorpay, paymentId, true);
+            }
+            if (providerPayment?.id !== paymentId) {
+                throw new AppError('PAYMENT_ERROR', 400, 'Razorpay payment ID does not match the webhook');
+            }
+            const evidence = await verifyRazorpayCapture(providerPayment, { order, payment, expectedOrderId });
+            if (evidence.review) return { received: true, paymentReview: true };
+            captureMetadata = evidence.metadata;
             capturedOrderId = order.id;
         } catch (err) {
             if (err instanceof AppError) throw err;
@@ -1436,7 +1574,7 @@ const handleWebhook = async (rawOrParsedBody, signature) => {
                 orderId: capturedOrderId,
                 provider: 'razorpay',
                 transactionId: paymentEntity.id,
-                metadata: { webhookEvent: event },
+                metadata: { webhookEvent: event, ...captureMetadata },
                 transaction,
             });
         } else if (failedOrderId) {
@@ -1463,6 +1601,9 @@ const markPaymentFailed = async ({ orderId, provider, reason, transaction = null
         }
         const payment = await Payment.findOne({ where: { orderId, provider }, transaction: t, lock: t.LOCK.UPDATE });
         if (!payment) throw new AppError('NOT_FOUND', 404, 'Payment record not found');
+        if (payment.metadata?.bankOfferReview) {
+            throw new AppError('PAYMENT_REVIEW', 409, 'A captured payment is under review for this order.');
+        }
         if (['paid_online', 'paid_cod', 'refunded'].includes(payment.status)) {
             throw new AppError('VALIDATION_ERROR', 400, `Cannot fail a ${payment.status} payment`);
         }
@@ -1883,4 +2024,4 @@ const saveGatewayCredentials = async (gatewayId, credentials, actingUserId) => {
     return { success: true, gateway: gatewayId };
 };
 
-module.exports = { verifyRazorpayPayment, getCredential, getRazorpayClient, createOrder, verifyPayment, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, markPaymentFailed, markOrderPaid, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials, initiateProviderRefund, fetchProviderRefundStatus };
+module.exports = { verifyRazorpayPayment, getCredential, getRazorpayClient, createOrder, verifyPayment, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, markPaymentFailed, markOrderPaid, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials, initiateProviderRefund, fetchProviderRefundStatus, resolveBankOfferReview };

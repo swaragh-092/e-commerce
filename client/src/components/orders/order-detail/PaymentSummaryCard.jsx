@@ -1,4 +1,4 @@
-import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
 import CreditCardOutlinedIcon from '@mui/icons-material/CreditCardOutlined';
 import {
   getPaymentStatusColor,
@@ -27,11 +27,15 @@ const PaymentSummaryCard = ({
     ? codCollectedAmount
     : Number(payment?.amount || order.total || 0);
   const codDueAmount = Math.max(Number(order.total || 0) - codCollectedAmount, 0);
+  const bankOffer = payment?.metadata?.bankOffer;
 
   return (
     <Paper elevation={0} sx={sxCard}>
       <SectionLabel icon={CreditCardOutlinedIcon}>Payment</SectionLabel>
       <Stack spacing={1.25}>
+        {payment?.metadata?.bankOfferReview && (
+          <Alert severity="info">Your captured payment is under review. Please do not pay again.</Alert>
+        )}
         {[
         { label: 'Method', value: order.paymentMethod || 'Visa •••• 4291' },
         {
@@ -46,6 +50,10 @@ const PaymentSummaryCard = ({
           ),
         },
         { label: 'Transaction ID', value: payment?.transactionId || '—', mono: true },
+        ...(bankOffer ? [{ label: 'Bank offer', value: bankOffer.id }] : []),
+        ...(bankOffer?.discountPaise > 0 ? [{
+          label: 'Bank offer savings', value: formatPrice(bankOffer.discountPaise / 100),
+        }] : []),
         {
           label: payment?.status === 'refunded'
             ? 'Refunded'

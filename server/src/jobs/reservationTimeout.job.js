@@ -14,6 +14,7 @@ const expireOrderReservation = async (orderId, cutoff) => sequelize.transaction(
   if (!order || order.status !== 'pending_payment' || order.inventoryReleasedAt || new Date(order.createdAt) >= cutoff) return false;
 
   const payment = await Payment.findOne({ where: { orderId: order.id }, transaction, lock: Transaction.LOCK.UPDATE });
+  if (payment?.metadata?.bankOfferReview) return false;
   if (payment && ['paid_online', 'paid_cod', 'refunded', 'partially_refunded'].includes(payment.status)) return false;
   const attemptStartedAt = payment?.status === 'payment_failed'
     ? Date.parse(payment.metadata?.failedAt || '')

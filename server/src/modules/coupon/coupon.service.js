@@ -19,7 +19,7 @@ const AppError = require('../../utils/AppError');
 const AuditService = require('../audit/audit.service');
 const { getPagination } = require('../../utils/pagination');
 const { ACTIONS, ENTITIES, MAX_CHECKOUT_COUPONS } = require('../../config/constants');
-const { getEffectivePrice, getVariantUnitPrice, isSaleActive, resolveSaleLabel } = require('../product/product.pricing');
+const { getEffectivePrice, getVariantPricing, isSaleActive, resolveSaleLabel } = require('../product/product.pricing');
 const { getSaleLabels } = require('../settings/saleLabel.service');
 const { loadBuyNowItem } = require('../order/buyNowItem');
 const { isGuestSessionId } = require('../../utils/guestSession');
@@ -567,9 +567,11 @@ const mapCartLine = (item, labelPresets = []) => {
         plainProduct.saleLabelResolved = resolveSaleLabel(plainProduct.saleLabel, labelPresets);
     }
 
-    const rawUnitPrice = item.unitPrice !== undefined && Number.isFinite(Number(item.unitPrice))
-        ? Number(item.unitPrice)
-        : getVariantUnitPrice(plainProduct, item.variant);
+    const pricing = getVariantPricing(plainProduct, item.variant);
+    const quotedUnitPrice = item.currentPrice ?? item.unitPrice;
+    const rawUnitPrice = quotedUnitPrice !== undefined && Number.isFinite(Number(quotedUnitPrice))
+        ? Number(quotedUnitPrice)
+        : pricing.unitPrice;
     const unitPrice = Number.isFinite(Number(rawUnitPrice)) ? Number(rawUnitPrice) : 0;
     const quantity = Number(item.quantity || 0);
     const rawLineSubtotal = item.lineSubtotal !== undefined && Number.isFinite(Number(item.lineSubtotal))
@@ -586,7 +588,8 @@ const mapCartLine = (item, labelPresets = []) => {
         quantity,
         unitPrice,
         lineSubtotal,
-        isSaleItem: plainProduct.isSaleActive !== undefined ? Boolean(plainProduct.isSaleActive) : isSaleActive(plainProduct),
+        isSaleItem: item.isSaleItem ?? (Boolean(plainProduct.isSaleActive ?? isSaleActive(plainProduct))
+            || (Boolean(item.variant) && pricing.savingsAmount > 0)),
     };
 };
 

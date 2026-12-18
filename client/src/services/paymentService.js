@@ -19,6 +19,12 @@ export const getPaymentGateways = () => api.get('/payments/gateways');
 export const configurePaymentGateway = (gatewayId, payload) =>
   api.post(`/payments/gateways/${gatewayId}/configure`, payload);
 
+export const getBankOffers = (gatewayId) => api.get(`/payments/gateways/${gatewayId}/bank-offers`);
+
+export const saveBankOffer = (gatewayId, offer) => api.put(`/payments/gateways/${gatewayId}/bank-offers`, offer);
+
+export const confirmBankOfferReviewRefund = (orderId) => api.post(`/payments/bank-offer-review/${orderId}/confirm-refund`);
+
 const paymentService = {
   createOrder: createPaymentOrder,
   createGuestGiftPayment: (orderId) => api.post('/gift-cards/guest-payment', { orderId }),

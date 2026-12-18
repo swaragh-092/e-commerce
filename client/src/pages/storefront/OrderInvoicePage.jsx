@@ -9,6 +9,7 @@ import { SettingsContext } from '../../context/ThemeContext';
 import OrderItemVariantLabel from '../../components/orders/order-detail/OrderItemVariantLabel';
 import { getOrderPaymentMethodLabel, getTaxRows } from '../../components/orders/order-detail/orderDetailUtils';
 import { formatDateOnly } from '../../utils/dates';
+import BankOfferReceipt from '../../components/orders/BankOfferReceipt';
 
 const StorefrontOrderInvoicePage = () => {
   const { id } = useParams();
@@ -251,6 +252,7 @@ const StorefrontOrderInvoicePage = () => {
               <Typography variant="h6" fontWeight={700}>Total</Typography>
               <Typography variant="h6" fontWeight={700}>{formatPrice(order.total || 0)}</Typography>
             </Box>
+            <BankOfferReceipt payment={order.Payment} formatPrice={formatPrice} />
           </Box>
         </Box>
 

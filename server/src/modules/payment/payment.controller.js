@@ -1,5 +1,6 @@
 'use strict';
 const PaymentService = require('./payment.service');
+const BankOfferService = require('./bankOffer.service');
 const AppError = require('../../utils/AppError');
 const { success } = require('../../utils/response');
 
@@ -97,4 +98,25 @@ const saveGatewayCredentials = async (req, res, next) => {
     } catch (err) { next(err); }
 };
 
-module.exports = { createOrder, verifyPayment, markFailed, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials };
+const listBankOffers = async (req, res, next) => {
+    try {
+        return success(res, await BankOfferService.list(req.params.id));
+    } catch (err) { next(err); }
+};
+
+const saveBankOffer = async (req, res, next) => {
+    try {
+        if (req.params.id === 'razorpay' && !/^offer_[A-Za-z0-9]+$/.test(req.validated.offerId)) {
+            throw new AppError('VALIDATION_ERROR', 400, 'Enter a Razorpay offer ID that starts with offer_.');
+        }
+        return success(res, await BankOfferService.save(req.params.id, req.validated, req.user.id));
+    } catch (err) { next(err); }
+};
+
+const resolveBankOfferReview = async (req, res, next) => {
+    try {
+        return success(res, await PaymentService.resolveBankOfferReview(req.params.orderId, req.user.id));
+    } catch (err) { next(err); }
+};
+
+module.exports = { createOrder, verifyPayment, markFailed, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials, listBankOffers, saveBankOffer, resolveBankOfferReview };

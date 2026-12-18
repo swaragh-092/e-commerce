@@ -82,7 +82,7 @@ const PAYMENT_METHOD_NAMES = require('../../../../shared/payment-method-names.js
 const shippingPhone = require('../../../../shared/shipping-phone.json');
 const shippingMobilePattern = new RegExp(shippingPhone.mobilePattern);
 const shippingPhoneCharacters = new RegExp(shippingPhone.allowedCharactersPattern);
-const { getVariantUnitPrice, resolveSaleLabel, isSaleActive } = require('../product/product.pricing');
+const { getVariantPricing, resolveSaleLabel, isSaleActive } = require('../product/product.pricing');
 const { getSaleLabels } = require('../settings/saleLabel.service');
 const productComboService = require('../product/productCombo.service');
 const {
@@ -1101,7 +1101,9 @@ const createRefundRecord = async ({
 
     const orderTotal = money(order.total);
     const nextTotalRefunded = money(refundedAmount + refundAmount);
-    const fullRefundBasis = orderTotal > 0 ? orderTotal : capturedAmount;
+    const fullRefundBasis = payment.metadata?.bankOffer?.discountPaise > 0
+        ? capturedAmount
+        : orderTotal > 0 ? orderTotal : capturedAmount;
     const isFullOrderRefund = fullRefundBasis > 0 && nextTotalRefunded >= fullRefundBasis;
     const scopedRefundBasis = money(refundScopeAmount || refundAmount);
     const refundStatus = scopedRefundBasis > 0 && refundAmount >= scopedRefundBasis ? 'refunded' : 'partially_refunded';
@@ -1401,7 +1403,8 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
                 plainCurrentProduct.saleLabelResolved = resolveSaleLabel(plainCurrentProduct.saleLabel, labelPresets);
             }
             
-            let currentPrice = getVariantUnitPrice(plainCurrentProduct, null);
+            const pricingTime = new Date();
+            let pricing = getVariantPricing(plainCurrentProduct, null, pricingTime);
 
             if (item.variantId) {
                 const currentVariant = await ProductVariant.findOne({
@@ -1413,7 +1416,7 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
                     throw new AppError('VALIDATION_ERROR', 400, `The selected option for "${product.name}" is no longer available.`);
                 }
 
-                currentPrice = getVariantUnitPrice(plainCurrentProduct, currentVariant);
+                pricing = getVariantPricing(plainCurrentProduct, currentVariant, pricingTime);
                 item.variant = currentVariant;
             } else {
                 const activeVariantCount = await ProductVariant.count({
@@ -1432,8 +1435,9 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
                 throw new AppError('PRODUCT_NOT_READY', 400, `Set a price for "${product.name}" before checkout.`);
             }
 
-            subtotal += currentPrice * item.quantity;
-            item.currentPrice = currentPrice;
+            subtotal += pricing.unitPrice * item.quantity;
+            item.currentPrice = pricing.unitPrice;
+            item.isSaleItem = pricing.savingsAmount > 0 || isSaleActive(plainCurrentProduct, pricingTime);
             item.digitalAssetId = await DigitalDownloadService.findCheckoutAsset(currentProduct, item.variantId, t, { sandboxDownload });
             if (sandboxDownload && !item.digitalAssetId) {
                 throw new AppError('DIGITAL_FILE_REQUIRED', 422, 'Choose a draft download with a scanned file.');
@@ -1515,11 +1519,6 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
 
         let totalTax = 0;
         const itemTaxBreakdowns = [];
-        const checkSaleItem = (prod) => {
-            const plain = prod?.get ? prod.get({ plain: true }) : prod;
-            return plain?.isSaleActive !== undefined ? Boolean(plain.isSaleActive) : isSaleActive(plain);
-        };
-
         for (const item of checkoutItems) {
             const effectiveTax = TaxService.getEffectiveTax(item.currentProduct, settingsMap);
             const itemSubtotal = item.currentPrice * item.quantity;
@@ -1534,7 +1533,7 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
                     productId: item.productId,
                     brandId: item.currentProduct.brandId || item.currentProduct.brand?.id,
                     categoryIds: Array.isArray(item.currentProduct.categories) ? item.currentProduct.categories.map((c) => c.id) : [],
-                    isSaleItem: checkSaleItem(item.currentProduct),
+                    isSaleItem: item.isSaleItem,
                 }) : true;
                 if (isEligible) {
                     const eligibleSubtotal = checkoutItems.reduce((sum, ci) => {
@@ -1542,7 +1541,7 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
                             productId: ci.productId,
                             brandId: ci.currentProduct.brandId || ci.currentProduct.brand?.id,
                             categoryIds: Array.isArray(ci.currentProduct.categories) ? ci.currentProduct.categories.map((c) => c.id) : [],
-                            isSaleItem: checkSaleItem(ci.currentProduct),
+                            isSaleItem: ci.isSaleItem,
                         }) : true;
                         return match ? sum + (ci.currentPrice * ci.quantity) : sum;
                     }, 0);
@@ -1781,6 +1780,7 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
                     ...Object.fromEntries(Object.entries(item.variant?.toJSON?.() ?? item.variant ?? {})
                         .filter(([key]) => key !== 'costPrice')),
                     ...(item.currentProduct?.unit ? { unit: item.currentProduct.unit } : {}),
+                    isSaleItem: item.isSaleItem,
                 },
                 quantity: item.quantity,
                 total: item.currentPrice * item.quantity,
@@ -2359,6 +2359,12 @@ const getOrderById = async (id, userId, isAdmin, guestSessionId = null) => {
                 shipment.setDataValue('operationError', operation.lastError || null);
             }
         }
+    } else if (order.Payment?.metadata?.bankOfferAttempts || order.Payment?.metadata?.bankOfferReview) {
+        const { bankOfferAttempts, bankOfferReview, ...metadata } = order.Payment.metadata;
+        order.Payment.setDataValue('metadata', {
+            ...metadata,
+            ...(bankOfferReview ? { bankOfferReview: true } : {}),
+        });
     }
     return order;
 };
@@ -3140,6 +3146,9 @@ const updateStatus = async (id, status, actingUserId, auditContext = null, cance
             transaction: t,
             lock: Transaction.LOCK.UPDATE,
         });
+        if (payment?.metadata?.bankOfferReview) {
+            throw new AppError('PAYMENT_REVIEW', 409, 'Resolve the captured payment review before changing this order status.');
+        }
         const derivedShippingStatus = await syncOrderShippingStatus(order, t, actingUserId);
         if (status === 'closed' && !canCloseOrder({ order, payment, orderShippingStatus: derivedShippingStatus })) {
             throw new AppError(
@@ -4046,6 +4055,9 @@ const processRefund = async (orderId, payload, actingUserId, isAdmin, auditConte
                 throw new AppError('VALIDATION_ERROR', 400, 'Cannot refund before pickup or return completion');
             }
             const returnItemAmount = getReturnRequestItemAmount(returnRequest, order);
+            if (payment.metadata?.bankOffer?.discountPaise > 0 && refundAmount == null) {
+                throw new AppError('VALIDATION_ERROR', 400, 'Enter the verified refund amount for this bank-offer return.');
+            }
             const returnRefundExposure = await getRefundExposureForReturn(returnRequest.id, t);
             const remainingReturnRefundable = money(Math.max(returnItemAmount - returnRefundExposure, 0));
             if (remainingReturnRefundable <= 0) {

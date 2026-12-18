@@ -27,4 +27,14 @@ const codConfirmSchema = Joi.object({
     amount: Joi.number().positive().precision(2).optional(),
 });
 
-module.exports = { createOrderSchema, gatewayIdParamSchema, verifyPaymentSchema, markFailedSchema, codConfirmSchema };
+const bankOfferProviderSchema = Joi.object({ id: Joi.string().valid('razorpay', 'cashfree').required() });
+const bankOfferSchema = Joi.object({
+    offerId: Joi.string().trim().pattern(/^[A-Za-z0-9_-]{1,100}$/).required(),
+    mode: Joi.string().valid('test', 'live').required(),
+    type: Joi.string().valid('instant_discount', 'cashback', 'no_cost_emi').required(),
+    enabled: Joi.boolean().strict().default(false),
+    allowWithSaleItems: Joi.boolean().strict().default(false),
+    allowWithStoreCoupons: Joi.boolean().strict().default(false),
+});
+
+module.exports = { createOrderSchema, gatewayIdParamSchema, verifyPaymentSchema, markFailedSchema, codConfirmSchema, bankOfferProviderSchema, bankOfferSchema };

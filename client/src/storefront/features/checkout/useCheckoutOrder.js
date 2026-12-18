@@ -95,6 +95,10 @@ export function useCheckoutOrder({
                     if (!isBuyNowFlow) await clearCart();
                     navigate('/payment/success', { state: { orderId, orderNumber } });
                 } catch (err) {
+                    if (err?.response?.data?.error?.code === 'PAYMENT_REVIEW' && user) {
+                        navigate(`/account/orders/${orderId}`, { replace: true });
+                        return;
+                    }
                     setError(getApiErrorMessage(err, 'Payment verification failed.'));
                     setPlacing(false);
                 }

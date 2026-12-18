@@ -64,6 +64,7 @@ import {
   TableRow,
 } from '@mui/material';
 import AppliedDiscountsSummary from '../../components/orders/AppliedDiscountsSummary';
+import { confirmBankOfferReviewRefund } from '../../services/paymentService';
 import { useAuth } from '../../hooks/useAuth';
 import { PERMISSIONS } from '../../utils/permissions';
 import { onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
@@ -1183,6 +1184,7 @@ const OrderDetailPage = () => {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editForm, setEditForm] = useState({});
   const [savingEdit, setSavingEdit] = useState(false);
+  const [checkingBankOfferRefund, setCheckingBankOfferRefund] = useState(false);
 
   const fetchOrder = async () => {
     try {
@@ -1457,7 +1459,7 @@ const OrderDetailPage = () => {
       return;
     }
     setRefundDialogRequest(returnRequest);
-    setRefundAmount(maxAmount > 0 ? maxAmount.toFixed(2) : '');
+    setRefundAmount(payment?.metadata?.bankOffer?.discountPaise > 0 ? '' : maxAmount.toFixed(2));
     setOfflineRefundReference('');
     setOfflineRefundConfirmed(false);
   };
@@ -1728,6 +1730,32 @@ const OrderDetailPage = () => {
         </Alert>
       )}
 
+      {payment?.metadata?.bankOfferReview && (
+        <Alert
+          severity="error"
+          sx={{ mb: 3 }}
+          action={canRefundOrders && (
+            <Button color="inherit" size="small" disabled={checkingBankOfferRefund} onClick={async () => {
+              setCheckingBankOfferRefund(true);
+              try {
+                await confirmBankOfferReviewRefund(id);
+                await fetchOrder();
+                notify('Razorpay confirmed the full refund.', 'success');
+              } catch (err) {
+                notify(getApiErrorMessage(err, 'The refund could not be verified.'), 'error');
+              } finally {
+                setCheckingBankOfferRefund(false);
+              }
+            }}>
+              Verify refund
+            </Button>
+          )}
+        >
+          Razorpay payment {payment.metadata.bankOfferReview.providerPaymentId} is under review.
+          {' '}{payment.metadata.bankOfferReview.reason}. Review the capture in Razorpay and verify the full refund here.
+        </Alert>
+      )}
+
       {error && (
         <Alert severity="error" sx={{ mb: 3 }}>
           {error}
@@ -1815,6 +1843,11 @@ const OrderDetailPage = () => {
 
             <Box sx={{ mb: appliedDiscounts.length > 0 ? 2 : 0 }}>
               <AppliedDiscountsSummary discounts={appliedDiscounts} formatPrice={formatPrice} showEmpty />
+              {payment?.metadata?.bankOffer && (
+                <Typography variant="body2">
+                  Bank offer {payment.metadata.bankOffer.id}. Charged {formatPrice(payment.amount)}.
+                </Typography>
+              )}
             </Box>
 
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
