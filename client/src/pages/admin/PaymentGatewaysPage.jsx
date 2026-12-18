@@ -21,6 +21,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { useAuth } from '../../hooks/useAuth';
 import { PERMISSIONS } from '../../utils/permissions';
 import { getApiErrorMessage } from '../../utils/apiErrors';
+import BankOffersPanel from '../../components/admin/BankOffersPanel';
 
 // ─── Gateway logos (inline SVG / emoji fallbacks) ───────────────────────────
 const GATEWAY_LOGOS = {
@@ -459,15 +460,17 @@ const PaymentGatewaysPage = () => {
           {/* Gateway cards */}
           <Stack spacing={1.5} sx={{ mb: 3 }}>
             {gateways.map((gw) => (
-              <GatewayCard
-                key={gw.id}
-                gateway={gw}
-                paymentSettings={paymentSettings}
-                onToggle={canManage ? handleToggle : () => notify('No permission.', 'error')}
-                onConfigure={canManage ? setConfiguring : () => notify('No permission.', 'error')}
-                togglingId={togglingId}
-                canManage={canManage}
-              />
+              <Stack key={gw.id} spacing={1}>
+                <GatewayCard
+                  gateway={gw}
+                  paymentSettings={paymentSettings}
+                  onToggle={canManage ? handleToggle : () => notify('No permission.', 'error')}
+                  onConfigure={canManage ? setConfiguring : () => notify('No permission.', 'error')}
+                  togglingId={togglingId}
+                  canManage={canManage}
+                />
+                {['razorpay', 'cashfree'].includes(gw.id) && <BankOffersPanel gateway={gw} canManage={canManage} />}
+              </Stack>
             ))}
           </Stack>
 

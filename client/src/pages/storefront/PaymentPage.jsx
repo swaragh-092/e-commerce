@@ -136,6 +136,10 @@ const PaymentPage = () => {
                         fetchCart();
                         navigate('/payment/success', { state: { orderId, orderNumber: order?.orderNumber } });
                     } catch (err) {
+                        if (err?.response?.data?.error?.code === 'PAYMENT_REVIEW' && order?.userId) {
+                            navigate(`/account/orders/${orderId}`, { replace: true });
+                            return;
+                        }
                         setError(getApiErrorMessage(err, 'Payment verification failed.'));
                         setProcessing(false);
                     }

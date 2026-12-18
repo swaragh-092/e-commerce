@@ -4,7 +4,7 @@ const paymentController = require('./payment.controller');
 const { authenticate } = require('../../middleware/auth.middleware');
 const { authorizePermissions } = require('../../middleware/role.middleware');
 const { validate } = require('../../middleware/validate.middleware');
-const { createOrderSchema, gatewayIdParamSchema, verifyPaymentSchema, markFailedSchema, codConfirmSchema } = require('./payment.validation');
+const { createOrderSchema, gatewayIdParamSchema, verifyPaymentSchema, markFailedSchema, codConfirmSchema, bankOfferProviderSchema, bankOfferSchema } = require('./payment.validation');
 const { PERMISSIONS } = require('../../config/permissions');
 const { orderIdParamSchema } = require('../../utils/common.validation');
 
@@ -29,11 +29,14 @@ router.post('/fail/:orderId', featureGate('payments'), authenticate, authorizePe
 
 // Admin: confirm cash was collected for a COD order (accessible in catalog mode / when payments is disabled to process past orders)
 router.post('/cod/confirm/:orderId', authenticate, authorizePermissions(PERMISSIONS.ORDERS_UPDATE_STATUS), validate(orderIdParamSchema, 'params'), validate(codConfirmSchema), paymentController.confirmCodPayment);
+router.post('/bank-offer-review/:orderId/confirm-refund', authenticate, authorizePermissions(PERMISSIONS.ORDERS_REFUND), validate(orderIdParamSchema, 'params'), paymentController.resolveBankOfferReview);
 
 
 // Admin: gateway manager — list statuses + save credentials
 router.get('/gateways', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_READ), paymentController.getGatewayStatuses);
 router.post('/gateways/:id/configure', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_MANAGE), validate(gatewayIdParamSchema, 'params'), paymentController.saveGatewayCredentials);
+router.get('/gateways/:id/bank-offers', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_READ), validate(bankOfferProviderSchema, 'params'), paymentController.listBankOffers);
+router.put('/gateways/:id/bank-offers', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_MANAGE), validate(bankOfferProviderSchema, 'params'), validate(bankOfferSchema), paymentController.saveBankOffer);
 
 
 module.exports = router;

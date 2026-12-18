@@ -1,4 +1,43 @@
-import { describe, it, expect } from 'vitest';
+import { createRequire } from 'node:module';
+import { describe, it, expect, vi } from 'vitest';
+
+describe('Coupon sale exclusions', () => {
+    it.each([
+        { excludeSaleItems: true, expectedDiscount: 10, expectedLines: { 'shirt:regular': 10 } },
+        { excludeSaleItems: false, expectedDiscount: 18, expectedLines: { 'shirt:regular': 10, 'shirt:discounted': 8 } },
+    ])('applies the coupon to eligible variants when excludeSaleItems is $excludeSaleItems', async ({
+        excludeSaleItems, expectedDiscount, expectedLines,
+    }) => {
+        const require = createRequire(import.meta.url);
+        const { Coupon, Setting } = require('../../src/modules');
+        const SettingsService = require('../../src/modules/settings/settings.service');
+        const CouponService = require('../../src/modules/coupon/coupon.service');
+        const product = { id: 'shirt', price: 100 };
+        const cartItems = [
+            { product, quantity: 1, variant: { id: 'regular', price: 100 } },
+            { product, quantity: 1, variant: { id: 'discounted', price: 100, variantDiscountPercent: '20.00' } },
+        ];
+        const features = vi.spyOn(SettingsService, 'getFeatures').mockResolvedValue({ features: { coupons: true } });
+        const settings = vi.spyOn(Setting, 'findOne').mockResolvedValue(null);
+        const findCoupon = vi.spyOn(Coupon, 'findOne').mockResolvedValue({
+            id: 'save10',
+            code: 'SAVE10',
+            type: 'percentage',
+            value: 10,
+            isActive: true,
+            excludeSaleItems,
+        });
+        const findAutoCoupons = vi.spyOn(Coupon, 'findAll').mockResolvedValue([]);
+
+        try {
+            const result = await CouponService.resolveCoupons(['SAVE10'], null, { cartItems });
+            expect(result.orderDiscount).toBe(expectedDiscount);
+            expect(result.lineDiscounts).toEqual(expectedLines);
+        } finally {
+            [features, settings, findCoupon, findAutoCoupons].forEach((mock) => mock.mockRestore());
+        }
+    });
+});
 
 // We run the tests against pure functions extracted during the coupon service refactoring.
 // In a full test suite, we'd mock the DB, but testing the logic pure-functions is 80% of the value.

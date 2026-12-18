@@ -113,7 +113,8 @@ const OrderDetailPage = () => {
   const paymentSettled = PAYMENT_SETTLED_STATUSES.includes(payment?.status);
   const { isCancelable } = useOrderStatusTransitions(order?.status);
   const isPendingOnlinePayment = order?.status === 'pending_payment' && order?.paymentMethod !== 'cod';
-  const canRetryPayment = isPendingOnlinePayment && RETRYABLE_PAYMENT_STATUSES.includes(payment?.status);
+  const canRetryPayment = isPendingOnlinePayment && !payment?.metadata?.bankOfferReview
+    && RETRYABLE_PAYMENT_STATUSES.includes(payment?.status);
   const isOrderOwner = Boolean(user?.id) && order?.userId === user.id;
   const customerDisplayStatus = getCustomerOrderDisplayStatus(order || {});
   const cancellationReason = getOrderCancellationReason(order);
