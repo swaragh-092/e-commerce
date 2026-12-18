@@ -153,6 +153,13 @@ export const getFormControlSx = (style = {}) => {
   };
 };
 
+export const variantLabelChipSx = {
+  height: 'auto',
+  minHeight: 24,
+  borderRadius: '10px',
+  '& .MuiChip-label': { whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.35, py: 0.25 },
+};
+
 export const getBadgeChipProps = (style = {}) => ({
   size: style.size === 'medium' ? 'medium' : 'small',
   variant: style.variant === 'outline' ? 'outlined' : 'filled',

@@ -155,6 +155,15 @@ describe('product attribute removal and variant dependencies', () => {
 });
 
 describe('product attribute drag order', () => {
+  it('keeps the reorderable lists in one keyboard-scrollable area below the add button', () => {
+    render(<Harness />);
+    const region = screen.getByRole('region', { name: 'Product attributes' });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveStyle({ overflow: 'auto', maxHeight: 'min(65vh, 42rem)' });
+    expect(region).toContainElement(screen.getByRole('list', { name: 'Product attribute order' }));
+    expect(region).toContainElement(screen.getByRole('list', { name: 'Color value order' }));
+    expect(region).not.toContainElement(screen.getByRole('button', { name: 'Add attribute' }));
+  });
   it('moves complete attribute groups and saves their value assignments atomically', async () => {
     render(<Harness />);
     await drop('ATTRIBUTE', 'product-attributes', 1, 0);

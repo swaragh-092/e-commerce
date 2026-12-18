@@ -31,6 +31,31 @@ function renderProductPage(slug, settings = {}) {
 }
 
 describe('product profile details', () => {
+  it('wraps the selected options and arranges editorial variant groups in a responsive grid', async () => {
+    const options = ['Colour', 'RAM', 'Storage'].map(name => ({
+      attribute: { id: name, name, displayType: 'button' },
+      value: { id: name, value: `Selected ${name}` },
+    }));
+    getProduct.mockResolvedValue({ data: { product: {
+      id: 'phone', slug: 'phone', name: 'Mobile phone', type: 'variable',
+      variants: [{ id: 'model', stockQty: 1, price: 24999, options }],
+    } } });
+    renderProductPage('phone', { storefrontDesign: { document: {
+      schemaVersion: 1, routes: { product: 'profile' },
+      templates: { profile: { route: 'product', blocks: [
+        { id: 'summary', type: 'product-summary' },
+        { id: 'purchase', type: 'product-purchase', props: { purchaseStyle: 'editorial' } },
+      ] } },
+    } } });
+    const label = await screen.findByText(/^Selected: Colour:/);
+    expect(getComputedStyle(label).overflowWrap).toBe('anywhere');
+    expect(label.closest('.MuiChip-root')).toHaveStyle({ height: 'auto' });
+    const groups = screen.getAllByRole('radiogroup');
+    expect(groups).toHaveLength(3);
+    expect(groups[0].parentElement.parentElement).toHaveStyle({ display: 'grid' });
+    expect(screen.getByRole('button', { name: /Storage, Selected Storage/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('displays each characteristic once, including those after the first six', async () => {
     const characteristics = [
       ['Plant Habit', 'Vigorous'],

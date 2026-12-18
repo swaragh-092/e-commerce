@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { Alert, Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { getVariantOptionLabel } from '../../utils/variantOptions';
+import VariantScrollRegion from './VariantScrollRegion';
+
+const VISIBLE_STOCK_ROWS = 10;
+const STOCK_HEADER_HEIGHT = 40;
+const STOCK_ROW_HEIGHT = 44;
 
 const qty = (value) => Math.max(Number(value) || 0, 0);
 
@@ -30,28 +35,32 @@ export default function InventoryStockSummary({ quantity, reservedQty, variants 
         <Box sx={{ mt: 2 }}>
           <Typography variant="subtitle2">Stock by variant / SKU</Typography>
           <Typography variant="caption" color="text.secondary">Compare the dashboard alert with its matching SKU below.</Typography>
-          <Box sx={{ overflowX: 'auto' }}>
-            <Table size="small" aria-label="Variant inventory stock">
-              <TableHead><TableRow>
+          <VariantScrollRegion label="Stock by variant / SKU"
+            maxHeight={`min(75vh, ${STOCK_HEADER_HEIGHT + VISIBLE_STOCK_ROWS * STOCK_ROW_HEIGHT}px)`}>
+            <Table size="small" stickyHeader aria-label="Variant inventory stock">
+              <TableHead><TableRow sx={{ height: STOCK_HEADER_HEIGHT }}>
                 <TableCell>Variant / SKU</TableCell><TableCell align="right">On hand</TableCell><TableCell align="right">Reserved</TableCell><TableCell align="right">Available</TableCell>
               </TableRow></TableHead>
               <TableBody>{variants.map((variant, index) => {
                 const disabled = variant.isActive === false;
                 const rowAvailable = disabled ? 0 : Math.max(qty(variant.stockQty) - qty(variant.reservedQty), 0);
                 const selected = Boolean(selectedVariantId && variant.id === selectedVariantId);
+                const optionLabel = getVariantOptionLabel(variant);
                 return (
-                  <TableRow key={variant.id || variant.sku || index} selected={selected} aria-selected={selected} ref={selected ? selectedRowRef : null}>
-                    <TableCell sx={{ overflowWrap: 'anywhere', minWidth: 130 }}>
-                      <Typography variant="body2">{variant.sku || 'SKU not assigned'}</Typography>
-                      {getVariantOptionLabel(variant) && <Typography variant="caption" display="block">{getVariantOptionLabel(variant)}</Typography>}
-                      <Typography variant="caption" display="block" color="text.secondary">{disabled ? 'Disabled' : 'Active'}{variant._dirty ? ' · Unsaved' : ''}{selected ? ' · Selected from inventory alert' : ''}</Typography>
+                  <TableRow key={variant.id || variant.sku || index} sx={{ height: STOCK_ROW_HEIGHT }} selected={selected} aria-selected={selected} ref={selected ? selectedRowRef : null}>
+                    <TableCell sx={{ overflowWrap: 'anywhere', minWidth: 130, py: 0.5 }}>
+                      <Typography variant="body2" lineHeight={1.3}>{variant.sku || 'SKU not assigned'}</Typography>
+                      <Typography variant="caption" display="block" lineHeight={1.3}>
+                        {optionLabel && `${optionLabel} · `}
+                        <Box component="span" color="text.secondary">{disabled ? 'Disabled' : 'Active'}{variant._dirty ? ' · Unsaved' : ''}{selected ? ' · Selected from inventory alert' : ''}</Box>
+                      </Typography>
                     </TableCell>
                     <TableCell align="right">{qty(variant.stockQty)}</TableCell><TableCell align="right">{qty(variant.reservedQty)}</TableCell><TableCell align="right">{rowAvailable}</TableCell>
                   </TableRow>
                 );
               })}</TableBody>
             </Table>
-          </Box>
+          </VariantScrollRegion>
         </Box>
       )}
       {inactive.length > 0 && <Typography variant="caption" color="text.secondary" display="block">Disabled variants: {total(inactive, 'stockQty')} on hand, {total(inactive, 'reservedQty')} reserved. Kept for existing orders; excluded from sale and stock alerts.</Typography>}

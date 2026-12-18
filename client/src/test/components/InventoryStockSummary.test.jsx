@@ -4,6 +4,21 @@ import { describe, expect, it } from 'vitest';
 import InventoryStockSummary from '../../components/admin/InventoryStockSummary';
 
 describe('inventory stock breakdown', () => {
+  it('keeps all SKUs in a keyboard-scrollable table capped at ten rows plus the sticky header', () => {
+    const variants = Array.from({ length: 11 }, (_, index) => ({
+      sku: `SKU-${index + 1}`, optionLabel: `Size: ${index + 1}`, stockQty: 1,
+    }));
+    render(<InventoryStockSummary tracksVariants enabled published variants={variants} />);
+    const region = screen.getByRole('region', { name: 'Stock by variant / SKU' });
+    const [header, ...rows] = within(region).getAllByRole('row');
+    const height = (row) => parseFloat(getComputedStyle(row).height);
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(region).toHaveStyle({ overflow: 'auto', maxHeight: `min(75vh, ${height(header) + 10 * height(rows[0])}px)` });
+    expect(within(header).getByRole('columnheader', { name: 'Variant / SKU' })).toHaveStyle({ position: 'sticky' });
+    expect(rows).toHaveLength(11);
+    expect(rows[10]).toHaveTextContent('SKU-11');
+    expect(rows[10]).toHaveTextContent('Size: 11 · Active');
+  });
   it('shows the warned SKU separately from the combined product total', () => {
     render(<InventoryStockSummary tracksVariants enabled published selectedVariantId="warned" variants={[
       { id: 'warned', sku: 'iga-FRUITs-WEIGHTs', stockQty: 22, reservedQty: 19 },

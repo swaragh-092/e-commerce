@@ -50,7 +50,7 @@ import { parseSchemaOverride } from '../../utils/seo/schemaOverride';
 import { useStorefrontSeo } from '../../components/common/SeoContext';
 import { resolveCanonicalUrl } from '../../utils/seo/formatSeoTitle';
 import { getProductShareImage } from '../../utils/seo/productShareImage';
-import { getBadgeChipProps } from '../../utils/componentStyles';
+import { getBadgeChipProps, variantLabelChipSx } from '../../utils/componentStyles';
 import StorefrontButton from '../../components/storefront/StorefrontButton';
 import { formatDownloadFile } from '../../utils/formatFileSize';
 
@@ -406,7 +406,7 @@ const ProductDetailPage = () => {
 
     const content = {
         title: <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2, mb: 1.5 }}>
-             <Typography variant="h2" component="h1" fontWeight={editorialPurchase ? 600 : 900} sx={{ fontSize: { xs: '2.1rem', md: '2.6rem', lg: '3rem' }, lineHeight: 1.1 }}>
+             <Typography variant="h2" component="h1" fontWeight={editorialPurchase ? 600 : 900} sx={{ fontSize: { xs: '2.1rem', md: '2.6rem', lg: '3rem' }, lineHeight: 1.1, overflowWrap: 'anywhere' }}>
                  {product.name}
              </Typography>
              <Box sx={{ display: 'flex', gap: 1 }}>
@@ -422,7 +422,7 @@ const ProductDetailPage = () => {
               </Box>
           </Box>,
 
-        metadata: <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 2.5 }}>
+        metadata: <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: editorialPurchase ? 0 : 2.5 }}>
              {pp.showStockBadge !== false && (
                  <Chip
                      {...themedChipProps({
@@ -439,12 +439,15 @@ const ProductDetailPage = () => {
                  <Chip {...themedChipProps({ label: `Unit: ${displayUnit}`, variant: "outlined" })} />
              )}
              {selectedVariantLabel && (
-                 <Chip {...themedChipProps({ label: `Selected: ${selectedVariantLabel}`, variant: "outlined" })} />
+                 <Chip {...themedChipProps({
+                     label: `Selected: ${selectedVariantLabel}`, variant: 'outlined',
+                     sx: editorialPurchase && variantLabelChipSx,
+                 })} />
              )}
           </Box>,
 
         price: <>{showPrice && (
-             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 2, mb: 2.5, flexWrap: 'wrap' }}>
+             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 2, mb: editorialPurchase && displayUnit ? 0.5 : 2.5, flexWrap: 'wrap' }}>
                  {hasSale ? (
                      <>
                          <Typography variant="h3" component="div" color="primary" fontWeight={900} sx={{ fontSize: { xs: '2rem', lg: '2.4rem' } }}>{formatPrice(currentPrice)}</Typography>
@@ -536,7 +539,7 @@ const ProductDetailPage = () => {
              </Box>
           )}</>,
 
-        summary: <Typography variant="body1" color="text.secondary" paragraph sx={{ lineHeight: 1.75, mb: 3 }}>
+        summary: (product.shortDescription || !editorialPurchase) && <Typography variant="body1" color="text.secondary" paragraph sx={{ lineHeight: 1.75, mb: editorialPurchase ? 0 : 3, mt: editorialPurchase ? 1.5 : 0 }}>
              {product.shortDescription}
           </Typography>,
 
@@ -544,13 +547,14 @@ const ProductDetailPage = () => {
 
         variants: activeVariants.length > 0 && (
              <VariantSelector
+                 compact={editorialPurchase}
                  variants={activeVariants}
                  selectedVariantId={selectedVariant?.id}
                  onSelect={handleVariantSelect}
              />
           ),
 
-        purchase: <Box sx={{ display: { xs: 'block', md: showStickyPurchasePanel ? 'none' : 'block' }, mb: 4, mt: 3 }}>
+        purchase: <Box sx={{ display: { xs: 'block', md: showStickyPurchasePanel ? 'none' : 'block' }, mb: editorialPurchase ? 0 : 4, mt: editorialPurchase ? 0 : 3 }}>
              {downloadFileInfo}
              {cartMsg && (
                  <Alert severity={cartMsg.type} sx={{ mb: 1 }}>
@@ -782,7 +786,8 @@ const ProductDetailPage = () => {
     );
 
     const renderReviews = (placement) => showReviews && reviewPlacement === placement && (
-        <Box id={reviewSection?.anchorId || undefined} data-store-section={designerPreview ? reviewSection?.id : undefined}>
+        <Box id={reviewSection?.anchorId || undefined} data-store-section={designerPreview ? reviewSection?.id : undefined}
+            className={editorialPurchase && placement === 'details' ? 'editorial-product-reviews' : undefined}>
             <ReviewSection key={product.id} slug={product.slug} section={reviewSection} preview={designerPreview}
                 onVisibleReviewsChange={setVisibleReviews} />
         </Box>
@@ -833,11 +838,11 @@ const ProductDetailPage = () => {
                 {content.title}{content.metadata}{content.summary}
             </>,
             'product-purchase': editorialPurchase
-                ? <Box sx={{ borderTop: '1px solid', borderColor: 'divider', mt: 2, pt: 2 }}>
+                ? <Box>
                     {content['before-options']}
                     {product.type === 'variable' && <Box sx={{ mb: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: '12px',
                         bgcolor: 'var(--editorial-accent-background, #f1f8f7)' }}>
-                        <Typography component="h2" variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>Select your options</Typography>
+                        <Typography component="h2" variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>Select your options</Typography>
                         {content.variants || <Typography variant="body2" color="text.secondary">No product options are currently available. Contact the store for availability.</Typography>}
                     </Box>}
                     {content.price}
@@ -859,7 +864,7 @@ const ProductDetailPage = () => {
             <Box className={editorialPurchase ? 'editorial-product-page' : undefined}>
                 {pageSeo}
                 {(breadcrumbs || editorialPurchase) && <Container maxWidth={false} sx={{
-                    maxWidth: 1288, pt: 1.5, display: 'flex', gap: 1, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap',
+                    maxWidth: editorialPurchase ? 1328 : 1288, pt: 1.5, display: 'flex', gap: 1, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap',
                 }}>
                     {breadcrumbs}
                     {editorialPurchase && <Button component={RouterLink} to={backTo} variant="outlined">← {backLabel}</Button>}

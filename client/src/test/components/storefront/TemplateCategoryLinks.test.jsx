@@ -1,14 +1,30 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
-import TemplateCategoryLinks from '../../../components/storefront/TemplateCategoryLinks';
+import TemplateCategoryLinks, { CatalogueCategoryStrip } from '../../../components/storefront/TemplateCategoryLinks';
 
 vi.mock('../../../context/CategoryContext', () => ({
   useCategories: () => ({ loading: false, categories: [{ slug: 'fruit', name: 'Fruit', children: [
     { slug: 'papaya', name: 'Papaya', icon: '/papaya-icon.webp', image: '/papaya-photo.webp' },
     { slug: 'melon', name: 'Melon' },
+    ...Array.from({ length: 7 }, (_, index) => ({ slug: `fruit-${index}`, name: `Fruit ${index}` })),
+    { name: 'Missing slug' },
   ] }] }),
 }));
+
+it('shows every linked subcategory on the catalogue, including entries past the eighth', () => {
+  render(<MemoryRouter><CatalogueCategoryStrip activeCategory="fruit" /></MemoryRouter>);
+  const links = screen.getAllByRole('link');
+  expect(links).toHaveLength(9);
+  expect(links[0]).toHaveAccessibleName('Papaya');
+  expect(links[8]).toHaveAttribute('href', '/products?category=fruit-6');
+  expect(screen.queryByText('Missing slug')).not.toBeInTheDocument();
+});
+
+it('omits the strip on a leaf category', () => {
+  render(<MemoryRouter><CatalogueCategoryStrip activeCategory="papaya" /></MemoryRouter>);
+  expect(screen.queryByRole('heading', { name: 'Browse seed categories' })).not.toBeInTheDocument();
+});
 
 it('links to the live category filters and uses the catalogue icon before a design fallback', () => {
   render(<MemoryRouter><TemplateCategoryLinks categoryStyle="crop-groups" title="Seed varieties" columns="1"

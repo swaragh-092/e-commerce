@@ -72,7 +72,7 @@ function CropGroups({ title, columns, image, label, url, color, fallbacks, categ
   );
 }
 
-export function CatalogueCategoryStrip({ activeCategory, title = 'Browse seed categories' }) {
+export function CatalogueCategoryStrip({ activeCategory, title = 'Browse seed categories', limit }) {
   const { categories } = useCategories();
   const current = (items) => {
     for (const category of items) {
@@ -82,7 +82,7 @@ export function CatalogueCategoryStrip({ activeCategory, title = 'Browse seed ca
     }
     return null;
   };
-  const rows = (activeCategory ? current(categories)?.children || [] : categories).filter(visibleCategory).slice(0, 8);
+  const rows = (activeCategory ? current(categories)?.children || [] : categories).filter(visibleCategory).slice(0, limit);
   if (!rows.length) return null;
   return (
     <section className="editorial-catalogue-categories">
@@ -100,7 +100,7 @@ export function CatalogueCategoryStrip({ activeCategory, title = 'Browse seed ca
 export default function TemplateCategoryLinks({ title, columns, categoryStyle, image, label, url, color, fallbacks }) {
   const { categories, loading, error } = useCategories();
   if (categoryStyle === 'crop-groups') return <CropGroups {...{ title, columns, image, label, url, color, fallbacks, categories, loading, error }} />;
-  if (categoryStyle === 'compact') return <CatalogueCategoryStrip title={title} />;
+  if (categoryStyle === 'compact') return <CatalogueCategoryStrip title={title} limit={8} />;
   const visible = categories.filter(({ slug }) => Boolean(slug)).slice(0, 12);
   return (
     <Box component="section" sx={{ maxWidth: 1280, mx: 'auto', px: { xs: 2, md: 4 }, py: 4 }}>

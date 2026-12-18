@@ -9,6 +9,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { formatAttributeValue, getSwatchColor } from '../../utils/attributePresentation';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import ProductAttributeDialog from './ProductAttributeDialog';
+import VariantScrollRegion from './VariantScrollRegion';
 
 const ProductAttributesSection = ({ productId, rows, templates, variants = [], categorySuggestions = {}, loading, error, canManage, onRowsChange, onRetry, onBusyChange }) => {
   const { notify, confirm } = useNotification();
@@ -112,7 +113,8 @@ const ProductAttributesSection = ({ productId, rows, templates, variants = [], c
             {suggestions.filter((item) => !groups.some((group) => group.attribute?.id === item.id)).map((item) => <Chip key={item.id} label={item.name} size="small" variant="outlined" onClick={() => open(item)} disabled={busy} />)}
           </Stack>}
           {!groups.length ? <Box sx={{ py: 4, textAlign: 'center', border: '1px dashed', borderColor: 'divider', borderRadius: 2 }}><Typography fontWeight={600}>No attributes assigned</Typography><Typography variant="body2" color="text.secondary">Add details such as height, color, or package size.</Typography></Box>
-            : <DragDropContext onDragEnd={reorder}><Droppable droppableId="product-attributes" type="ATTRIBUTE">
+            : <VariantScrollRegion label="Product attributes" maxHeight="min(65vh, 42rem)">
+              <DragDropContext onDragEnd={reorder}><Droppable droppableId="product-attributes" type="ATTRIBUTE">
               {(provided) => <Box role="list" aria-label="Product attribute order" ref={provided.innerRef} {...provided.droppableProps}>
               {groups.map((group, index) => <Draggable key={group.key} draggableId={`attribute:${group.key}`} index={index} isDragDisabled={!canManage || busy}>
                 {(drag, snapshot) => <Box role="listitem" ref={drag.innerRef} {...drag.draggableProps} sx={{ mb: 2, border: 1, borderColor: snapshot.isDragging ? 'primary.main' : 'divider', bgcolor: 'background.paper', borderRadius: 2, p: 2, minWidth: 0 }}>
@@ -139,7 +141,8 @@ const ProductAttributesSection = ({ productId, rows, templates, variants = [], c
               </Box>}
               </Draggable>)}
               {provided.placeholder}</Box>}
-            </Droppable></DragDropContext>}
+              </Droppable></DragDropContext>
+            </VariantScrollRegion>}
         </>}
     {busy && <Typography variant="caption" role="status" color="text.secondary" sx={{ mt: 1.5, display: 'block' }}>Updating product attributes…</Typography>}
     {picker && <ProductAttributeDialog productId={productId} templates={templates} rows={rows} variants={variants} initialTemplate={picker.initial} onClose={() => setPicker(null)} onSaved={(nextRows) => { onRowsChange(nextRows); setPicker(null); }} />}
