@@ -7,11 +7,21 @@ import demoFragrances from '../../../../workshop/demo-fragrances.json';
 const sources = import.meta.glob('../../../storefront/themes/*/**/*.{js,jsx,ts,tsx,css,json,md}', {
   query: '?raw', import: 'default',
 });
-const artwork = import.meta.glob('../../../storefront/themes/*/assets/*', { query: '?url', import: 'default' });
+const artwork = import.meta.glob('../../../storefront/themes/*/assets/*', { eager: true, query: '?url', import: 'default' });
 const watchArtwork = Object.fromEntries(['horizon', 'detail', 'nocturne', 'solstice'].map(name => [
   `/demo-media/${name}.webp`, artwork[`../../../storefront/themes/aster-vale/assets/${name}.webp`],
 ]));
 const publicMediaPaths = new Set(publicMedia);
+const unavailableFiles = 'Some template files could not be loaded. Refresh the page and try the download again.';
+
+async function fetchWorkshopFile(url) {
+  const response = await fetch(url);
+  // A missing asset can return the SPA's index.html with a successful status after a deploy.
+  if (!response.ok || /^text\/html\b/i.test(response.headers.get('content-type'))) {
+    throw new Error(unavailableFiles);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
 
 function collectMedia(value, paths) {
   if (typeof value === 'string') {
@@ -26,12 +36,9 @@ function collectMedia(value, paths) {
 async function workshopMedia(catalogue, preset, settings, files) {
   const paths = new Set();
   for (const value of [demoCatalogue(catalogue), preset, settings, files]) collectMedia(value, paths);
-  return Promise.all([...paths].map(async path => {
-    const url = watchArtwork[path] ? await watchArtwork[path]() : path;
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Unable to download preview media ${path}.`);
-    return [`client/public${path}`, new Uint8Array(await response.arrayBuffer())];
-  }));
+  return Promise.all([...paths].map(async path => [
+    `client/public${path}`, await fetchWorkshopFile(watchArtwork[path] || path),
+  ]));
 }
 
 const presetInstructions = `
@@ -44,13 +51,12 @@ async function registeredSource(theme) {
   const prefix = `../../../storefront/themes/${theme.id}/`;
   const files = Object.fromEntries(await Promise.all(Object.entries(sources)
     .filter(([path]) => path.startsWith(prefix))
-    .map(async ([path, load]) => [path.slice(prefix.length), await load()])));
+    .map(async ([path, load]) => [path.slice(prefix.length), await load()]))
+    .catch(cause => { throw new Error(unavailableFiles, { cause }); }));
   if (!files['index.jsx'] || !files['theme.js']) throw new Error('The React source files are unavailable.');
 
-  await Promise.all(Object.entries(artwork).filter(([path]) => path.startsWith(prefix)).map(async ([path, load]) => {
-    const response = await fetch(await load());
-    if (!response.ok) throw new Error(`Unable to download ${path.slice(prefix.length)}.`);
-    files[path.slice(prefix.length)] = new Uint8Array(await response.arrayBuffer());
+  await Promise.all(Object.entries(artwork).filter(([path]) => path.startsWith(prefix)).map(async ([path, url]) => {
+    files[path.slice(prefix.length)] = await fetchWorkshopFile(url);
   }));
 
   return { id: theme.id, files };
@@ -201,12 +207,11 @@ export async function downloadReactTheme(template) {
   const workshopUrl = getWorkshopUrl(theme?.id);
   if (!workshopUrl) throw new Error('Download the project from your store’s Store Templates page.');
   const preset = theme ? theme.components.preset : (template.packageData || template);
-  const [response, { id, files }, preview] = await Promise.all([
-    fetch(workshopUrl),
+  const [workshop, { id, files }, preview] = await Promise.all([
+    fetchWorkshopFile(workshopUrl),
     theme ? registeredSource(theme) : createPresetStarter(template),
     preset ? getPresetPreview(preset, true) : null,
   ]);
-  if (!response.ok) throw new Error('The storefront workshop files are unavailable.');
   if (preset && !Array.isArray(preview?.draftSettings)) throw new Error('The storefront preview settings are unavailable.');
   const settings = {};
   for (const row of preview?.draftSettings || []) {
@@ -220,7 +225,7 @@ export async function downloadReactTheme(template) {
   const put = (path, contents) => {
     entries[`${root}/${path}`] = [typeof contents === 'string' ? strToU8(contents) : contents, { level: path.startsWith('client/public/') ? 0 : 3 }];
   };
-  const base = unzipSync(new Uint8Array(await response.arrayBuffer()));
+  const base = unzipSync(workshop);
   for (const [path, contents] of Object.entries(base)) put(path, contents);
   for (const [path, contents] of await workshopMedia(catalogue, preset, settings, files)) put(path, contents);
   if (catalogue === 'fragrances') {
