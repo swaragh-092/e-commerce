@@ -15,6 +15,7 @@ import CenteredLoader from '../../components/common/CenteredLoader';
 import EmptyProductList from '../../components/storefront/EmptyProductList';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import { getVariantOptionLabel } from '../../utils/variantOptions';
+import { variantLabelChipSx } from '../../utils/componentStyles';
 
 const WishlistPage = () => {
     const wishlistEnabled = useFeature('wishlist');
@@ -162,6 +163,7 @@ const WishlistPage = () => {
                     {displayItems.map((item) => {
                         const product = item.Product;
                         const variant = item.variant;
+                        const optionLabel = variant && getVariantOptionLabel(variant);
                         const image = product?.images?.[0]?.url || '';
                         const imageUrl = getMediaUrl(image) || PLACEHOLDER_PRODUCT;
                         const itemPrice = variant?.unitPrice ?? getVariantUnitPrice(product, variant);
@@ -171,7 +173,7 @@ const WishlistPage = () => {
 
                         return (
                             <Grid item xs={12} sm={6} md={4} key={item.id}>
-                                <Card>
+                                <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
                                     <CardMedia
                                         component="img"
                                         height="200"
@@ -180,17 +182,17 @@ const WishlistPage = () => {
                                         onError={onImageError(PLACEHOLDER_PRODUCT)}
                                         sx={{ objectFit: 'cover' }}
                                     />
-                                    <CardContent>
-                                        <Typography gutterBottom variant="h6" component={Link} to={`/products/${product.slug}`} sx={{ textDecoration: 'none', color: 'inherit' }}>
+                                    <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 1, flexGrow: 1 }}>
+                                        <Typography variant="h6" component={Link} to={`/products/${product.slug}`} sx={{ textDecoration: 'none', color: 'inherit', overflowWrap: 'anywhere' }}>
                                             {product.name}
                                         </Typography>
-                                        <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mb: 1 }}>
+                                        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
                                             <Chip size="small" label={inStock ? 'In Stock' : 'Out of Stock'} color={inStock ? 'success' : 'default'} />
                                             {pricingEnabled && showPrice && product?.isSaleActive && discountPercent > 0 && <Chip size="small" label={`${discountPercent}% OFF`} color="error" variant="outlined" />}
-                                            {variant && <Chip size="small" label={getVariantOptionLabel(variant)} variant="outlined" />}
+                                            {optionLabel && <Chip size="small" label={optionLabel} variant="outlined" sx={variantLabelChipSx} />}
                                         </Stack>
                                         {pricingEnabled && showPrice && (
-                                            <Typography color="text.secondary">
+                                            <Typography color="text.secondary" sx={{ mt: 'auto' }}>
                                                 {formatPrice(itemPrice)}
                                                 {product?.unit && (
                                                     <Box component="span" sx={{ fontSize: '0.8rem', color: 'text.secondary', ml: 0.5 }}>

@@ -69,7 +69,6 @@ const AccordionItem = ({ tab, isOpen, onToggle }) => {
             className={`ptab-item${isOpen ? ' ptab-item--open' : ''}`}
             style={{
                 borderRadius: borderRadius,
-                marginBottom: 12,
                 border: '1px solid',
                 borderColor: isOpen ? primaryColor : theme.palette.divider,
                 overflow: 'hidden',
@@ -89,7 +88,7 @@ const AccordionItem = ({ tab, isOpen, onToggle }) => {
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     width: '100%',
-                    padding: '16px 20px',
+                    padding: '16px var(--product-panel-inset, 20px)',
                     border: 'none',
                     background: isOpen
                         ? `${primaryColor}08` // 8% opacity of brand primary
@@ -137,7 +136,7 @@ const AccordionItem = ({ tab, isOpen, onToggle }) => {
                     role="region"
                     aria-labelledby={`ptab-btn-${tab.id}`}
                     style={{
-                        padding: '16px 20px 24px',
+                        padding: '16px var(--product-panel-inset, 20px) 24px',
                         background: theme.palette.background.paper,
                         borderTop: `1px solid ${theme.palette.divider}`,
                         animation: 'ptab-slidein 0.22s ease',
@@ -224,7 +223,7 @@ const ProductTabsAccordion = ({ productId, tabs: initialTabs }) => {
     if (fetchError || (tabs && tabs.length === 0)) return null;
 
     return (
-        <div style={{ marginTop: 28, marginBottom: 8 }}>
+        <div className="ptab-list">
             {/* Global styles injected once */}
             <style>{`
                 @keyframes ptab-slidein {
@@ -235,6 +234,9 @@ const ProductTabsAccordion = ({ productId, tabs: initialTabs }) => {
                     0%   { background-position: 200% 0; }
                     100% { background-position: -200% 0; }
                 }
+
+                .ptab-list { margin: var(--product-section-gap, 28px) 0 8px; }
+                .ptab-item { margin-bottom: 12px; }
 
                 /* Rich-text content styles */
                 .ptab-content { font-size: 0.9rem; line-height: 1.8; color: #4b5563; }

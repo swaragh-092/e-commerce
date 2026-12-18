@@ -31,7 +31,7 @@ const isVariantAvailable = (variant) => {
     return variant?.isActive !== false && (variant?.unlimitedStock || (stock - reserved) > 0);
 };
 
-const VariantSelector = ({ variants, selectedVariantId, onSelect }) => {
+const VariantSelector = ({ variants, selectedVariantId, onSelect, compact = false }) => {
     const activeVariants = useMemo(
         () => (Array.isArray(variants) ? variants.filter((variant) => variant?.isActive !== false) : []),
         [variants]
@@ -93,6 +93,12 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect }) => {
 
     const unselectedGroups = groups.filter((group) => !selections[group.attributeId]);
     const allGroupsSelected = unselectedGroups.length === 0;
+    const compactGrid = {
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 184px), 1fr))',
+        gap: 2,
+        overflowWrap: 'anywhere',
+    };
 
     const renderOption = (group, value) => {
         const isSelected = selections[group.attributeId] === value.valueId;
@@ -165,7 +171,7 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect }) => {
                     aria-label={commonA11y}
                     aria-pressed={isSelected}
                     sx={{
-                        height: 38,
+                        ...(compact ? { minHeight: 38, height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal' } } : { height: 38 }),
                         px: 0.5,
                         fontWeight: 700,
                         opacity: isAvailable ? 1 : 0.42,
@@ -185,7 +191,7 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect }) => {
                 aria-pressed={isSelected}
                 sx={{
                     minWidth: 64,
-                    height: 42,
+                    ...(compact ? { minHeight: 42, maxWidth: '100%' } : { height: 42 }),
                     px: 1.75,
                     borderRadius: 1.5,
                     fontWeight: 800,
@@ -199,13 +205,13 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect }) => {
     };
 
     return (
-        <Box sx={{ my: 3 }}>
+        <Box sx={compact ? compactGrid : { my: 3 }}>
             {groups.map((group) => {
                 const { displayType, valueType } = resolveAttributePresentation(group);
                 const selectedLabel = group.values.find((value) => value.valueId === selections[group.attributeId]);
 
                 return (
-                <Box key={group.attributeId} sx={{ mb: 2.75 }}>
+                <Box key={group.attributeId} sx={compact ? { minWidth: 0 } : { mb: 2.75 }}>
                     <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 'bold' }}>
                         {group.attributeName}
                         {selections[group.attributeId] && (
@@ -215,7 +221,7 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect }) => {
                         )}
                     </Typography>
                     {displayType === 'dropdown' ? (
-                        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 260 } }}>
+                        <FormControl size="small" sx={compact ? { width: '100%' } : { minWidth: { xs: '100%', sm: 260 } }}>
                             <InputLabel id={`variant-${group.attributeId}-label`}>{group.attributeName}</InputLabel>
                             <Select
                                 labelId={`variant-${group.attributeId}-label`}
@@ -261,6 +267,7 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect }) => {
                                             borderColor: selections[group.attributeId] === value.valueId ? 'primary.main' : 'divider',
                                             borderRadius: 1.5,
                                             mr: 0,
+                                            ...(compact && { ml: 0 }),
                                         }}
                                     />
                                 );
@@ -285,7 +292,7 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect }) => {
             })}
 
             {groups.length > 1 && !allGroupsSelected && (
-                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 1 }}>
+                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', mt: 1, gridColumn: '1 / -1' }}>
                     <Typography variant="caption" color="warning.main">
                         Please also select:
                     </Typography>
