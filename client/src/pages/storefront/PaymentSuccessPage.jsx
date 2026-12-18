@@ -8,6 +8,7 @@ import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined';
 import { Link, useLocation } from 'react-router-dom';
 import { useCart } from '../../hooks/useCart';
 import { orderService } from '../../services/orderService';
+import { saveDownload } from '../../utils/saveDownload';
 
 const floatUp = keyframes`
     from {
@@ -124,7 +125,7 @@ function GuestDownloadRequest({ orderId }) {
 
     return (
         <Stack spacing={1}>
-            <Button variant="contained" size="large" disabled={sending || Boolean(message)} onClick={requestLink}>
+            <Button variant="outlined" size="large" disabled={sending || Boolean(message)} onClick={requestLink}>
                 {sending ? 'Requesting link…' : message ? 'Link requested' : 'Request a download link'}
             </Button>
             {message && <Alert severity="success">{message}</Alert>}
@@ -133,6 +134,54 @@ function GuestDownloadRequest({ orderId }) {
                     Could not request the link here. <Link to="/downloads">Open Guest downloads</Link> to request it.
                 </Alert>
             )}
+        </Stack>
+    );
+}
+
+function ConfirmationDownloads({ orderId, isGuest }) {
+    const [files, setFiles] = React.useState(null);
+    const [busy, setBusy] = React.useState(false);
+    const [error, setError] = React.useState('');
+
+    useEffect(() => {
+        const controller = new AbortController();
+        orderService.getConfirmationDownloads(orderId, isGuest, controller.signal)
+            .then((items) => { if (!controller.signal.aborted) setFiles(items); })
+            .catch(() => {
+                if (!controller.signal.aborted) {
+                    setFiles([]);
+                    setError('Downloads are unavailable here. Use the recovery option below.');
+                }
+            });
+        return () => controller.abort();
+    }, [orderId, isGuest]);
+
+    const download = async ({ orderItemId, filename }) => {
+        setBusy(true);
+        setError('');
+        try {
+            const blob = await orderService.downloadConfirmationFile(orderId, orderItemId, isGuest);
+            saveDownload(blob, filename);
+        } catch {
+            setError('Could not download this file. Try again or use the recovery option below.');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <Stack component="section" aria-label="Your downloads" spacing={1.5} sx={{ mb: 3, mx: 'auto', maxWidth: 480 }}>
+            <Typography variant="h6" component="h2">Your downloads</Typography>
+            {files === null && <Typography role="status">Checking your downloads…</Typography>}
+            {error && <Alert severity="error">{error}</Alert>}
+            {files?.map((file) => (
+                <Button key={file.orderItemId} variant="contained" disabled={busy} onClick={() => download(file)}>
+                    Download {file.filename}
+                </Button>
+            ))}
+            {isGuest
+                ? <GuestDownloadRequest orderId={orderId} />
+                : <Button component={Link} to="/account">Open My Account Downloads</Button>}
         </Stack>
     );
 }
@@ -329,16 +378,14 @@ const PaymentSuccessPage = () => {
                     {orderNumber ? ` Order reference: #${orderNumber}` : orderId ? ` Order reference: #${orderId}` : ''}
                 </Typography>
 
+                {hasDownloads && <ConfirmationDownloads key={orderId} orderId={orderId} isGuest={isGuestOrder} />}
+
                 <Stack
                     direction={{ xs: 'column', sm: 'row' }}
                     spacing={1.5}
                     justifyContent="center"
                     sx={{ mb: 4 }}
                 >
-                    {hasDownloads && (isGuestOrder
-                        ? <GuestDownloadRequest key={orderId} orderId={orderId} />
-                        : <Button variant="contained" size="large" component={Link} to="/account">Open My Account Downloads</Button>
-                    )}
                     <Button variant={hasDownloads ? 'outlined' : 'contained'} size="large" component={Link} to="/orders" startIcon={<ReceiptLongIcon />}>
                         View Orders
                     </Button>

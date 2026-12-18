@@ -15,7 +15,7 @@ const { getPolicy, savePolicy } = require('./downloadSettings');
 const { auditLog } = require('../audit/audit.middleware');
 const AppError = require('../../utils/AppError');
 const {
-  MAX_BYTES, uploadAsset, listCurrentAssets, listBuyerDownloads, getBuyerDownload, reviewableRefunds, reviewRefund,
+  MAX_BYTES, uploadAsset, listCurrentAssets, listBuyerDownloads, getBuyerDownload, confirmationDownloads, reviewableRefunds, reviewRefund,
   findGuestOrder, findGuestOrderBySession, guestDownloads, listSandboxProducts,
 } = require('./digitalDownload.service');
 const { issueTicket, verifyTicket, guestSubject } = require('./downloadTicket');
@@ -197,6 +197,31 @@ router.post('/guest/orders/:orderId/request', ...guestAccess, guestRequestLimit,
     } catch (error) { next(error); }
   },
 );
+
+function confirmDownload(isGuest, includeContent = false) {
+  return async (req, res, next) => {
+    try {
+      const { orderId, orderItemId } = req.params;
+      const guestSessionId = isGuest ? req.get('X-Session-Id') || req.cookies?.sessionId : null;
+      if (isGuest && !isGuestSessionId(guestSessionId)) {
+        throw new AppError('NOT_FOUND', 404, 'Download not found.');
+      }
+      const files = await confirmationDownloads({
+        orderId, orderItemId, guestSessionId, userId: isGuest ? null : req.user.id,
+      });
+      if (!files.length) throw new AppError('NOT_FOUND', 404, 'Download not found.');
+      return includeContent ? sendFile(res, files[0]) : success(res, files);
+    } catch (error) { next(error); }
+  };
+}
+
+const confirmationOrder = validate(Joi.object({ orderId: uuid }), 'params');
+const confirmationItem = validate(Joi.object({ orderId: uuid, orderItemId: uuid }), 'params');
+
+router.get('/buyer/orders/:orderId/files', ...buyerAccess, confirmationOrder, confirmDownload(false));
+router.post('/buyer/orders/:orderId/files/:orderItemId', ...buyerAccess, confirmationItem, confirmDownload(false, true));
+router.get('/guest/orders/:orderId/files', ...guestAccess, confirmationOrder, confirmDownload(true));
+router.post('/guest/orders/:orderId/files/:orderItemId', ...guestAccess, confirmationItem, confirmDownload(true, true));
 
 router.post('/guest/files', ...guestAccess, validate(guestTicket), async (req, res, next) => {
   try {

@@ -323,6 +323,24 @@ async function getBuyerDownload(userId, orderItemId, includeContent = false) {
   return asset;
 }
 
+async function confirmationDownloads({ orderId, userId, guestSessionId, orderItemId }) {
+  const owner = userId
+    ? 'buyer_order.user_id = $ownerId'
+    : 'buyer_order.user_id IS NULL AND buyer_order.guest_session_id = $ownerId';
+  const [rows] = await sequelize.query(`
+    SELECT item.id AS "orderItemId", item.snapshot_name AS "productName", asset.filename
+      ${orderItemId ? ', asset.content' : ''}
+    ${paidPurchaseQuery}
+    AND buyer_order.id = $orderId AND ${owner}
+    ${orderItemId ? 'AND item.id = $orderItemId' : ''}
+    ORDER BY item.id
+  `, {
+    bind: { orderId, ownerId: userId || guestSessionId, ...(orderItemId ? { orderItemId } : {}) },
+    logging: false,
+  });
+  return rows;
+}
+
 async function findGuestOrder(orderNumber, email) {
   const [[order]] = await sequelize.query(`
     SELECT buyer_order.id ${paidPurchaseQuery}
@@ -393,6 +411,6 @@ async function hasEligibleOrderDownload(orderId) {
 
 module.exports = {
   MAX_BYTES, uploadAsset, listCurrentAssets, findCheckoutAsset, markUnlimitedStock, validateDownloadProduct, recordPurchase,
-  listSandboxProducts, listBuyerDownloads, getBuyerDownload, reviewableRefunds, reviewRefund, findGuestOrder, findGuestOrderBySession, guestDownloads,
+  listSandboxProducts, listBuyerDownloads, getBuyerDownload, confirmationDownloads, reviewableRefunds, reviewRefund, findGuestOrder, findGuestOrderBySession, guestDownloads,
   queueEligibleDeliveries, findDeliveryRecipient, hasEligibleOrderDownload,
 };

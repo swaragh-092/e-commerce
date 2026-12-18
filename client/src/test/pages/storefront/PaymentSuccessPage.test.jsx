@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
   getMyOrderById: vi.fn(),
   requestGuestDownloadLink: vi.fn(),
   fetchCart: vi.fn(),
+  getConfirmationDownloads: vi.fn(),
+  downloadConfirmationFile: vi.fn(),
+  saveDownload: vi.fn(),
 }));
 const { getMyOrderById, fetchCart } = mocks;
 
@@ -14,8 +17,12 @@ vi.mock('../../../services/orderService', () => ({
   orderService: {
     getMyOrderById: mocks.getMyOrderById,
     requestGuestDownloadLink: mocks.requestGuestDownloadLink,
+    getConfirmationDownloads: mocks.getConfirmationDownloads,
+    downloadConfirmationFile: mocks.downloadConfirmationFile,
   },
 }));
+
+vi.mock('../../../utils/saveDownload', () => ({ saveDownload: mocks.saveDownload }));
 
 vi.mock('../../../hooks/useCart', () => ({
   useCart: () => ({ fetchCart: mocks.fetchCart }),
@@ -32,6 +39,9 @@ describe('PaymentSuccessPage', () => {
     getMyOrderById.mockReset();
     fetchCart.mockReset();
     mocks.requestGuestDownloadLink.mockReset();
+    mocks.getConfirmationDownloads.mockReset().mockResolvedValue([]);
+    mocks.downloadConfirmationFile.mockReset();
+    mocks.saveDownload.mockReset();
   });
 
   it('does not claim success without an order id', () => {
@@ -64,6 +74,7 @@ describe('PaymentSuccessPage', () => {
 
     await waitFor(() => expect(screen.getByText(/payment is still being confirmed/i)).toBeInTheDocument());
     expect(screen.queryByText('Order Placed!')).not.toBeInTheDocument();
+    expect(mocks.getConfirmationDownloads).not.toHaveBeenCalled();
   });
 
   it('shows success only for the verified settled order', async () => {
@@ -101,6 +112,18 @@ describe('PaymentSuccessPage', () => {
     Payment: { status: 'paid_online' },
     shippingAddressSnapshot: { downloadOnly: true },
   };
+
+  it.each([false, true])('downloads the listed JPG after payment (guest: %s)', async (guest) => {
+    getMyOrderById.mockResolvedValue({ ...paidDownload, userId: guest ? null : 'buyer', guestEmail: guest ? 'guest@example.test' : null });
+    mocks.getConfirmationDownloads.mockResolvedValue([{ orderItemId: 'item-1', filename: 'buyer-image.jpg' }]);
+    const file = new Blob(['test'], { type: 'image/jpeg' });
+    mocks.downloadConfirmationFile.mockResolvedValue(file);
+    renderPage('/payment/success?orderId=order-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Download buyer-image.jpg' }));
+    expect(mocks.getConfirmationDownloads).toHaveBeenCalledWith('order-1', guest, expect.any(AbortSignal));
+    expect(mocks.downloadConfirmationFile).toHaveBeenCalledWith('order-1', 'item-1', guest);
+    await waitFor(() => expect(mocks.saveDownload).toHaveBeenCalledWith(file, 'buyer-image.jpg'));
+  });
 
   it('links signed-in buyers to their account downloads after payment', async () => {
     getMyOrderById.mockResolvedValue({ ...paidDownload, userId: 'buyer' });

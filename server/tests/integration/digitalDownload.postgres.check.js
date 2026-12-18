@@ -35,6 +35,7 @@ async function checkJpgDelivery(buyer, id) {
   process.env.CREDENTIAL_ENCRYPTION_KEY ||= randomUUID();
 
   const staff = await User.create({ email: `staff-${id}@example.com`, password: randomUUID() });
+  const stranger = await User.create({ email: `other-${id}@example.com`, password: randomUUID() });
   const product = await Product.create({
     name: 'Digital image', slug: `digital-image-${id}`, type: 'simple', price: 149,
     status: 'draft', isEnabled: true, requiresShipping: false, downloadEnabled: true,
@@ -44,11 +45,12 @@ async function checkJpgDelivery(buyer, id) {
   app.use(express.json());
   const auth = require('../../src/middleware/auth.middleware');
   const authenticate = auth.authenticate;
-  // Substitute only session authentication for the two fixture accounts.
+  // Substitute only session authentication for the fixture accounts.
   // The real router still applies its policies, permissions and file parsing.
   auth.authenticate = (req, res, next) => {
     req.user = req.get('X-Test-Account') === 'staff'
-      ? { id: staff.id, role: 'admin' } : { id: buyer.id, role: 'customer' };
+      ? { id: staff.id, role: 'admin' }
+      : { id: req.get('X-Test-Account') === 'stranger' ? stranger.id : buyer.id, role: 'customer' };
     next();
   };
   try {
@@ -95,8 +97,48 @@ async function checkJpgDelivery(buyer, id) {
     const url = `${base}/me/${item.id}`;
     const ticket = () => fetch(`${url}/ticket`, { method: 'POST' });
     assert.equal((await ticket()).status, 404, 'Unpaid order must not receive a download ticket');
+    assert.equal((await fetch(`${base}/buyer/orders/${order.id}/files/${item.id}`, { method: 'POST' })).status, 404);
     await Payment.create({ orderId: order.id, provider: 'razorpay', amount: order.total, status: 'payment_pending' });
     await payments.markOrderPaid({ orderId: order.id, provider: 'razorpay', transactionId: `test-${id}` });
+    const buyerFiles = `${base}/buyer/orders/${order.id}/files`;
+    const signedIn = await fetch(buyerFiles);
+    assert.equal(signedIn.status, 200);
+    assert.equal((await signedIn.json()).data[0].orderItemId, item.id);
+    const otherAccount = { 'X-Test-Account': 'stranger' };
+    assert.equal((await fetch(buyerFiles, { headers: otherAccount })).status, 404);
+    assert.equal((await fetch(`${buyerFiles}/${item.id}`, { method: 'POST', headers: otherAccount })).status, 404);
+    const buyerFile = await fetch(`${buyerFiles}/${item.id}`, { method: 'POST' });
+    assert.equal(buyerFile.status, 200);
+    assert.equal(buyerFile.headers.get('cache-control'), 'private, no-store');
+    assert.deepEqual(Buffer.from(await buyerFile.arrayBuffer()), jpeg);
+
+    const guestSessionId = randomUUID();
+    const { order: guestOrder } = await placeOrder(null, {
+      sessionId: guestSessionId, guestEmail: 'checkout@example.com', billingState: 'Maharashtra',
+      buyNowItem: { productId: product.id, quantity: 1 }, paymentMethod: 'razorpay',
+    });
+    const guestItem = await OrderItem.findOne({ where: { orderId: guestOrder.id } });
+    const guestFiles = `${base}/guest/orders/${guestOrder.id}/files`;
+    const guestHeaders = { 'X-Session-Id': guestSessionId };
+    const getGuestFile = (itemId, headers = guestHeaders) => fetch(`${guestFiles}/${itemId}`, { method: 'POST', headers });
+    assert.equal((await fetch(guestFiles, { headers: guestHeaders })).status, 404);
+    assert.equal((await getGuestFile(guestItem.id)).status, 404);
+    const guestPayment = await Payment.create({ orderId: guestOrder.id, provider: 'razorpay', amount: guestOrder.total, status: 'payment_pending' });
+    await payments.markOrderPaid({ orderId: guestOrder.id, provider: 'razorpay', transactionId: `guest-test-${id}` });
+    const listedGuest = await fetch(guestFiles, { headers: guestHeaders });
+    assert.equal(listedGuest.status, 200);
+    assert.equal((await listedGuest.json()).data[0].orderItemId, guestItem.id);
+    assert.equal((await fetch(guestFiles, { headers: { 'X-Session-Id': randomUUID() } })).status, 404);
+    assert.equal((await getGuestFile(guestItem.id, {})).status, 404);
+    assert.equal((await getGuestFile(guestItem.id, { 'X-Session-Id': randomUUID() })).status, 404);
+    assert.equal((await getGuestFile(item.id)).status, 404);
+    const guestFile = await getGuestFile(guestItem.id);
+    assert.equal(guestFile.status, 200);
+    assert.deepEqual(Buffer.from(await guestFile.arrayBuffer()), jpeg);
+    await guestPayment.update({ status: 'refunded' });
+    assert.equal((await getGuestFile(guestItem.id)).status, 404);
+    console.log('Confirmation serves the exact JPG only to the paid owner or guest session, and rejects refunded downloads.');
+
     const authorized = await ticket();
     const ticketBody = await authorized.json();
     assert.equal(authorized.status, 200, JSON.stringify(ticketBody));
