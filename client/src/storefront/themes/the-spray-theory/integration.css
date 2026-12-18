@@ -126,6 +126,22 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+:where([data-react-store-theme="the-spray-theory"]) .decant-variant-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+:where([data-react-store-theme="the-spray-theory"]) .decant-card-details > .decant-actions-strip {
+  padding-block-start: 10px;
+}
 @media (max-width: 480px) {
   :where([data-react-store-theme="the-spray-theory"]) .tst-card-actions { inset-block-start: 4px; inset-inline-end: 4px; }
   :where([data-react-store-theme="the-spray-theory"]) .tst-card-actions button { width: 26px; height: 26px; }
@@ -194,6 +210,24 @@
   width: 100%;
   aspect-ratio: 16 / 9;
   object-fit: cover;
+}
+:where([data-react-store-theme="the-spray-theory"]) .tst-journal-grid > a {
+  display: flex;
+  flex-direction: column;
+}
+:where([data-react-store-theme="the-spray-theory"]) .journal-card-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px 18px;
+  overflow-wrap: anywhere;
+}
+:where([data-react-store-theme="the-spray-theory"]) .journal-card-content :is(h3, p) { margin: 0; }
+:where([data-react-store-theme="the-spray-theory"]) .journal-card-content .article-single-meta {
+  margin-block-start: auto;
+  padding-block-start: 4px;
+  flex-wrap: wrap;
 }
 
 :where([data-react-store-theme="the-spray-theory"]) .tst-announcement .announcement-inner {

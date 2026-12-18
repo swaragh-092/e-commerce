@@ -18,6 +18,7 @@ import { cleanCmsPageLink, getDesignPage, getPageTemplate, getStorefrontDesign, 
 import { onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { isFreeShippingPromotion, resolveShippingAnnouncement } from '../../utils/shippingAnnouncement';
 import { FooterPageLinks, TemplateContactForm, TemplateGallery, TemplatePanels, TemplateSitemap } from './TemplateContentBlocks';
+import StorefrontButton from './StorefrontButton';
 import './editorialStorefront.css';
 
 const surfaces = {
@@ -43,11 +44,13 @@ function TemplateLink({ href, button = false, className, download, children, pre
   const visible = useFeatureVisible(feature);
   if (!href || (feature && !visible)) return null;
   const target = cleanCmsPageLink(href, design?.pages);
-  const link = download
-    ? <Link className={className} href={target} target="_blank" rel="noopener noreferrer">{children}</Link>
-    : button && !className
-    ? <Button variant="contained" {...targetProps(target)}>{children}</Button>
-    : <Link className={className} {...targetProps(target)} color="inherit">{children}</Link>;
+  const destination = download ? { href: target, target: '_blank', rel: 'noopener noreferrer' } : targetProps(target);
+  const link = className === 'editorial-button'
+    ? <StorefrontButton className={className} {...destination}
+      sx={{ borderRadius: 'var(--store-radius-button, 8px)' }}>{children}</StorefrontButton>
+    : button
+      ? <Button variant="contained" {...destination}>{children}</Button>
+      : <Link className={className} {...destination} color={download ? undefined : 'inherit'}>{children}</Link>;
   return prefix ? <span>{prefix}{' '}{link}</span> : link;
 }
 
@@ -297,7 +300,9 @@ function BackToTop({ props }) {
 }
 
 function StoryPhoto({ photo }) {
-  return <img src={photo.image} alt={photo.alt || ''} title={photo.imageTitle || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />;
+  return <img src={photo.image} alt={photo.alt || ''} title={photo.imageTitle || undefined}
+    data-image-size={photo.imageSize} style={{ maxWidth: imageWidths[photo.imageSize] }}
+    loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />;
 }
 
 function StoryOrbit({ photos, motion }) {
@@ -323,13 +328,16 @@ function StoryOrbit({ photos, motion }) {
 
 function FeatureStory({ props, blocks }) {
   const photos = [{ props }, ...blocks.filter(({ enabled }) => enabled !== false)]
-    .map(({ id, props: item }) => ({ id, image: getStorefrontHref(item?.image), alt: item?.alt, imageTitle: item?.imageTitle }))
+    .map(({ id, props: item }) => ({
+      id, image: getStorefrontHref(item?.image), alt: item?.alt, imageTitle: item?.imageTitle, imageSize: item?.imageSize,
+    }))
     .filter(({ image }) => image);
   const orbit = props.storyStyle === 'orbit';
   const staggered = props.storyStyle === 'staggered';
   return (
-    <section className={['editorial-story', orbit && 'editorial-story--orbit', staggered && 'editorial-story--staggered'].filter(Boolean).join(' ')}
-      style={{ background: props.tone === 'surface' ? 'var(--store-color-paper, #fff)' : undefined }}>
+    <Box component="section" data-tone={props.tone}
+      className={['editorial-story', orbit && 'editorial-story--orbit', staggered && 'editorial-story--staggered'].filter(Boolean).join(' ')}
+      sx={surfaces[props.tone]}>
       {staggered && props.title && <Typography component="h2" variant="h3" className="editorial-container editorial-story-heading">{props.title}</Typography>}
       <div className="editorial-container editorial-story-inner">
         {photos.length > 0 && (orbit ? <StoryOrbit photos={photos} motion={props.storyMotion} /> : (
@@ -343,7 +351,7 @@ function FeatureStory({ props, blocks }) {
           {props.label && <TemplateLink href={getStorefrontHref(props.url)} className="editorial-button">{props.label}</TemplateLink>}
         </div>
       </div>
-    </section>
+    </Box>
   );
 }
 

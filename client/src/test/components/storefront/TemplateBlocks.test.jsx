@@ -103,13 +103,14 @@ describe('TemplateBlocks', () => {
     const story = { id: 'story', type: 'feature-story',
       props: { title: 'About our store', storyStyle: 'orbit', image: '/store.jpg', alt: 'Main photo' },
       children: [
-        { id: 'first', type: 'image', props: { image: '/research.jpg', alt: 'Research' } },
+        { id: 'first', type: 'image', props: { image: '/research.jpg', alt: 'Research', imageSize: 'icon' } },
         { id: 'hidden', type: 'image', enabled: false, props: { image: '/hidden.jpg', alt: 'Hidden photo' } },
       ],
     };
     const { unmount } = view(<TemplateBlocks region="body" blocks={[story]} />);
     expect(screen.getByRole('img', { name: 'Main photo' })).toHaveAttribute('src', '/store.jpg');
     expect(screen.getByRole('img', { name: 'Research' })).toHaveAttribute('src', '/research.jpg');
+    expect(screen.getByRole('img', { name: 'Research' })).toHaveAttribute('data-image-size', 'icon');
     expect(screen.queryByRole('img', { name: 'Hidden photo' })).toBeNull();
     expect(screen.getByRole('img', { name: 'Research' }).closest('.editorial-story-orbit')).toHaveAttribute('data-animated', 'true');
     expect(screen.queryByRole('button', { name: /animation/i })).toBeNull();

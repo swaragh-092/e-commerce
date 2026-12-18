@@ -62,7 +62,12 @@ function Purchase({ product, compact, listing, bottle }) {
   const [message, setMessage] = useState('');
   const available = option => getAvailableStock(option, 'stockQty') > 0;
   const variant = info.options.find(option => option.id === variantId) || getDefaultVariant(product, info.options);
-  const selections = info.options.length > 0 && <div className={listing ? 'decant-size-pills' : 'size-pill-group'} role="group" aria-label="Product variants">
+  const selections = listing && info.options.length > 3 ? (
+    <select className="decant-variant-select" aria-label={`Variant for ${product.name}`} value={variant?.id || ''}
+      onChange={event => { setVariantId(event.target.value); setMessage(''); }}>
+      {info.options.map(option => <option key={option.id} value={option.id} disabled={!available(option)}>{option.label}</option>)}
+    </select>
+  ) : info.options.length > 0 && <div className={listing ? 'decant-size-pills' : 'size-pill-group'} role="group" aria-label="Product variants">
     {info.options.map(option => <button key={option.id} type="button" aria-pressed={variant?.id === option.id}
       disabled={!available(option)} className={`${listing ? 'd-size-btn' : 'size-pill'}${variant?.id === option.id ? ' active' : ''}`}
       onClick={() => { setVariantId(option.id); setMessage(''); }}>{option.label}</button>)}
@@ -92,7 +97,10 @@ function Purchase({ product, compact, listing, bottle }) {
       </button>);
   return <>
     {showPrice && price}
-    <div className={listing ? 'decant-actions-strip' : 'product-controls'}>{selections}{action}</div>
+    {listing ? <>
+      {selections}
+      {action && <div className="decant-actions-strip">{action}</div>}
+    </> : <div className="product-controls">{selections}{action}</div>}
     {message && <p role="status" className="tst-action-message">{message}</p>}
   </>;
 }
