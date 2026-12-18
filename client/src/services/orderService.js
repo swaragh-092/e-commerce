@@ -1,5 +1,8 @@
 import api from './api';
 
+const confirmationFiles = (orderId, isGuest) =>
+  `/digital-downloads/${isGuest ? 'guest' : 'buyer'}/orders/${orderId}/files`;
+
 /**
  * Service for managing customer-facing order operations.
  */
@@ -14,6 +17,16 @@ export const orderService = {
 
   requestGuestOrderClaim: async () => {
     const response = await api.post('/orders/guest-orders/claim/request');
+    return response.data;
+  },
+
+  getConfirmationDownloads: async (orderId, isGuest, signal) => {
+    const response = await api.get(confirmationFiles(orderId, isGuest), { signal });
+    return response.data.data;
+  },
+
+  downloadConfirmationFile: async (orderId, orderItemId, isGuest) => {
+    const response = await api.post(`${confirmationFiles(orderId, isGuest)}/${orderItemId}`, undefined, { responseType: 'blob' });
     return response.data;
   },
 
