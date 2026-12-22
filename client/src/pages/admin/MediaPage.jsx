@@ -56,6 +56,7 @@ import CategoryIconRenderer, { CATEGORY_ICONS } from '../../components/common/Ca
 
 const BulkMediaCropDialog = lazy(() => import('../../components/common/BulkMediaCropDialog'));
 const MediaImageEditor = lazy(() => import('../../components/common/MediaImageEditor'));
+const SHOW_CAPTION_AND_DESCRIPTION = false;
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -390,8 +391,10 @@ const MediaPage = () => {
     setEditFormData({
       alt: file.alt || '',
       title: file.title || '',
-      description: file.description || '',
-      caption: file.caption || '',
+      ...(SHOW_CAPTION_AND_DESCRIPTION && {
+        description: file.description || '',
+        caption: file.caption || '',
+      }),
       originalName: file.originalName || file.filename || '',
     });
   };
@@ -1068,20 +1071,24 @@ const MediaPage = () => {
                 inputProps={{ maxLength: 255 }}
                 helperText="Optional label shown on hover where this image appears."
               />
-              <TextField
-                label="Caption"
-                fullWidth
-                value={editFormData.caption}
-                onChange={(e) => setEditFormData({ ...editFormData, caption: e.target.value })}
-              />
-              <TextField
-                label="Description"
-                fullWidth
-                multiline
-                rows={3}
-                value={editFormData.description}
-                onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
-              />
+              {SHOW_CAPTION_AND_DESCRIPTION && (
+                <>
+                  <TextField
+                    label="Caption"
+                    fullWidth
+                    value={editFormData.caption}
+                    onChange={(e) => setEditFormData({ ...editFormData, caption: e.target.value })}
+                  />
+                  <TextField
+                    label="Description"
+                    fullWidth
+                    multiline
+                    rows={3}
+                    value={editFormData.description}
+                    onChange={(e) => setEditFormData({ ...editFormData, description: e.target.value })}
+                  />
+                </>
+              )}
             </Box>
           </Box>
         </DialogContent>
