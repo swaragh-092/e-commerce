@@ -53,6 +53,16 @@ dispatch, which GitHub requires to be defined on the default branch. Verify the 
 before promoting to `main`. Enable production separately after explicit
 approval. Production runs wait for an allowed environment reviewer.
 
+## Review video dependency
+
+Before stopping PM2, deployment checks that `ffprobe` can decode frames from a
+small H.264 MP4 fixture using the PATH passed to PM2 at restart. If that check fails,
+deployment enables the Amazon Linux SPAL repository and installs the verified
+`ffmpeg-free` 7.1.5 package from release `2023.12.20261219`. It then repeats the
+probe and stops before application downtime if the probe still fails.
+Hosts that already pass the probe skip package installation. Read-only CI
+preflight leaves host packages untouched.
+
 ## Staging digital upload scanner
 
 The staging EC2 API uses the local `clamd@ecommerce.service` instance for

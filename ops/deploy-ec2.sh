@@ -217,6 +217,31 @@ GIT_TERMINAL_PROMPT=0 git fetch origin "refs/heads/$branch"
 git merge-base --is-ancestor "$old_sha" "$sha" || fail "The checkout cannot fast-forward to this commit."
 git read-tree -n -m -u "$old_sha" "$sha" || fail "The release conflicts with files on this checkout."
 
+# PM2 receives this shell's PATH at restart via --update-env.
+# Count decoded frames so container metadata alone cannot pass the probe.
+phase=review-video-dependencies
+video_probe_ok() {
+  git show "$sha:server/tests/fixtures/review-video-h264.mp4" |
+    ffprobe -v error -count_frames -protocol_whitelist pipe -select_streams v:0 \
+      -show_entries stream=codec_name,width,height,nb_read_frames -of json -i pipe:0 |
+    node -e '
+      const { streams } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+      const [video] = streams || [];
+      if (video?.codec_name !== "h264" || !(video.width > 0 && video.height > 0 && Number(video.nb_read_frames) > 0)) process.exit(1);
+    '
+}
+if ! video_probe_ok 2>/dev/null; then
+  echo "Provisioning the Amazon Linux video checker for review uploads."
+  command -v dnf >/dev/null || fail "DNF is required to provision ffprobe on this EC2 host."
+  sudo -n dnf -y install spal-release ||
+    fail "Could not enable the Amazon Linux supplementary repository."
+  # The older SPAL FFmpeg 5 build needs libopenh264.so.7, which AL2023
+  # does not ship. Use the verified FFmpeg 7 build from the AWS repository.
+  sudo -n dnf -y --releasever=2023.12.20261219 install ffmpeg-free-7.1.5-3.1.spal2023 ||
+    fail "Could not install the verified Amazon Linux FFmpeg package."
+  video_probe_ok || fail "The backend cannot validate an H.264 review video with ffprobe."
+fi
+
 phase=prepare-frontend
 mkdir "$incoming/dist"
 tar -xzf "$incoming/frontend.tar.gz" -C "$incoming/dist"
