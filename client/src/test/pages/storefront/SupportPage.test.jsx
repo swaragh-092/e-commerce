@@ -76,6 +76,25 @@ describe('Customer support', () => {
     expect(screen.queryByRole('button', { name: 'Send request' })).toBeNull();
   });
 
+  it('removes a topic on save and preserves the Active switch on other topics', async () => {
+    const topics = [
+      ...config.topics,
+      { id: 'orders', label: 'Order help', enabled: true },
+      { id: 'temporary', label: 'Temporary help', enabled: true },
+    ];
+    api.get.mockResolvedValue(response({ ...config, topics }));
+    api.put.mockImplementation((_path, value) => Promise.resolve(response(value)));
+    render(<SupportSettings />);
+    await screen.findByRole('button', { name: 'Remove topic 3' });
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Active' })[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove topic 3' }));
+    expect(screen.queryByDisplayValue('Temporary help')).not.toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save support settings' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(expect.stringMatching(/settings$/),
+      expect.objectContaining({ topics: [topics[0], { ...topics[1], enabled: false }] })));
+  });
+
   it('saves Help copy and placement controls through Support Settings', async () => {
     const { title, intro, guest, footer, account, order, faqs, topics } = config;
     const settings = { title, intro, guest, footer, account, order, faqs, topics };

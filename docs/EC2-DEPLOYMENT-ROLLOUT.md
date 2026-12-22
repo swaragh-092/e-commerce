@@ -53,6 +53,20 @@ dispatch, which GitHub requires to be defined on the default branch. Verify the 
 before promoting to `main`. Enable production separately after explicit
 approval. Production runs wait for an allowed environment reviewer.
 
+## Staging digital upload scanner
+
+The staging EC2 API uses the local `clamd@ecommerce.service` instance for
+digital uploads. The scanner loads signatures once and accepts file streams
+over a Unix socket under `/var/lib/ecommerce-clamd`. The PM2 API resolves the
+`clamscan` adapter from `~/.local/ecommerce-node22/bin`. The adapter streams the
+file to the daemon, where `AlertExceedsMax` is enabled. Keep the
+`clamav-freshclam-once.timer` active so signatures continue updating.
+
+The digital asset route in Nginx allows a 21 MiB multipart body for the app's
+20 MiB file limit. Its read timeout must exceed the API scanner's 120-second
+timeout. Check the effective configuration on the host after changing Nginx.
+Keep this route override separate from the general API limits.
+
 ## Release and retention
 
 The server holds a lock for the whole release. It verifies the frontend

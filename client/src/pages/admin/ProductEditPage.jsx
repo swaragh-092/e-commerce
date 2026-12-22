@@ -787,7 +787,9 @@ const ProductEditPage = () => {
   const previewPrice = getProductBasePrice(formData, new Date());
   const previewPriceLabel = previewPrice < Number(formData.price) ? 'Active sale price' : 'MRP';
   const storefrontState = getProductStorefrontState(formData);
-  const productTypeLabel = formData.type === 'variable' ? 'Variable' : formData.type === 'combo' ? 'Combo' : 'Simple';
+  const isSimpleDownload = formData.type === 'simple' && formData.downloadEnabled;
+  const editorProductType = pricingCapability && isSimpleDownload ? 'digital-download' : formData.type;
+  const productTypeLabel = isSimpleDownload ? 'Digital Download' : formData.type === 'variable' ? 'Variable' : formData.type === 'combo' ? 'Combo' : 'Simple';
 
   const pricingLabel = pricingEnabled ? 'Pricing & Tax' : 'Selling Price';
   const canSetUpDigitalFiles = pricingCapability && canSaveProduct && canUploadMedia && !isNew
@@ -1057,24 +1059,33 @@ const ProductEditPage = () => {
               <Select
                 labelId="product-type-label"
                 disabled={saving || !canSaveProduct}
-                value={formData.type}
+                value={editorProductType}
                 label="Product Type"
                 onChange={(e) => {
-                  const newType = e.target.value;
+                  const isDigitalDownload = e.target.value === 'digital-download';
+                  const newType = isDigitalDownload ? 'simple' : e.target.value;
                   if (newType !== 'variable' && variantCount > 0 && !(newType === 'simple' && dbProduct?.type === 'simple')) { notify('Remove all variants, including inactive ones, before changing to Simple or Combo.', 'warning'); return; }
                   if (newType !== 'combo' && dbProduct?.comboItems?.length > 0) { notify('Clear the bundle items before changing this product type.', 'warning'); return; }
-                  setField('type', newType);
+                  setFormData((previous) => ({
+                    ...previous,
+                    type: newType,
+                    downloadEnabled: isDigitalDownload || (newType === 'variable' && previous.downloadEnabled),
+                    ...(isDigitalDownload ? {
+                      requiresShipping: false,
+                      status: dbProduct?.downloadEnabled ? previous.status : 'draft',
+                    } : {}),
+                  }));
                 }}
               >
                 <MenuItem value="simple">Simple Product</MenuItem>
                 <MenuItem value="variable">Variable Product</MenuItem>
+                {pricingCapability && <MenuItem value="digital-download">Digital Download</MenuItem>}
                 <MenuItem value="combo" disabled={formData.downloadEnabled}>Combo / Bundle</MenuItem>
               </Select>
               {errors.type && <FormHelperText>{errors.type}</FormHelperText>}
-              <FormHelperText>{formData.type === 'variable' ? 'Customers choose a variant. Manage each combination in Inventory & Variants.' : formData.type === 'combo' ? 'Bundle existing products. Stock depends on the included products.' : 'One version with its own price and stock quantity.'}</FormHelperText>
+              <FormHelperText>{isSimpleDownload ? 'A private file buyers can download after payment. No shipping required.' : formData.type === 'variable' ? 'Customers choose a variant. Manage each combination in Inventory & Variants.' : formData.type === 'combo' ? 'Bundle existing products. Stock depends on the included products.' : 'One version with its own price and stock quantity.'}</FormHelperText>
             </FormControl>
-              {pricingCapability && formData.type !== 'combo' && (
-                <>
+              {pricingCapability && formData.type === 'variable' && (
                   <FormControlLabel
                     control={<Switch checked={formData.downloadEnabled} disabled={saving || !canSaveProduct}
                       onChange={(_, checked) => setFormData((previous) => ({
@@ -1084,14 +1095,13 @@ const ProductEditPage = () => {
                       }))} />}
                     label="Sell as a download"
                   />
-                  {formData.downloadEnabled && (
-                    <FormHelperText>
-                      {dbProduct?.downloadEnabled
-                        ? 'Check that each buyer file is ready before publishing.'
-                        : 'Save as a draft to unlock Digital file setup. Shipping is turned off.'}
-                    </FormHelperText>
-                  )}
-                </>
+              )}
+              {pricingCapability && formData.downloadEnabled && (
+                <FormHelperText>
+                  {canSetUpDigitalFiles
+                    ? 'Check that each buyer file is ready before publishing.'
+                    : 'Save as a draft to unlock Digital file setup. Shipping is turned off.'}
+                </FormHelperText>
               )}
             <FormControl fullWidth margin="normal">
               <InputLabel id="storefront-layout-label" shrink>Storefront layout</InputLabel>

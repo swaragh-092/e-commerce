@@ -61,9 +61,10 @@ describe('product editor section navigation', () => {
     await loaded();
     expect(screen.queryByRole('region', { name: 'Digital file setup' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Sell as a download' }));
+    await type('Digital Download');
     fireEvent.click(screen.getByRole('button', { name: 'Save Product' }));
     await waitFor(() => expect(updateProduct).toHaveBeenCalledWith('product', expect.objectContaining({
+      type: 'simple',
       downloadEnabled: true,
       requiresShipping: false,
       status: 'draft',

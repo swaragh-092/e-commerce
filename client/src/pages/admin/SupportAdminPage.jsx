@@ -260,6 +260,8 @@ function SupportSettingsForm({ initial }) {
         onChange={e => updateItem('topics', index, { enabled: e.target.checked })} />} />
       <Button disabled={!index} onClick={() => moveTopic(index, -1)}>Up</Button>
       <Button disabled={index === form.topics.length - 1} onClick={() => moveTopic(index, 1)}>Down</Button>
+      <Button type="button" color="error" aria-label={`Remove topic ${index + 1}`}
+        onClick={() => set('topics', form.topics.filter(({ id }) => id !== topic.id))}>Remove topic</Button>
     </Stack>)}
     <Button disabled={form.topics.length >= 30} onClick={() => set('topics', [...form.topics,
       { id: crypto.randomUUID(), label: '', enabled: true }])}>Add topic</Button>

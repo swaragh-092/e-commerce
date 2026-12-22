@@ -279,7 +279,7 @@ Accurate dimensions prevent shipping charge surprises:
 ### Selling digital downloads
 
 1. In **Settings → Catalog → Digital Downloads**, enable file uploads, buyer access, and new digital sales in Ecommerce mode.
-2. In **Catalog → Products**, open or create a simple or variable product. In **Storefront**, turn on **Sell as a download** and save it as a draft.
+2. In **Catalog → Products**, select **Digital Download** in **Product Type** and save as a draft. To sell a different file for each variant, select **Variable Product** and turn on **Sell as a download**.
 3. Open **Digital file setup** from **On this page** on desktop or **Jump to section** on mobile. Upload one file up to 20 MB. For a variable product, create the variants in **Inventory & Variants** and upload one file per active variant. Publish after the files pass scanning.
 4. Buyers see the file format and size on the product page and in the cart. For a variable product, the product page updates the details with the chosen variant.
 5. After payment, buyers can download their files from the confirmation page. Signed-in buyers can also find the files under **My Account → Downloads**. Guests can request an email link from confirmation or recover access from **Guest downloads** using their order number and checkout email. The email link is valid for five minutes after sending.
