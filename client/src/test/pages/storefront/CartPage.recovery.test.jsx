@@ -43,6 +43,19 @@ beforeEach(() => {
   cartService.getCart.mockResolvedValue(response([item]));
 });
 
+it('uses the selected variant photo and its library text in the cart', async () => {
+  cartService.getCart.mockResolvedValue(response([{
+    ...item,
+    product: { ...item.product, images: [{ url: '/base.jpg', media: { alt: 'Base photo' } }] },
+    variant: { stockQty: 5, images: [{ isPrimary: true, url: '/blue.jpg', alt: 'blue.jpg',
+      media: { alt: 'Blue phone from the side', title: 'Side view' } }] },
+  }]));
+  mount();
+  const photo = await screen.findByAltText('Blue phone from the side');
+  expect(photo).toHaveAttribute('src', '/blue.jpg');
+  expect(photo).toHaveAttribute('title', 'Side view');
+});
+
 describe('cart failure recovery', () => {
   it('clears a previous load error when adding a product succeeds', async () => {
     cartService.getCart.mockRejectedValueOnce(new Error('Offline'));

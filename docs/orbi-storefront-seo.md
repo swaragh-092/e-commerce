@@ -75,9 +75,10 @@ image alternatives.
 
 Product and variant images use Media Library alt text first, then descriptive
 alt text saved on the product image. Legacy filenames and the generic Product
-Image placeholder fall back to the product or variant name. Blog photos and album covers use Media Library alt
-text. Category records currently store image URLs, and the storefront uses
-the category name as the image alternative.
+Image placeholder fall back to the product or variant name. Blog photos, album
+covers, CMS images and category cards use the Media Library's alt text and
+title. Category cards fall back to the category name when the image has no
+descriptive text.
 
 Check these URLs on the published host after deployment.
 

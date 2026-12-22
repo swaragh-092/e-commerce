@@ -5,17 +5,17 @@ const {
   Wishlist,
   WishlistItem,
   Product,
-  ProductImage,
   ProductVariant,
   CartItem,
   VariantOption,
   AttributeTemplate,
   AttributeValue,
-  Media,
 } = require('../index');
 const AppError = require('../../utils/AppError');
 const { getActiveCartByOwner } = require('../cart/cart.service');
 const { getDefaultVariant } = require('../product/defaultVariant');
+const { imageMedia, variantImages, productImages } = require('../product/lineItemImages');
+const { attachProductImageText } = require('../media/storefrontImages');
 const { getVariantUnitPrice, serializeProductPricing, serializeVariantPricing } = require('../product/product.pricing');
 const { isBrandVisible, stripBrandFields } = require('../../utils/brandVisibility');
 
@@ -38,10 +38,7 @@ const variantInclude = {
   model: ProductVariant,
   as: 'variant',
   required: false,
-  include: [{ model: Media, as: 'media', required: false }, {
-    model: ProductImage, as: 'images', required: false,
-    include: [{ model: Media, as: 'media', required: false }],
-  }, {
+  include: [imageMedia, variantImages, {
     model: VariantOption,
     as: 'options',
     include: [
@@ -140,13 +137,7 @@ const getWishlist = async (userId, sessionId) => {
       where: { wishlistId: wishlist.id },
       include: [{
         model: Product,
-        include: [{
-          model: ProductImage,
-          as: 'images',
-          where: { isPrimary: true },
-          required: false,
-          include: [{ model: Media, as: 'media', attributes: ['url', 'alt'], required: false }],
-        }],
+        include: [productImages],
         required: false,
       }, variantInclude],
       order: [['createdAt', 'DESC']],
@@ -196,6 +187,7 @@ const getWishlist = async (userId, sessionId) => {
         };
       });
 
+    await attachProductImageText(activeItems.flatMap(({ Product, variant }) => variant ? [Product, variant] : [Product]), t);
     const brandVisible = isBrandVisible(features);
     return {
       items: brandVisible ? activeItems : activeItems.map(stripBrandFields),

@@ -75,6 +75,7 @@
 }
 :where([data-react-store-theme="the-spray-theory"]) .tst-content-page-banner:has(> img)::before {
   content: '';
+  pointer-events: none;
   background: linear-gradient(transparent, rgb(0 0 0 / 75%));
   z-index: -1;
 }

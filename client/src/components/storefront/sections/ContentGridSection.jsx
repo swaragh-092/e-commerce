@@ -1,3 +1,4 @@
+import StorefrontImage from '../StorefrontImage';
 import React, { useRef, useState } from 'react';
 import { Accordion, AccordionSummary, AccordionDetails, Box, Card, CardContent, Grid, IconButton, Typography } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -90,18 +91,18 @@ const ContentGridSection = ({ section = {}, fallbackTitle = 'Content', kind = 'c
             <Box sx={{ height: preview ? 36 : 48, mb: 1.5, borderRadius: 2, bgcolor: 'action.hover', display: 'grid', placeItems: 'center', overflow: 'hidden', position: 'relative' }}>
               {preview ? (
                 <CanvasEditableImage section={section} field={`items.${index}.image`} {...editProps} sx={{ width: '100%', height: '100%' }}>
-                  {item.image ? <Box component="img" src={imageUrl(item.image)} alt={item.title || 'Logo'} {...imageLoadingProps()} sx={{ maxWidth: '86%', maxHeight: '86%', objectFit: 'contain' }} /> : <Typography variant="caption" color="text.secondary">Logo</Typography>}
+                  {item.image ? <Box component={StorefrontImage} src={imageUrl(item.image)} alt={item.title || 'Logo'} {...imageLoadingProps()} sx={{ maxWidth: '86%', maxHeight: '86%', objectFit: 'contain' }} /> : <Typography variant="caption" color="text.secondary">Logo</Typography>}
                 </CanvasEditableImage>
-              ) : item.image ? <Box component="img" src={imageUrl(item.image)} alt={item.title || 'Logo'} {...imageLoadingProps()} sx={{ maxWidth: '86%', maxHeight: '86%', objectFit: 'contain' }} /> : null}
+              ) : item.image ? <Box component={StorefrontImage} src={imageUrl(item.image)} alt={item.title || 'Logo'} {...imageLoadingProps()} sx={{ maxWidth: '86%', maxHeight: '86%', objectFit: 'contain' }} /> : null}
             </Box>
           )}
           {!logo && (item.image || preview) && (
             <Box sx={{ width: 52, height: 52, borderRadius: '50%', mb: 1.5, overflow: 'hidden', position: 'relative' }}>
               {preview ? (
                 <CanvasEditableImage section={section} field={`items.${index}.image`} {...editProps} sx={{ width: '100%', height: '100%' }}>
-                  <Box component="img" src={imageUrl(item.image) || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80'} alt={item.title || ''} {...imageLoadingProps()} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <Box component={StorefrontImage} src={imageUrl(item.image) || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80'} alt={item.title || ''} {...imageLoadingProps()} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 </CanvasEditableImage>
-              ) : <Box component="img" src={imageUrl(item.image)} alt={item.title || ''} {...imageLoadingProps()} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+              ) : <Box component={StorefrontImage} src={imageUrl(item.image)} alt={item.title || ''} {...imageLoadingProps()} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
             </Box>
           )}
           {quoteWall && <Typography aria-hidden="true" component="span" sx={{ display: 'block', fontSize: '2.5rem', lineHeight: 1, color: 'primary.main', fontFamily: 'Georgia, serif' }}>“</Typography>}

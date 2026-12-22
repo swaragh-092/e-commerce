@@ -2,7 +2,8 @@ import React from 'react';
 import { Box, Button, Card, Chip, Grid, Typography } from '@mui/material';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import { Link } from 'react-router-dom';
-import { getOptimizedMediaUrl, PLACEHOLDER_PRODUCT } from '../../../utils/media';
+import { getOptimizedMediaUrl, onImageError } from '../../../utils/media';
+import StorefrontImage from '../StorefrontImage';
 import { CanvasEditableText, CanvasEditableImage } from './SectionFallback';
 
 const imageUrl = (image) => getOptimizedMediaUrl(image || '', { width: 1200, quality: 82 }) || '';
@@ -24,11 +25,11 @@ const EditorialSection = ({ section = {}, mode = 'live', onSelectComponent, onIn
     borderRadius: preview ? 3 : 4,
     overflow: 'hidden',
     bgcolor: 'action.hover',
-    backgroundImage: image ? `url(${JSON.stringify(image)}), url("${PLACEHOLDER_PRODUCT}")` : 'linear-gradient(135deg, rgba(0,0,0,0.06), rgba(0,0,0,0.14))',
-    backgroundSize: image ? 'cover, contain' : 'cover',
-    backgroundRepeat: 'no-repeat',
-    backgroundPosition: section.imageFocus || 'center',
+    position: 'relative',
+    backgroundImage: image ? undefined : 'linear-gradient(135deg, rgba(0,0,0,0.06), rgba(0,0,0,0.14))',
   };
+  const photo = image && <Box component={StorefrontImage} src={image} alt={section.title || 'Editorial image'}
+    onError={onImageError()} sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: section.imageFocus || 'center' }} />;
 
   const copy = (
     <Box sx={{ textAlign: align, display: 'flex', flexDirection: 'column', alignItems }}>
@@ -86,9 +87,8 @@ const EditorialSection = ({ section = {}, mode = 'live', onSelectComponent, onIn
           onInlineFieldCommit={onInlineFieldCommit}
           onInlineBlockFocus={onInlineBlockFocus}
           sx={imageSx}
-          role={image ? 'img' : undefined}
-          aria-label={section.title || 'Editorial image'}
-        />
+          aria-label={preview ? section.title || 'Editorial image' : undefined}
+        >{photo}</CanvasEditableImage>
         <Card
           sx={{
             mt: { xs: -4, md: 0 },
@@ -122,9 +122,8 @@ const EditorialSection = ({ section = {}, mode = 'live', onSelectComponent, onIn
             onInlineFieldCommit={onInlineFieldCommit}
             onInlineBlockFocus={onInlineBlockFocus}
             sx={imageSx}
-            role={image ? 'img' : undefined}
-            aria-label={section.title || 'Editorial image'}
-          />
+            aria-label={preview ? section.title || 'Editorial image' : undefined}
+          >{photo}</CanvasEditableImage>
         </Grid>
         <Grid item xs={12} md={6}>
           {copy}

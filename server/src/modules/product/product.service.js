@@ -28,6 +28,9 @@ const { generateSlug } = require('../../utils/slugify');
 // and exports it as generateSlug. This handles duplicates automatically.
 const { getPagination, getPagingData } = require('../../utils/pagination');
 const sanitizeHtml = require('sanitize-html');
+const { applyContentImages, attachProductImageText } = require('../media/storefrontImages');
+const { tabImageFields } = require('./productTab.service');
+const { imageMedia } = require('./lineItemImages');
 const { syncProductTags, buildTagFilter } = require('./tag.service');
 const AuditService = require('../audit/audit.service');
 const AppError = require('../../utils/AppError');
@@ -211,9 +214,10 @@ const buildSqlSaleStatusCondition = (status, labelPresets = [], now = new Date()
   return null;
 };
 
-const sanitizeRichText = (html) => {
+const sanitizeRichText = (html, { transformTags } = {}) => {
   if (!html) return html;
   return sanitizeHtml(html, {
+    transformTags,
     allowedTags: [
       'b',
       'i',
@@ -794,6 +798,7 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
     if (filters.sort === 'arrivals') delete serialized.discoveryArrival;
     return brandsVisible ? serialized : stripBrandFields(serialized);
   });
+  if (!isAdmin) await attachProductImageText(serializedRows);
   if (!isAdmin && features.pricing) await markUnlimitedStock(serializedRows);
   
   const pagingData = getPagingData(serializedRows, count, page, queryLimit);
@@ -835,7 +840,14 @@ exports.getProductBySlug = async (slug, { adminView = false } = {}) => {
   if (!product) throw new AppError('NOT_FOUND', 404, 'Product not found');
   const labelPresets = await getLabelPresets();
   const serialized = serializeProductPricing(product, { adminView, features }, labelPresets);
-  if (!adminView && features.pricing) await markUnlimitedStock([serialized], undefined, { includeFileDetails: true });
+  if (!adminView) {
+    await attachProductImageText([serialized]);
+    await applyContentImages([
+      { record: serialized, key: 'description', sanitize: sanitizeRichText },
+      ...tabImageFields(serialized.tabs),
+    ]);
+    if (features.pricing) await markUnlimitedStock([serialized], undefined, { includeFileDetails: true });
+  }
   return brandsVisible ? serialized : stripBrandFields(serialized);
 };
 
@@ -843,7 +855,7 @@ exports.getProductById = async (id) => {
   const product = await Product.findByPk(id, {
     include: [
       // Fetch has-many collections independently to avoid multiplying product rows.
-      { ...getGlobalImageInclude(), separate: true },
+      { model: ProductImage, as: 'images', separate: true, include: [imageMedia] },
       { ...getVariantInclude(), separate: true },
       { ...getAttributeInclude(), separate: true },
       { model: Category, as: 'categories' },
@@ -1359,7 +1371,7 @@ exports.getRelatedProducts = async (productId, limit = 6) => {
       ...extraWhere,
     },
     include: [
-      { model: ProductImage, as: 'images', separate: true },
+      { ...getGlobalImageInclude(), separate: true },
       ...(brandsVisible ? [{ model: Brand, as: 'brand' }] : []),
       ...(categoryInclude ? [categoryInclude] : [{ model: Category, as: 'categories' }]),
       { model: Tag, as: 'tags', attributes: { exclude: ['description'] } },
@@ -1421,6 +1433,7 @@ exports.getRelatedProducts = async (productId, limit = 6) => {
     const serialized = serializeProductPricing(p, { adminView: false, features }, labelPresets);
     return brandsVisible ? serialized : stripBrandFields(serialized);
   });
+  await attachProductImageText(serializedRows);
   if (features.pricing) await markUnlimitedStock(serializedRows);
   return serializedRows;
 };

@@ -11,6 +11,7 @@ import api from '../../services/api';
 import PageService from '../../services/pageService';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import { onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { useImageTextIndex } from './StorefrontImage';
 import { isReadOnlyStorefrontPreview } from '../../utils/previewStorage';
 import { getCmsPagePath, getStorefrontDesign, getStorefrontHref } from '../../utils/storefrontDesign';
 
@@ -57,8 +58,10 @@ export function TemplatePanels({ variant, title, blocks, renderPanel }) {
 
 export function TemplateGallery({ props, blocks }) {
   const [selected, setSelected] = useState(null);
+  const imageText = useImageTextIndex();
   const images = blocks.filter((block) => block.enabled !== false).map(({ id, props: image }) => ({
     id, src: getStorefrontHref(image?.image), alt: image?.alt, title: image?.imageTitle || image?.title,
+    ...imageText(image?.image),
   })).filter(({ src }) => src);
   const index = images.findIndex(({ id }) => id === selected);
   const current = images[index];

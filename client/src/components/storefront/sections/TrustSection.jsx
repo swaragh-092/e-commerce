@@ -1,3 +1,4 @@
+import StorefrontImage from '../StorefrontImage';
 import React from 'react';
 import { Box, Grid, Typography } from '@mui/material';
 import BoltIcon from '@mui/icons-material/Bolt';
@@ -77,10 +78,15 @@ const TrustSection = ({ section = {}, items = DEFAULT_ITEMS, mode = 'live', onSe
       borderRadius: section.backgroundColor || sectionImage ? 3 : undefined,
       p: section.backgroundColor || sectionImage ? (compact ? 2 : { xs: 2, md: 3 }) : undefined,
       backgroundColor: section.backgroundColor || undefined,
-      backgroundImage: sectionImage ? `linear-gradient(rgba(255,255,255,0.82), rgba(255,255,255,0.82)), url(${sectionImage})` : undefined,
-      backgroundSize: 'cover',
-      backgroundPosition: section.backgroundPosition || 'center',
+      position: 'relative',
+      isolation: 'isolate',
     }}>
+      {sectionImage && (
+        <Box sx={{ position: 'absolute', inset: 0, zIndex: -1, bgcolor: '#fff', borderRadius: 'inherit', overflow: 'hidden' }}>
+          <Box component={StorefrontImage} src={sectionImage} alt=""
+            sx={{ width: '100%', height: '100%', opacity: 0.18, objectFit: 'cover', objectPosition: section.backgroundPosition || 'center' }} />
+        </Box>
+      )}
       {(section.title || section.subtitle || compact) && (
         <Box sx={{ mb: compact ? 1.5 : 2.5 }}>
           <CanvasEditableText
@@ -155,7 +161,7 @@ const TrustSection = ({ section = {}, items = DEFAULT_ITEMS, mode = 'live', onSe
               >
                 {itemImage ? (
                   <CanvasEditableImage section={section} field={`items.${index}.image`} preview={compact} onInlineFieldChange={onInlineFieldChange} onInlineFieldCommit={onInlineFieldCommit} onInlineBlockFocus={onInlineBlockFocus} seedPatch={seedPatch} sx={{ width: '100%', height: '100%' }}>
-                    <Box component="img" src={itemImage} alt={item.title || 'Trust image'} sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    <Box component={StorefrontImage} src={itemImage} alt={item.title || 'Trust image'} sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                   </CanvasEditableImage>
                 ) : (
                   <Icon fontSize="small" />

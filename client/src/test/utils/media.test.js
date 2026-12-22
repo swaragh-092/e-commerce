@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   getImageText,
+  getProductImageProps,
   getMediaUrl,
   PLACEHOLDER_PRODUCT,
   PLACEHOLDER_CATEGORY,
@@ -10,6 +11,27 @@ import {
 } from '../../utils/media';
 
 describe('media utils and placeholder defaults', () => {
+  it('keeps each variant photo and its text together, even in a flat image list', () => {
+    const red = { url: '/uploads/red.jpg', alt: 'Red petals', title: 'Red bloom' };
+    const product = { name: 'Rose', images: [
+      { variantId: 'red', isPrimary: true, media: red },
+      { url: '/uploads/rose.jpg', media: { title: 'All colours' } },
+    ] };
+    expect(getProductImageProps(product, { id: 'red' })).toEqual({
+      src: getMediaUrl(red.url), alt: red.alt, title: red.title,
+    });
+    expect(getProductImageProps(product, { id: 'yellow', media: { url: '/uploads/yellow.jpg' } }))
+      .toEqual({ src: getMediaUrl('/uploads/yellow.jpg'), alt: 'Rose', title: undefined });
+    expect(getProductImageProps(product).title).toBe('All colours');
+  });
+
+  it('can show a variant-only product without borrowing the photo for another variant', () => {
+    const product = { name: 'Rose', images: [{ variantId: 'red', url: '/uploads/red.jpg', title: 'Red bloom' }] };
+    expect(getProductImageProps(product).title).toBe('Red bloom');
+    expect(getProductImageProps(product, { id: 'yellow' }))
+      .toEqual({ src: PLACEHOLDER_PRODUCT, alt: 'Rose', title: undefined });
+  });
+
   it('prefers saved image text and filters filename and blank alt values', () => {
     expect(getImageText({ alt: 'Merchant alt', media: { alt: '  View of the dial ', title: ' Side view ' } }, 'Watch'))
       .toEqual({ alt: 'View of the dial', title: 'Side view' });

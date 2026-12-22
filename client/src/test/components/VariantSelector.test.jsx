@@ -33,8 +33,11 @@ describe('storefront attribute styles', () => {
     expect(screen.getByRole('button', { name: 'Color, Red' }).firstChild).not.toHaveStyle({ backgroundImage: 'url(/pattern.jpg)' });
   });
   it('shows an image for image swatches', () => {
-    render(<VariantSelector variants={variants('image', { imageUrl: '/pattern.jpg' })} onSelect={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Color, Red' }).firstChild).toHaveStyle({ backgroundImage: 'url(/pattern.jpg)' });
+    render(<VariantSelector variants={variants('image', { imageUrl: '/pattern.jpg', imageMedia: { alt: 'Floral pattern', title: 'Floral' } })} onSelect={vi.fn()} />);
+    const image = screen.getByRole('button', { name: 'Color, Red' }).querySelector('img');
+    expect(image).toHaveAttribute('src', '/pattern.jpg');
+    expect(image).toHaveAttribute('alt', 'Floral pattern');
+    expect(image).toHaveAttribute('title', 'Floral');
   });
   it('supports radio selection and stock availability', () => {
     const onSelect = vi.fn(); const options = variants('radio');

@@ -89,9 +89,10 @@ function mountOrbiStorefront(app) {
       },
     });
     const banner = cmsImageUrl(page.bannerUrl);
+    const bannerTitle = page.bannerMedia?.title ? ` title="${escape(page.bannerMedia.title)}"` : '';
     return {
       title: escape(page.title),
-      banner: banner ? `<img class="cms-banner-image" src="${escape(banner)}" alt="">` : '',
+      banner: banner ? `<img class="cms-banner-image" src="${escape(banner)}" alt="${escape(page.bannerMedia?.alt || '')}"${bannerTitle}>` : '',
       body: `<div data-orbi-cms-rendered>${content || ''}</div>`,
     };
   }

@@ -222,6 +222,9 @@ describe('Orbi wishlist variants', () => {
   it('moves two different variants without combining them and carries their options and images', async () => {
     const saved = product.variants.slice(0, 2).map(variant => ({ productId: product.id, variantId: variant.id, Product: product, variant }));
     const w = await mount({ saved });
+    const photo = w.document.querySelector('#dynamic-wishlist-container img');
+    expect(photo.alt).toBe('Red marigold in bloom');
+    expect(photo.title).toBe('Red bloom');
     w.document.getElementById('move-all-to-cart-btn').click();
     await waitFor(() => expect(w.document.getElementById('header-wishlist-count').textContent).toBe('0'));
     expect(w.OrbiCatalog.getCart().map(i => i.variantId)).toEqual(['v1', 'v2']);

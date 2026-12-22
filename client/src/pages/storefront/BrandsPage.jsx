@@ -13,7 +13,7 @@ import {
 } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import brandService from '../../services/brandService';
-import { getMediaUrl, onImageError, PLACEHOLDER_BRAND } from '../../utils/media';
+import { getImageText, getMediaUrl, onImageError, PLACEHOLDER_BRAND } from '../../utils/media';
 import PageSEO from '../../components/common/PageSEO';
 import { useSettings } from '../../hooks/useSettings';
 
@@ -142,7 +142,7 @@ const BrandsPage = () => {
             <Box
               component="img"
               src={imageUrl}
-              alt={brand.name}
+              {...getImageText(brand.imageMedia, brand.name)}
               onError={onImageError(PLACEHOLDER_BRAND)}
               sx={{
                 width: '100%',
@@ -232,7 +232,7 @@ const BrandsPage = () => {
             <Box
               component="img"
               src={imageUrl}
-              alt={brand.name}
+              {...getImageText(brand.imageMedia, brand.name)}
               className="brand-overlay-img"
               onError={onImageError(PLACEHOLDER_BRAND)}
               sx={{
@@ -353,7 +353,7 @@ const BrandsPage = () => {
             <Box
               component="img"
               src={imageUrl}
-              alt={brand.name}
+              {...getImageText(brand.imageMedia, brand.name)}
               onError={onImageError(PLACEHOLDER_BRAND)}
               sx={{
                 width: '100%',
@@ -455,7 +455,7 @@ const BrandsPage = () => {
                         <Box
                           component="img"
                           src={imageUrl}
-                          alt={brand.name}
+                          {...getImageText(brand.imageMedia, brand.name)}
                           onError={onImageError(PLACEHOLDER_BRAND)}
                           sx={{
                             position: 'absolute',
@@ -556,7 +556,7 @@ const BrandsPage = () => {
                       }}
                     >
                       {imageUrl ? (
-                        <Box component="img" src={imageUrl} alt={brand.name} onError={onImageError(PLACEHOLDER_BRAND)} sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <Box component="img" src={imageUrl} {...getImageText(brand.imageMedia, brand.name)} onError={onImageError(PLACEHOLDER_BRAND)} sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
                       ) : (
                         <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'action.hover' }}>
                           <Typography variant="h2" fontWeight={800} color="text.secondary">{brand.name?.[0]?.toUpperCase() || 'B'}</Typography>

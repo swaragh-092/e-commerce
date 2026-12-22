@@ -23,6 +23,7 @@ const { parseSchemaOverride } = require('./schemaOverride');
 const featureGate = require('../../middleware/featureGate.middleware');
 const settingsService = require('../settings/settings.service');
 const galleryService = require('../gallery/gallery.service');
+const { imageTextByUrl } = require('../media/storefrontImages');
 const { getCategoryAncestors } = require('../category/category.service');
 const { getPopulatedCategoryIds } = require('../category/category.visibility');
 const utilityPageTitles = require('../../../../shared/storefront-noindex.json');
@@ -518,6 +519,16 @@ class SeoService {
     if (!ogImage) {
       ogImage = resolveWebUrl(defaults.ogImage, mediaBaseUrl);
       ogImageAlt = defaults.ogImageAlt;
+    }
+    // URL-only covers and explicit social images also appear in the crawler's image preview.
+    if (ogImage && (ogImage !== imageUrl || (type === 'product' && !image?.media))) {
+      const src = [entity.ogImage, image?.url, entity.bannerUrl, entity.bannerImage, entity.image, defaults.ogImage]
+        .find((url) => typeof url === 'string' && resolveWebUrl(url, mediaBaseUrl) === ogImage);
+      if (src && /(?:^|\/)uploads\//.test(src)) {
+        const text = (await imageTextByUrl([src])).get(src);
+        ogImageAlt = text?.alt || ogImageAlt;
+        ogImageTitle = text?.title || ogImageTitle;
+      }
     }
 
     let canonicalUrl = resolveWebUrl(entity.canonicalUrl, baseUrl, { stripFragment: true });

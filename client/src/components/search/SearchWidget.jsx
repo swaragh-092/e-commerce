@@ -34,7 +34,7 @@ import useHeroCategories from '../../hooks/useHeroCategories';
 import { useCurrency, useFeature, useFeatureVisible } from '../../hooks/useSettings';
 import { searchProducts } from '../../services/searchService';
 import normalizeSearchQuery, { getSearchQueryLength } from '../../utils/searchQuery';
-import { getMediaUrl, PLACEHOLDER_PRODUCT, PLACEHOLDER_CATEGORY, PLACEHOLDER_BRAND } from '../../utils/media';
+import { getImageText, getMediaUrl, getProductImageProps, PLACEHOLDER_CATEGORY, PLACEHOLDER_BRAND } from '../../utils/media';
 
 const PRODUCT_LIMIT = 5;
 const DEBOUNCE_MS = 300;
@@ -662,7 +662,7 @@ const ResultsList = ({
           <List dense disablePadding>
             {results.products.data.map((product) => {
               const currentIdx = itemCounter++;
-              const primaryImage = product.images?.find((img) => img.isPrimary) || product.images?.[0];
+              const { src, ...imageText } = getProductImageProps(product);
               return (
                 <ListItemButton
                   key={product.id}
@@ -684,7 +684,8 @@ const ResultsList = ({
                   <ListItemAvatar sx={{ minWidth: 58 }}>
                     <Avatar
                       variant="rounded"
-                      src={getMediaUrl(primaryImage?.url) || PLACEHOLDER_PRODUCT}
+                      src={src}
+                      imgProps={imageText}
                       sx={{ width: 46, height: 46, bgcolor: alpha(theme.palette.primary.main, 0.05), borderRadius: 1.25 }}
                     >
                       <SearchIcon fontSize="small" color="disabled" />
@@ -733,6 +734,7 @@ const ResultsList = ({
                     <Avatar
                       variant="rounded"
                       src={getMediaUrl(brand.image) || PLACEHOLDER_BRAND}
+                      imgProps={getImageText(brand.imageMedia, brand.name)}
                       sx={{ width: 40, height: 40, bgcolor: 'background.default', borderRadius: 1.5 }}
                     >
                       {brand.name.charAt(0)}
@@ -776,6 +778,7 @@ const ResultsList = ({
                     <Avatar
                       variant="rounded"
                       src={getMediaUrl(cat.image) || PLACEHOLDER_CATEGORY}
+                      imgProps={getImageText(cat.imageMedia, cat.name)}
                       sx={{ width: 40, height: 40, bgcolor: 'background.default', borderRadius: 1.5 }}
                     >
                       {cat.name.charAt(0)}

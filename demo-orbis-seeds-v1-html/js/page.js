@@ -56,7 +56,7 @@
                 'tfoot', 'tr', 'th', 'td', 'caption', 'div', 'span', 'section', 'article', 'aside',
                 'header', 'footer', 'nav', 'main', 'figure', 'figcaption', 'img', 'a', 'hr',
             ],
-            ALLOWED_ATTR: ['class', 'id', 'style', 'href', 'target', 'rel', 'src', 'alt', 'width', 'height', 'colspan', 'rowspan'],
+            ALLOWED_ATTR: ['class', 'id', 'style', 'href', 'target', 'rel', 'src', 'alt', 'title', 'width', 'height', 'colspan', 'rowspan'],
             ALLOW_DATA_ATTR: false,
             RETURN_DOM_FRAGMENT: true,
         });
@@ -94,7 +94,8 @@
         if (source) {
             const image = document.createElement('img');
             image.className = 'cms-banner-image';
-            image.alt = '';
+            image.alt = page.bannerMedia?.alt || '';
+            if (page.bannerMedia?.title) image.title = page.bannerMedia.title;
             image.src = source;
             hideBrokenBanner(image);
             banner.prepend(image);

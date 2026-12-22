@@ -52,10 +52,10 @@ function CartDrawer({ onClose }) {
           <Link to="/products" className="btn-empty-shop" onClick={onClose}>Explore products →</Link>
         </div> : <div className="cart-items-list">{items.map(item => {
           const product = item.product || item.Product || {};
-          const info = productInfo(product);
+          const info = productInfo(product, item.variant);
           const disabled = pending !== null;
           return <div className="cart-item-row" key={item.id}>
-            <div className="cart-item-thumb"><img src={info.image} alt="" /></div>
+            <div className="cart-item-thumb"><img src={info.image} {...info.imageText} /></div>
             <div className="cart-item-details">
               <span className="cart-item-brand">{info.brand}</span>
               <Link to={info.href} className="cart-item-title" onClick={onClose}>{product.name}</Link>
@@ -125,7 +125,7 @@ function SearchDialog({ onClose, showCategoryDropdown }) {
           {results.map(product => {
             const info = productInfo(product);
             return <Link className="tst-modal-result" key={product.id} to={info.href} onClick={onClose}>
-              <img src={info.image} alt="" /><span><strong>{product.name}</strong><br />{info.brand}</span>
+              <img src={info.image} {...info.imageText} /><span><strong>{product.name}</strong><br />{info.brand}</span>
             </Link>;
           })}
         </div>

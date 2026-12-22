@@ -50,6 +50,8 @@
             || (product && product.image !== 'images/orbi-seeds-logo.png' ? new URL(product.image, storefront).href : '')
             || (pageImage ? new URL('images/' + pageImage, storefront).href : '');
         const imageAlt = (image === mediaUrl(mainImage?.url) && mainImage?.alt?.trim())
+            || (image === mediaUrl(entity?.bannerUrl || entity?.bannerImage) && entity?.bannerMedia?.alt)
+            || (image === mediaUrl(entity?.image) && entity?.imageMedia?.alt)
             || (product && image === new URL(product.image, storefront).href && product.imageAlt)
             || name || routes.siteName;
         const type = route.kind === 'blog' && entity ? 'article' : route.kind === 'product' && entity ? 'product' : 'website';

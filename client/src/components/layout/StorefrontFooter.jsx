@@ -1,3 +1,4 @@
+import StorefrontImage from '../storefront/StorefrontImage';
 import React from 'react';
 import {
   Box, Container, Grid, Typography,
@@ -75,7 +76,7 @@ const StorefrontFooter = () => {
           <Grid item xs={12} sm={6} md={brandMd}>
             {settings?.logo?.main && !logoLoadFailed ? (
               <Box sx={{ mb: 1.5 }}>
-                <img
+                <StorefrontImage
                   src={settings.logo.main}
                   alt={general.storeName || 'Store'}
                   style={{ maxHeight: 40, maxWidth: 160, objectFit: 'contain' }}

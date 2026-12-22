@@ -1,5 +1,5 @@
 import { hasLegacyDeliveryReport } from '../../../utils/orderHelpers';
-import { getMediaUrl } from '../../../utils/media';
+import { getImageText, getMediaUrl } from '../../../utils/media';
 import {
   getShipmentStatusColor,
   getShipmentStatusLabel,
@@ -116,19 +116,16 @@ const normalizeShipmentStatus = (status) => {
   return status;
 };
 
-export const getProductImageUrl = (item = {}) => {
+const getOrderImage = (item = {}) => {
+  if (item.snapshotImage) return { url: item.snapshotImage, media: item.snapshotMedia };
   const images = item.product?.images || item.Product?.images || [];
   const variantImages = item.variantId ? images.filter((image) => image.variantId === item.variantId) : [];
   const productImages = images.filter((image) => !image.variantId);
-  return getMediaUrl(
-    item.snapshotImage ||
-    variantImages.find((image) => image.isPrimary)?.url ||
-    variantImages[0]?.url ||
-    productImages.find((image) => image.isPrimary)?.url ||
-    productImages[0]?.url ||
-    ''
-  );
+  return variantImages.find((image) => image.isPrimary && image.url) || variantImages.find((image) => image.url)
+    || productImages.find((image) => image.isPrimary && image.url) || productImages.find((image) => image.url);
 };
+
+export const getProductImageUrl = (item) => getMediaUrl(getOrderImage(item)?.url);
 
 const getProductUrl = (item = {}) => {
   const slug = item.product?.slug || item.Product?.slug;
@@ -341,9 +338,11 @@ export const buildProductTrackingItems = ({ orderItems, fulfillments, order, pay
       .sort((a, b) => new Date(b.deliveredAt) - new Date(a.deliveredAt))[0]?.deliveredAt;
     const estimate = relatedFulfillments.find((segment) => segment.estimate)?.estimate;
 
+    const image = getOrderImage(item);
     return {
       item,
-      imageUrl: getProductImageUrl(item),
+      imageUrl: getMediaUrl(image?.url),
+      imageText: getImageText(image, item.snapshotName || 'Product'),
       productUrl: getProductUrl(item),
       status: productStatus,
       statusMeta: meta,

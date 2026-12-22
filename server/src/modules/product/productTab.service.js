@@ -2,15 +2,17 @@
 
 const sanitizeHtml = require('sanitize-html');
 const { ProductTab, Product, Sequelize } = require('../index');
+const { applyContentImages } = require('../media/storefrontImages');
 const AppError = require('../../utils/AppError');
 
 // ─── HTML Sanitizer ─────────────────────────────────────────────────────────
 // Allow a rich subset of HTML tags so product tabs can contain formatted text,
 // lists, tables, and inline images. Dangerous tags (script, style, iframe, …)
 // and unsafe attributes are stripped by sanitize-html.
-const sanitizeRichText = (html) => {
+const sanitizeRichText = (html, { transformTags } = {}) => {
     if (!html) return html;
     return sanitizeHtml(html, {
+        transformTags,
         allowedTags: [
             'b', 'i', 'em', 'strong', 'u', 'strike', 'del', 's',
             'a', 'p', 'br', 'hr',
@@ -23,7 +25,7 @@ const sanitizeRichText = (html) => {
         ],
         allowedAttributes: {
             a: ['href', 'target', 'rel'],
-            img: ['src', 'alt', 'width', 'height'],
+            img: ['src', 'alt', 'title', 'width', 'height'],
             table: ['border', 'cellpadding', 'cellspacing'],
             th: ['colspan', 'rowspan'],
             td: ['colspan', 'rowspan'],
@@ -50,19 +52,23 @@ const assertProductExists = async (productId, { publicView = false } = {}) => {
 
 // ─── Service Exports ─────────────────────────────────────────────────────────
 
+exports.tabImageFields = (tabs = []) => tabs.map((record) => ({ record, key: 'content', sanitize: sanitizeRichText }));
+
 /**
  * Return all tabs for a product, ordered by sort_order ASC.
  */
 exports.getTabsForProduct = async (productId, { publicView = false } = {}) => {
     await assertProductExists(productId, { publicView });
 
-    return ProductTab.findAll({
+    const tabs = await ProductTab.findAll({
         where: {
             productId,
             ...(publicView ? { isActive: true } : {}),
         },
         order: [['sortOrder', 'ASC'], ['createdAt', 'ASC']],
     });
+    if (publicView) await applyContentImages(exports.tabImageFields(tabs));
+    return tabs;
 };
 
 /**

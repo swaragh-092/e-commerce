@@ -1,3 +1,4 @@
+import StorefrontImage from '../StorefrontImage';
 import { Fragment, useState } from 'react';
 import EnquiryModal from '../EnquiryModal';
 import NewsletterSection from './NewsletterSection';
@@ -5,7 +6,7 @@ import { formatAttributeValue } from '../../../utils/attributePresentation';
 import useHeroCategories from '../../../hooks/useHeroCategories';
 import { Box, Stack, Typography, Rating } from '@mui/material';
 import StorefrontButton from '../StorefrontButton';
-import { getMediaUrl } from '../../../utils/media';
+import { getImageText, getMediaUrl, getProductImageProps, PLACEHOLDER_PRODUCT } from '../../../utils/media';
 
 import themeSections from '../../../../../shared/theme-sections.json';
 
@@ -29,10 +30,9 @@ function resolveProductBinding(block, product) {
     return product.slug ? { ...block, href: `/products/${encodeURIComponent(product.slug)}` } : block;
   }
   if (block.binding === 'productImage') {
-    const image = product.images?.[0];
-    const url = image?.url || image?.imageUrl || product.image;
-    return typeof url === 'string' && url
-      ? { ...block, url, mobileUrl: undefined, mediaType: 'image', alt: block.alt || product.name }
+    const { src, alt, title } = getProductImageProps(product, product.selectedVariant, block.alt || product.name);
+    return src !== PLACEHOLDER_PRODUCT
+      ? { ...block, url: src, mobileUrl: undefined, mediaType: 'image', alt, imageTitle: title }
       : block;
   }
   const values = {
@@ -48,8 +48,9 @@ function resolveProductBinding(block, product) {
 const Media = ({ block }) => {
   if (!block.url && !block.mobileUrl) return null;
   const render = (url, type, sx) => url && (
-    <Box component={type === 'video' ? 'video' : 'img'}
+    <Box component={type === 'video' ? 'video' : StorefrontImage}
       src={getMediaUrl(url)} alt={type === 'video' ? undefined : block.alt || ''}
+      title={type === 'video' ? undefined : block.imageTitle}
       aria-label={type === 'video' ? block.alt || 'Hero video' : undefined}
       controls={type === 'video' || undefined}
       sx={{ width: '100%', height: 'auto', display: 'block', borderRadius: 1, ...sx }}
@@ -151,11 +152,13 @@ const HeroBlock = ({ block: configuredBlock, onSelect, catalog, product, depth =
       const source = HERO_CARD_SOURCES[block.type];
       const record = catalog[block.type].find(({ slug }) => slug === block[source.field]);
       const href = safeLink(block.href) || (record && source.path && `/${source.path}/${encodeURIComponent(record.slug)}`);
+      const text = getImageText(record?.imageMedia, record?.name || record?.label);
       const media = block.url ? block : {
         ...block,
         url: record?.image,
         mediaType: 'image',
-        alt: record?.name || '',
+        alt: text.alt,
+        imageTitle: text.title,
       };
       content = (
         <Stack component={!onSelect && href ? 'a' : 'div'} href={!onSelect ? href : undefined}

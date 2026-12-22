@@ -26,6 +26,7 @@ it('loads published content, banner and metadata into the standard Orbi layout o
   const window = mount({ ok: true, json: async () => ({ success: true, data: {
     title: 'Page Check', metaTitle: 'Page Check for growers', metaDescription: 'Published page description',
     bannerUrl: '/uploads/field.jpg',
+    bannerMedia: { alt: 'Sunlit field', title: 'Field trials' },
     content: '<h1>About seed growers</h1><p style="font-weight: bold; position: fixed">Hello!</p><img src="/uploads/seeds.jpg" alt="Growing seeds" onerror="bad()"><script>bad()</script>',
   } }) });
   const { document } = window;
@@ -34,6 +35,8 @@ it('loads published content, banner and metadata into the standard Orbi layout o
   expect(document.querySelector('header .nav-links')).not.toBeNull();
   expect(document.querySelectorAll('footer [data-orbi-footer-menu]')).toHaveLength(2);
   expect(document.querySelector('.cms-banner-image').src).toBe('https://api.example.test/uploads/field.jpg');
+  expect(document.querySelector('.cms-banner-image').alt).toBe('Sunlit field');
+  expect(document.querySelector('.cms-banner-image').title).toBe('Field trials');
   expect(document.getElementById('cms-page-breadcrumb').textContent).toBe('Page Check');
   const content = document.getElementById('cms-page-content');
   expect(content.querySelector('h2').textContent).toBe('About seed growers');

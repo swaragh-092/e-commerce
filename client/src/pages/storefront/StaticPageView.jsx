@@ -10,7 +10,7 @@ import {
   Paper,
 } from '@mui/material';
 import PageService from '../../services/pageService';
-import { getMediaUrl } from '../../utils/media';
+import { getImageText, getMediaUrl } from '../../utils/media';
 import PageSEO from '../../components/common/PageSEO';
 import EditorialPageBanner, { useContentPageCover } from '../../components/storefront/EditorialPageBanner';
 import DOMPurify from 'dompurify';
@@ -92,32 +92,34 @@ const StaticPageView = ({ slug: requestedSlug, canonicalize, notFound }) => {
       />
 
       {ThemeBanner ? (
-        <ThemeBanner title={page.title} image={banner} />
+        <ThemeBanner title={page.title} image={banner} media={page.bannerMedia} />
       ) : editorial ? (
-        <EditorialPageBanner title={page.title} image={banner} />
+        <EditorialPageBanner title={page.title} image={banner} media={page.bannerMedia} />
       ) : banner ? (
         <Box
           component="header"
           sx={{
             minHeight: { xs: 200, md: 350 },
             position: 'relative',
-            backgroundImage: `url("${banner}")`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
+            isolation: 'isolate',
             display: 'flex',
             alignItems: 'center',
             mb: 4,
             '&::before': {
               content: '""',
+              pointerEvents: 'none',
               position: 'absolute',
               top: 0,
               left: 0,
               right: 0,
               bottom: 0,
+              zIndex: -1,
               bgcolor: 'rgba(0,0,0,0.4)',
             },
           }}
         >
+          <Box component="img" src={banner} {...getImageText(page.bannerMedia)}
+            sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: -2 }} />
           <Container sx={{ position: 'relative', zIndex: 1, color: 'white', py: 3 }}>
             {breadcrumbs}
             <Typography variant="h2" component="h1" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>

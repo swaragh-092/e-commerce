@@ -34,7 +34,7 @@ const PURIFY_CONFIG = {
         'img', 'figure', 'figcaption',
         'div', 'span',
     ],
-    ALLOWED_ATTR: ['href', 'src', 'alt', 'target', 'rel', 'class', 'width', 'height', 'colspan', 'rowspan'], // Removed 'style'
+    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'target', 'rel', 'class', 'width', 'height', 'colspan', 'rowspan'], // Removed 'style'
     FORCE_BODY: true,
     FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'svg'],
     FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onmouseout', 'onchange'],

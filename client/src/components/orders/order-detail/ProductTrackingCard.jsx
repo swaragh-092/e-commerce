@@ -131,7 +131,7 @@ const ProductTrackingCard = ({ product, formatPrice }) => {
           <Box
             component="img"
             src={product.imageUrl || PLACEHOLDER_PRODUCT}
-            alt={item.snapshotName || 'Product'}
+            {...product.imageText}
             onError={onImageError(PLACEHOLDER_PRODUCT)}
             sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />

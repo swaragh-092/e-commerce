@@ -1,3 +1,4 @@
+import StorefrontImage from '../../components/storefront/StorefrontImage';
 import { getReactTheme } from '../../storefront/themes/registry';
 import { findBlock, getPageTemplate, getStorefrontDesign, getStorefrontHref } from '../../utils/storefrontDesign';
 import React, { useState, useEffect } from 'react';
@@ -192,7 +193,7 @@ const ProductListPage = ({ tag = null }) => {
         <>
         <PageSEO title={tag?.name || cover?.title || 'Products'} description={tag ? tagMetadataDescription : 'Browse our products'} url={tagUrl} structuredData={tagSchemas} />
         {coveredCatalogue && <header className={`editorial-cover editorial-cover--page editorial-cover--catalogue${coverImage ? ' editorial-cover--image' : ''}`}>
-            {coverImage && <img src={coverImage} alt="" fetchPriority="high" />}
+            {coverImage && <StorefrontImage src={coverImage} alt="" fetchPriority="high" />}
             <div className="editorial-container editorial-cover-content">
                 <Typography component="h1" variant="h3">{title}</Typography>
                 {showCatalogBreadcrumbs && <nav className="editorial-crumbs" aria-label="Breadcrumb">

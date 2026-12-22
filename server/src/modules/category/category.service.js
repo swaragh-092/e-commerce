@@ -10,6 +10,9 @@ const { serializeProductPricing } = require('../product/product.pricing');
 const { parseSchemaOverride } = require('../seo/schemaOverride');
 const { isBrandVisible, stripBrandFields, assertBrandFilterAllowed } = require('../../utils/brandVisibility');
 const { getPopulatedCategoryIds } = require('./category.visibility');
+const { attachImageText, attachProductImageText } = require('../media/storefrontImages');
+
+const categoryImages = { image: 'imageMedia', icon: 'iconMedia', bannerImage: 'bannerMedia' };
 
 // The product serializer computes the effective price from the variant discount and product sale rules.
 const CATEGORY_PRODUCT_VARIANT_ATTRIBUTES = ['id', 'price', 'variantDiscountPercent', 'stockQty', 'reservedQty', 'isActive'];
@@ -89,7 +92,9 @@ exports.getCategoryTree = async ({ hideEmpty = false } = {}) => {
         order: [['sortOrder', 'ASC'], ['name', 'ASC']]
     });
     const populatedIds = hideEmpty ? await getPopulatedCategoryIds(categories) : null;
-    return buildTree(populatedIds ? categories.filter(category => populatedIds.has(category.id)) : categories);
+    const visible = populatedIds ? categories.filter(category => populatedIds.has(category.id)) : categories;
+    await attachImageText(visible, categoryImages);
+    return buildTree(visible);
 };
 
 exports.getCategoryWithProducts = async (slug, pageOrOptions = 1, limitArg = 20, sortArg = 'newest', minPriceArg, maxPriceArg) => {
@@ -258,6 +263,8 @@ exports.getCategoryWithProducts = async (slug, pageOrOptions = 1, limitArg = 20,
         categoryData.schemaOverride = schema ? JSON.stringify(schema) : null;
     }
     categoryData.breadcrumbs = breadcrumbs;
+    await attachImageText([categoryData, ...subcategories], categoryImages);
+    await attachProductImageText(serializedProducts);
 
     const shouldHidePrice = features.pricing === false || features.showPrice === false;
 

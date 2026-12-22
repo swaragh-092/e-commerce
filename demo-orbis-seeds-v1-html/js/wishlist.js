@@ -75,7 +75,10 @@
                 (line.variantLabel ? '<p class="cart-variant">' + esc(line.variantLabel) + '</p>' : '') +
                 (line.sku ? '<p class="cart-variant">SKU: ' + esc(line.sku) + '</p>' : '') +
                 '<div class="cart-bottom"><button type="button" class="view-product-btn move-to-cart-btn">Move to Enquiry List</button></div></div>');
-            $row.find('img').on('error', function () { if (this.getAttribute('src') !== 'images/orbi-seeds-logo.png') this.src = 'images/orbi-seeds-logo.png'; });
+            $row.find('img').attr('title', line.imageTitle || null).on('error', function () {
+                this.removeAttribute('title');
+                if (this.getAttribute('src') !== 'images/orbi-seeds-logo.png') this.src = 'images/orbi-seeds-logo.png';
+            });
             $container.append($row);
         });
     }

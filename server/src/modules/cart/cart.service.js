@@ -5,8 +5,6 @@ const {
     Cart,
     CartItem,
     Product,
-    ProductImage,
-    Media,
     ProductVariant,
     VariantOption,
     AttributeTemplate,
@@ -14,6 +12,8 @@ const {
 } = require('../index');
 const AppError = require('../../utils/AppError');
 const { isGuestSessionId } = require('../../utils/guestSession');
+const { imageMedia, variantImages, productImages } = require('../product/lineItemImages');
+const { attachProductImageText } = require('../media/storefrontImages');
 const { serializeProductPricing, serializeVariantPricing } = require('../product/product.pricing');
 const { getSaleLabels } = require('../settings/saleLabel.service');
 const { findCheckoutAsset, markUnlimitedStock } = require('../digitalDownload/digitalDownload.service');
@@ -25,9 +25,7 @@ const variantInclude = {
     model: ProductVariant,
     as: 'variant',
     required: false,
-    include: [{ model: ProductImage, as: 'images', required: false }, {
-        model: Media, as: 'media', attributes: ['url'], required: false,
-    }, {
+    include: [variantImages, imageMedia, {
         model: VariantOption,
         as: 'options',
         include: [
@@ -75,7 +73,7 @@ const fetchCartWithItems = async (cartId, transaction) => {
                     model: Product,
                     as: 'product',
                     required: false,
-                    include: [{ model: ProductImage, as: 'images', where: { variantId: null }, required: false }]
+                    include: [productImages],
                 },
                 variantInclude,
             ]
@@ -100,6 +98,7 @@ const fetchCartWithItems = async (cartId, transaction) => {
             })
         : [];
 
+    await attachProductImageText(items.flatMap(({ product, variant }) => variant ? [product, variant] : [product]), transaction);
     const stockProducts = items.map(({ product, variant }) => ({
         ...product,
         variants: variant ? [variant] : [],

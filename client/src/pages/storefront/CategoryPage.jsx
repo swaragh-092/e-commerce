@@ -1,3 +1,4 @@
+import StorefrontImage from '../../components/storefront/StorefrontImage';
 import ReactThemeView, { getThemeConfig } from '../../storefront/themes/ReactThemeView';
 import { getReactTheme } from '../../storefront/themes/registry';
 import { StorefrontTemplate } from '../../components/storefront/TemplateBlocks';
@@ -18,7 +19,7 @@ import CategorySection from '../../components/storefront/sections/CategorySectio
 import PageSEO from '../../components/common/PageSEO';
 import { useSettings, useFeature, useFeatureVisible } from '../../hooks/useSettings';
 import { getCategoryWithProducts } from '../../services/categoryService';
-import { getMediaUrl, onImageError, PLACEHOLDER_CATEGORY } from '../../utils/media';
+import { getImageText, getMediaUrl, onImageError, PLACEHOLDER_CATEGORY } from '../../utils/media';
 import { buildBreadcrumbJsonLd } from '../../utils/seo/buildStructuredData';
 import { parseSchemaOverride } from '../../utils/seo/schemaOverride';
 
@@ -29,6 +30,7 @@ const normalizeSubs = (subcategories) =>
         id: s.id,
         title: s.name,
         image: s.image,
+        imageMedia: s.imageMedia,
         link: `/category/${s.slug}`,
     }));
 
@@ -44,6 +46,7 @@ const CategoryHeader = ({ category, layout = 'standard', fallbackTitle = 'Shop C
     const title = category?.customHeading || category?.name || fallbackTitle;
     const description = category?.description;
     const image = category?.bannerImage ? getMediaUrl(category.bannerImage) : (category?.image ? getMediaUrl(category.image) : '');
+    const imageText = getImageText(category?.bannerImage ? category.bannerMedia : category?.imageMedia, title);
 
     if (layout === 'cover') {
         return (
@@ -59,9 +62,9 @@ const CategoryHeader = ({ category, layout = 'standard', fallbackTitle = 'Shop C
                 }}
             >
                 <Box
-                    component="img"
+                    component={StorefrontImage}
                     src={image || PLACEHOLDER_CATEGORY}
-                    alt={title}
+                    {...imageText}
                     onError={onImageError(PLACEHOLDER_CATEGORY)}
                     sx={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
@@ -69,6 +72,8 @@ const CategoryHeader = ({ category, layout = 'standard', fallbackTitle = 'Shop C
                     sx={{
                         position: 'absolute',
                         inset: 0,
+                        pointerEvents: 'none',
+                        '& > *': { pointerEvents: 'auto' },
                         background: (t) => `linear-gradient(to right, ${alpha(t.palette.common.black, 0.66)} 0%, ${alpha(t.palette.common.black, 0.12)} 70%, transparent 100%)`,
                         display: 'flex',
                         alignItems: 'flex-end',
@@ -118,9 +123,9 @@ const CategoryHeader = ({ category, layout = 'standard', fallbackTitle = 'Shop C
                     )}
                 </Box>
                 <Box
-                    component="img"
+                    component={StorefrontImage}
                     src={image || PLACEHOLDER_CATEGORY}
-                    alt={title}
+                    {...imageText}
                     onError={onImageError(PLACEHOLDER_CATEGORY)}
                     sx={{ width: '100%', height: { xs: 190, md: 240 }, objectFit: 'cover', borderRadius: 2.5 }}
                 />

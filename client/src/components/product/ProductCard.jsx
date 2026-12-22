@@ -1,7 +1,7 @@
 import React from 'react';
 import { Card, CardMedia, CardContent, Typography, Box, Rating, Chip, CardActions, Button } from '@mui/material';
 import { Link, useNavigate } from 'react-router-dom';
-import { getImageText, getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { getProductImageProps, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { useCurrency, useSettings, useFeature, useFeatureVisible, useComponentStyles } from '../../hooks/useSettings';
 import { getDiscountPercent, getSaleTimingMessage, isEndingSoon } from '../../utils/pricing';
 import { getListingVariantPricing } from '../../utils/variantPricing';
@@ -68,8 +68,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
   const imageInset = productCardStyle.imagePadding === 'comfortable' ? 1.25 : productCardStyle.imagePadding === 'spacious' ? 2 : 0;
   const isMinimal = cardVariant === 'minimal';
   const isEditorial = cardVariant === 'editorial';
-  const image = product.images?.find((i) => i.isPrimary) || product.images?.[0];
-  const primaryImage = getMediaUrl(image?.url || image?.media?.url) || PLACEHOLDER_PRODUCT;
+  const { src: primaryImage, ...imageText } = getProductImageProps(product);
   const variantPricing = getListingVariantPricing(product);
   const displayPrice = variantPricing?.price ?? product.effectivePrice ?? product.salePrice ?? product.price;
   const priceText = `${variantPricing?.varies ? 'From ' : ''}${formatPrice(displayPrice)}`;
@@ -248,7 +247,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
         <CardMedia
           component="img"
           image={primaryImage}
-          {...getImageText(image, product.name)}
+          {...imageText}
           loading="lazy"
           decoding="async"
           onError={onImageError(PLACEHOLDER_PRODUCT)}

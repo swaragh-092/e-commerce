@@ -3,7 +3,7 @@ import { Button, Grid, Skeleton, Typography, Box, Card, CardMedia, CardContent, 
 import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined';
 import { Link } from 'react-router-dom';
 import ProductCard from './ProductCard';
-import { getImageText, getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { getProductImageProps, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { useCurrency, useFeature, useFeatureVisible } from '../../hooks/useSettings';
 import { getListingVariantPricing } from '../../utils/variantPricing';
 
@@ -64,8 +64,6 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, fromCatalo
         return (
             <Grid container spacing={1.5}>
                 {products.map((product) => {
-                    const image = product.images?.find((i) => i.isPrimary) || product.images?.[0];
-                    const primaryImage = getMediaUrl(image?.url || image?.media?.url) || PLACEHOLDER_PRODUCT;
                     const variantPricing = getListingVariantPricing(product);
                     const displayPrice = variantPricing?.price ?? product.effectivePrice ?? product.salePrice ?? product.price;
                     const hasSale = variantPricing
@@ -93,8 +91,7 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, fromCatalo
                             >
                                 <CardMedia
                                     component="img"
-                                    image={primaryImage}
-                                    {...getImageText(image, product.name)}
+                                    {...getProductImageProps(product)}
                                     onError={onImageError(PLACEHOLDER_PRODUCT)}
                                     sx={{ width: '100%', aspectRatio: '1 / 1', borderRadius: 1.5, objectFit: 'cover', bgcolor: 'action.hover' }}
                                 />

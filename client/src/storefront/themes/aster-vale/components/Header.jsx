@@ -1,3 +1,4 @@
+import StorefrontImage from '../../../../components/storefront/StorefrontImage';
 import { Link, useLocation } from 'react-router-dom';
 
 export default function Header({ settings, categories, slots }) {
@@ -11,7 +12,7 @@ export default function Header({ settings, categories, slots }) {
   ));
   return (
     <header className="av-header" data-store-template-region="header" data-store-template-block="brand">
-      <Link to="/" className="av-brand">{settings.logo ? <img src={settings.logo} alt={settings.brand} /> : settings.brand}</Link>
+      <Link to="/" className="av-brand">{settings.logo ? <StorefrontImage src={settings.logo} alt={settings.brand} /> : settings.brand}</Link>
       <nav aria-label="Main navigation" className="av-navigation">{links}</nav>
       <div className="av-header-actions">{slots.actions}</div>
       <details key={pathname + search + hash} className="av-mobile-menu">

@@ -1,3 +1,4 @@
+import StorefrontImage from '../storefront/StorefrontImage';
 import { useEffect, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 
@@ -20,7 +21,7 @@ const StoreHeaderLogo = ({ src, name, maxWidth, showName = true, editorial = fal
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, maxWidth: { xs: showName && src && !failed ? '50vw' : '42vw', sm: '100%' } }}>
       {src && !failed && (
         <Box
-          component="img"
+          component={StorefrontImage}
           src={src}
           alt={showName ? '' : name}
           onError={() => setFailed(true)}

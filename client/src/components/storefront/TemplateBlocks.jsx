@@ -1,3 +1,4 @@
+import StorefrontImage from './StorefrontImage';
 import ReactThemeView, { getThemeConfig } from '../../storefront/themes/ReactThemeView';
 import { getReactTheme } from '../../storefront/themes/registry';
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
@@ -98,7 +99,7 @@ function Hero({ props, children }) {
   const banner = (!variant || variant === 'banner') && src;
   if (props.coverStyle === 'editorial') return (
     <section className={['editorial-cover', banner && 'editorial-cover--image', props.bannerStyle && `editorial-cover--${props.bannerStyle}`].filter(Boolean).join(' ')} id={anchor || undefined}>
-      {banner && <img src={src} alt={alt || ''} title={imageTitle || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />}
+      {banner && <StorefrontImage src={src} alt={alt || ''} title={imageTitle || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />}
       <div className="editorial-container editorial-cover-content" style={{ textAlign: alignment }}>
         {title && <Typography component="h2" variant="h3">{title}</Typography>}
         <ContentText text={text} />
@@ -116,10 +117,10 @@ function Hero({ props, children }) {
       minHeight: { xs: 300, md: 440 }, ...surfaces[tone],
       ...(banner && { bgcolor: '#152521', color: '#fff' }),
     }}>
-      {banner && <Box component="img" src={src} alt={alt || ''} title={imageTitle || undefined} fetchPriority="high" onError={onImageError(PLACEHOLDER_PRODUCT)} sx={{
+      {banner && <Box component={StorefrontImage} src={src} alt={alt || ''} title={imageTitle || undefined} fetchPriority="high" onError={onImageError(PLACEHOLDER_PRODUCT)} sx={{
         position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: -2,
       }} />}
-      {banner && <Box aria-hidden="true" sx={{ position: 'absolute', inset: 0, bgcolor: 'rgba(0,0,0,.57)', zIndex: -1 }} />}
+      {banner && <Box aria-hidden="true" sx={{ position: 'absolute', inset: 0, bgcolor: 'rgba(0,0,0,.57)', zIndex: -1, pointerEvents: 'none' }} />}
       <Stack spacing={2} sx={{ textAlign: alignment || 'start', width: '100%', maxWidth: split ? 650 : 900,
         mx: 'auto', px: { xs: 3, md: 7 }, py: { xs: 6, md: 10 },
         alignItems: alignment === 'center' ? 'center' : alignment === 'end' ? 'flex-end' : 'flex-start' }}>
@@ -128,7 +129,7 @@ function Hero({ props, children }) {
         {label && href && <TemplateLink href={href} button>{label}</TemplateLink>}
         {children}
       </Stack>
-      {!banner && src && <Box component="img" src={src} alt={alt || ''} title={imageTitle || undefined} onError={onImageError(PLACEHOLDER_PRODUCT)}
+      {!banner && src && <Box component={StorefrontImage} src={src} alt={alt || ''} title={imageTitle || undefined} onError={onImageError(PLACEHOLDER_PRODUCT)}
         sx={{ width: '100%', height: '100%', maxHeight: 540, objectFit: 'cover' }} />}
     </Box>
   );
@@ -214,8 +215,8 @@ function ImmersiveSlideshow({ blocks, props, region }) {
       }}>
       {slides.map(({ id, props: photo }, photoIndex) => {
         const image = getStorefrontHref(photo?.image);
-        return image && (photoIndex === index || photoIndex === 0) && <img className="editorial-slide-photo" key={id}
-          src={image} alt="" aria-hidden="true" fetchPriority={photoIndex === 0 ? 'high' : 'auto'}
+        return image && (photoIndex === index || photoIndex === 0) && <StorefrontImage className="editorial-slide-photo" key={id}
+          src={image} alt={photo.alt || ''} title={photo.imageTitle || undefined} aria-hidden={photoIndex !== index} fetchPriority={photoIndex === 0 ? 'high' : 'auto'}
           style={{ opacity: photoIndex === index ? 1 : 0 }} onError={onImageError(PLACEHOLDER_PRODUCT)} />;
       })}
       <div className="editorial-container editorial-slide-content">
@@ -295,12 +296,12 @@ function BackToTop({ props }) {
   const label = props.label || 'Back to top';
   return visible && <button type="button" className="editorial-back-to-top" aria-label={label}
     onClick={() => window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })}>
-    {image ? <img src={image} alt="" onError={onImageError(PLACEHOLDER_PRODUCT)} /> : '↑'}
+    {image ? <StorefrontImage src={image} alt="" onError={onImageError(PLACEHOLDER_PRODUCT)} /> : '↑'}
   </button>;
 }
 
 function StoryPhoto({ photo }) {
-  return <img src={photo.image} alt={photo.alt || ''} title={photo.imageTitle || undefined}
+  return <StorefrontImage src={photo.image} alt={photo.alt || ''} title={photo.imageTitle || undefined}
     data-image-size={photo.imageSize} style={{ maxWidth: imageWidths[photo.imageSize] }}
     loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />;
 }
@@ -371,7 +372,7 @@ function Portrait({ props }) {
   if (!image) return null;
   return (
     <figure className="editorial-portrait" tabIndex={caption ? 0 : undefined}>
-      <img src={image} alt={props.alt || ''} title={props.imageTitle || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />
+      <StorefrontImage src={image} alt={props.alt || ''} title={props.imageTitle || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)} />
       {caption && <figcaption>
         {props.title && <Typography component="h3" variant="h6">{props.title}</Typography>}
         <ContentText text={props.text} />
@@ -394,11 +395,11 @@ function LayoutGroup({ props, children, blocks, region }) {
       aria-label={layout === 'link-list' ? props.title : undefined}
       style={props.color ? { '--editorial-layout-accent': props.color } : undefined}
       sx={{ ...surfaces[props.tone], px: { xs: 2, sm: 3 }, py: padding[props.spacing] ?? 0 }}>
-      {layout === 'timeline' && image && <img className="editorial-timeline-background" src={image} alt="" loading="lazy" />}
+      {layout === 'timeline' && image && <StorefrontImage className="editorial-timeline-background" src={image} alt="" loading="lazy" />}
       <Box className={{ card: 'editorial-panel', illustrated: 'editorial-illustrated-panel' }[layout] || 'editorial-layout-panel'}
         sx={{ maxWidth: widths[props.width], mx: 'auto', textAlign: props.alignment || 'start' }}>
-        {layout === 'illustrated' && image && <img src={image} alt="" loading="lazy" />}
-        {layout === 'testimonials' && image && <img className="editorial-quote-background" src={image} alt="" loading="lazy" />}
+        {layout === 'illustrated' && image && <StorefrontImage src={image} alt="" loading="lazy" />}
+        {layout === 'testimonials' && image && <StorefrontImage className="editorial-quote-background" src={image} alt="" loading="lazy" />}
         {props.title && <Typography className="editorial-layout-heading" component="h2" variant="h4" sx={{ mb: 2 }}>
           {['mission', 'timeline'].includes(layout) ? <AccentHeading title={props.title} /> : props.title}
         </Typography>}
@@ -449,7 +450,7 @@ const renderers = {
     const src = getStorefrontHref(props.image);
     const href = getStorefrontHref(props.url);
     if (!src) return null;
-    const image = <Box component="img" src={src} alt={props.alt || ''} title={props.imageTitle || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)}
+    const image = <Box component={StorefrontImage} src={src} alt={props.alt || ''} title={props.imageTitle || undefined} loading="lazy" onError={onImageError(PLACEHOLDER_PRODUCT)}
       sx={{ display: 'block', width: '100%', height: 'auto', maxWidth: imageWidths[props.imageSize], mx: props.imageSize && 'auto' }} />;
     return href ? <TemplateLink href={href}>{image}</TemplateLink> : image;
   },

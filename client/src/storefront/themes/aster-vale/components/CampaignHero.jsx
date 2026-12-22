@@ -1,3 +1,4 @@
+import StorefrontImage from '../../../../components/storefront/StorefrontImage';
 import { Link } from 'react-router-dom';
 
 export default function CampaignHero({ settings, isFirstOfType }) {
@@ -13,7 +14,7 @@ export default function CampaignHero({ settings, isFirstOfType }) {
           ? <Link className="av-button" to={settings.link}>{action}</Link>
           : <a className="av-button" href={settings.link}>{action}</a>)}
       </div>
-      {settings.image && <img className="av-campaign-image" src={settings.image} alt="" fetchpriority="high" />}
+      {settings.image && <StorefrontImage className="av-campaign-image" src={settings.image} alt="" fetchpriority="high" />}
     </section>
   );
 }
@@ -21,7 +22,7 @@ export default function CampaignHero({ settings, isFirstOfType }) {
 export function MaterialStory({ settings, isFirstOfType }) {
   return (
     <section className="av-story" id={isFirstOfType ? 'materials' : undefined}>
-      {settings.image && <img src={settings.image} alt="" loading="lazy" />}
+      {settings.image && <StorefrontImage src={settings.image} alt="" loading="lazy" />}
       <div><h2>{settings.title}</h2><p>{settings.text}</p></div>
     </section>
   );

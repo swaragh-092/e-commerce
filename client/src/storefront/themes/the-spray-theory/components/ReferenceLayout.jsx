@@ -1,7 +1,8 @@
+import StorefrontImage from '../../../../components/storefront/StorefrontImage';
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useFeature, useSettings } from '../../../../hooks/useSettings';
-import { getMediaUrl, onImageError } from '../../../../utils/media';
+import { getImageText, getMediaUrl, onImageError } from '../../../../utils/media';
 import { categoryDirectoryHref, useCatalogueCategories, useFragranceBrands } from './catalogue';
 import { StoreLink } from './Navigation';
 
@@ -27,7 +28,7 @@ export function Hero({ settings, isFirstOfType }) {
           </div>
         </div>
         {settings.campaignImage && <div className="hero-media-wrap">
-          <div className="hero-showcase-box"><img src={settings.campaignImage} className="hero-showcase-img" alt="" /></div>
+          <div className="hero-showcase-box"><StorefrontImage src={settings.campaignImage} className="hero-showcase-img" alt="" /></div>
         </div>}
       </div>
     </div>
@@ -59,7 +60,7 @@ export function Families({ settings = {}, isFirstOfType = true, standalone = fal
         const href = standalone && item.children?.length
           ? categoryDirectoryHref(item.slug) : `/products?category=${encodeURIComponent(item.slug)}`;
         return <Link className="family-card" key={item.id} to={href}>
-          {image && <div className="family-img-wrap"><img src={getMediaUrl(image)} alt="" loading="lazy" onError={onImageError()} /></div>}
+          {image && <div className="family-img-wrap"><StorefrontImage src={getMediaUrl(image)} alt="" loading="lazy" onError={onImageError()} /></div>}
           <span className="family-name">{item.name}</span>
         </Link>;
       })}</div>
@@ -100,7 +101,7 @@ export function Houses({ settings = {}, isFirstOfType = true }) {
           aria-label="Previous brands"><i aria-hidden="true" className="fa-solid fa-angle-left" /></button>
         <div className="houses-carousel" ref={carousel}>
           {brands.map(brand => <Link key={brand.id} to={`/products?collection=brand&name=${encodeURIComponent(brand.slug)}`} className="brand-item">
-            {brand.image ? <img src={getMediaUrl(brand.image)} loading="lazy" alt={brand.name} onError={onImageError()} /> : <span>{brand.name}</span>}
+            {brand.image ? <img src={getMediaUrl(brand.image)} loading="lazy" {...getImageText(brand.imageMedia, brand.name)} onError={onImageError()} /> : <span>{brand.name}</span>}
           </Link>)}
         </div>
         <button type="button" className="brand-arrow-btn next-btn" onClick={() => scroll(1)}

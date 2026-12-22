@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { getImageText, getMediaUrl } from '../../utils/media';
 import {
     Box,
     Typography,
@@ -136,6 +137,8 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect, compact = fals
                     }}
                 >
                     {hasVisual ? <Box
+                        component={imageUrl ? 'img' : 'span'}
+                        {...(imageUrl && { src: getMediaUrl(imageUrl), ...getImageText(value.imageMedia, label) })}
                         sx={{
                             width: 40,
                             height: 40,
@@ -143,16 +146,14 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect, compact = fals
                             border: '1px solid',
                             borderColor: swatchColor === '#ffffff' ? 'divider' : 'transparent',
                             bgcolor: imageUrl ? 'transparent' : swatchColor,
-                            backgroundImage: imageUrl ? `url(${imageUrl})` : undefined,
-                            backgroundSize: 'cover',
-                            backgroundPosition: 'center',
+                            objectFit: 'cover',
                         }}
                     /> : <Box component="span" sx={{ px: 1 }}>{label}</Box>}
                 </Button>
             );
 
             return (
-                <Tooltip key={value.valueId} title={label || value.valueLabel} arrow>
+                <Tooltip key={value.valueId} title={(imageUrl && value.imageMedia?.title) || label || value.valueLabel} arrow>
                     <span>{content}</span>
                 </Tooltip>
             );
