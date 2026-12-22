@@ -16,18 +16,11 @@ const storage = getStorageProvider();
 
 const { Op, QueryTypes } = require('sequelize');
 const { mediaUsageCountSql, mediaInUseSql, mediaUsageDetailsSql } = require('./mediaUsage');
+const { storefrontOrigins } = require('./storefrontImages');
+const { events, MEDIA_EVENTS } = require('../../utils/events');
 
 const storefrontOriginsSql = () => {
-  const configured = [
-    process.env.CLIENT_URL || 'http://localhost:5173', process.env.APP_URL, process.env.ORBI_STOREFRONT_URL,
-  ].filter(Boolean).flatMap((value) => value.split(','));
-  const origins = new Set();
-  for (const value of configured) {
-    const origin = value.trim();
-    if (!URL.canParse(origin)) continue;
-    const url = new URL(origin);
-    if (['http:', 'https:'].includes(url.protocol)) origins.add(url.origin);
-  }
+  const origins = storefrontOrigins();
   return `ARRAY[${[...origins].map((origin) => Media.sequelize.escape(origin)).join(', ')}]::text[]`;
 };
 
@@ -268,5 +261,6 @@ exports.updateMedia = async (id, data) => {
     originalName: originalName || media.originalName
   });
 
+  if (alt !== undefined || title !== undefined) events.emit(MEDIA_EVENTS.UPDATED, id);
   return media;
 };

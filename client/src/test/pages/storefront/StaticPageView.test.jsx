@@ -55,7 +55,8 @@ describe('StaticPageView', () => {
 
   it.each([false, true])('renders breadcrumbs with the saved cover image (editorial: %s)', async (editorial) => {
     PageService.getPageBySlug.mockResolvedValue({
-      data: { title: 'Privacy Policy', bannerUrl: '/uploads/policy-banner.jpg', content: '<p>Policy content</p>' },
+      data: { title: 'Privacy Policy', bannerUrl: '/uploads/policy-banner.jpg', content: '<p>Policy content</p>',
+        bannerMedia: { alt: 'A padlock', title: 'Privacy illustration' } },
     });
     const design = {
       schemaVersion: 1,
@@ -71,12 +72,10 @@ describe('StaticPageView', () => {
     const crumbs = within(banner).getByRole('navigation', { name: 'Breadcrumb' });
     expect(within(crumbs).getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
     expect(within(crumbs).getByText('Privacy Policy')).toHaveAttribute('aria-current', 'page');
-    if (editorial) {
-      expect(banner).toHaveClass('editorial-cover--page');
-      expect(banner.querySelector('img')).toHaveAttribute('src', '/uploads/policy-banner.jpg?mediaVersion=editable1');
-    } else {
-      expect(banner).toHaveStyle({ backgroundImage: 'url("/uploads/policy-banner.jpg?mediaVersion=editable1")' });
-    }
+    if (editorial) expect(banner).toHaveClass('editorial-cover--page');
+    const image = within(banner).getByAltText('A padlock');
+    expect(image).toHaveAttribute('src', '/uploads/policy-banner.jpg?mediaVersion=editable1');
+    expect(image).toHaveAttribute('title', 'Privacy illustration');
   });
 
   it.each([

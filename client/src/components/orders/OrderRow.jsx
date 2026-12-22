@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box, Typography, Button } from '@mui/material';
 import { KeyboardArrowRight as ArrowIcon } from '@mui/icons-material';
-import { getMediaUrl, onImageError } from '../../utils/media';
+import { getImageText, getMediaUrl, onImageError } from '../../utils/media';
 import StatusBadge from './StatusBadge';
 import { getProductSummary, formatOrderDate } from '../../utils/orderHelpers';
 
@@ -72,7 +72,9 @@ const OrderRow = ({ order, onView, formatPrice, density = 'comfortable', showThu
                 <StatusBadge order={order} />
             </Box>
 
-            {showThumbnail && thumbnail && <Box component="img" src={getMediaUrl(thumbnail)} onError={onImageError} alt={item?.snapshotName || product?.name || 'Ordered product'} sx={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 1, mb: 1 }} />}
+            {showThumbnail && thumbnail && <Box component="img" src={getMediaUrl(thumbnail)} onError={onImageError()}
+                {...getImageText(item.snapshotImage ? item.snapshotMedia : image, item.snapshotName || product?.name || 'Ordered product')}
+                sx={{ width: 48, height: 48, objectFit: 'cover', borderRadius: 1, mb: 1 }} />}
             {/* Row 2 — products */}
             <Typography
                 sx={{

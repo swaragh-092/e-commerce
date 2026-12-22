@@ -37,6 +37,7 @@ beforeEach(() => {
   vi.spyOn(db.Product, 'findOne').mockResolvedValue(null);
   vi.spyOn(db.Product, 'findAll').mockResolvedValue([]);
   vi.spyOn(db.Page, 'findOne').mockResolvedValue(null);
+  vi.spyOn(db.Media, 'findAll').mockResolvedValue([]);
   vi.spyOn(db.Page, 'findAll').mockResolvedValue([]);
   vi.spyOn(db.BlogPost, 'findOne').mockResolvedValue(null);
   vi.spyOn(db.BlogPost, 'findAll').mockResolvedValue([]);
@@ -247,12 +248,16 @@ describe('Orbi storefront SEO', () => {
       content: '<h1>Delivery</h1><p>Delivery details</p><img src="/uploads/fields.jpg" alt="Seed farm"><script>abc()</script>',
     };
     db.Page.findOne.mockResolvedValue(page);
+    db.Media.findAll.mockResolvedValue([
+      { url: '/uploads/growers.jpg', alt: 'Growers in the field', title: 'Team photo' },
+      { url: '/uploads/fields.jpg', alt: 'Fields at sunrise', title: 'Sunrise' },
+    ]);
     db.Page.findAll.mockResolvedValue([page]);
     const res = await get('/page.html?slug=policies');
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain('id="cms-page-title">About our policies</h1>');
     expect(res.body).toContain('id="cms-page-breadcrumb" aria-current="page">About our policies</span>');
-    expect(res.body).toContain('class="cms-banner-image" src="https://backend.test/uploads/growers.jpg"');
+    expect(res.body).toContain('class="cms-banner-image" src="https://backend.test/uploads/growers.jpg" alt="Growers in the field" title="Team photo"');
     expect(res.body).toContain('<div data-orbi-cms-rendered>');
     expect(res.body).toContain('class="nav-links"');
     expect(res.body).toContain('data-orbi-footer-menu="quick_links"');
@@ -262,7 +267,7 @@ describe('Orbi storefront SEO', () => {
     expect(res.body).toContain('content="Read about our policies"');
     expect(res.body).toContain('content="https://backend.test/uploads/growers.jpg"');
     expect(res.body).toContain('href="https://seeds.test/store/page.html?slug=policies"');
-    expect(res.body).toContain('<img alt="Seed farm" src="https://backend.test/uploads/fields.jpg"');
+    expect(res.body).toContain('<img alt="Fields at sunrise" title="Sunrise" src="https://backend.test/uploads/fields.jpg"');
     expect(res.body).not.toContain('abc()');
     expect(db.Page.findOne.mock.calls[0][0].where).toEqual({ slug: 'policies', status: 'published' });
     expect((await get('/sitemap.html')).body).toContain('<a href="page.html?slug=policies">About our policies</a>');

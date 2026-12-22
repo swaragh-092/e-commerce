@@ -5,6 +5,7 @@ const { Op } = Sequelize;
 const { generateSlug } = require('../../utils/slugify');
 const { getPagination, getPagingData } = require('../../utils/pagination');
 const { sanitizePageContent } = require('../../middleware/sanitize.middleware');
+const { applyContentImages, attachImageText } = require('../media/storefrontImages');
 const AppError = require('../../utils/AppError');
 const AuditService = require('../audit/audit.service');
 const logger = require('../../utils/logger');
@@ -53,6 +54,7 @@ exports.getPages = async (filters, page, limit, isAdmin = false) => {
         distinct: true,
     });
 
+    if (!isAdmin) await attachImageText(rows, { bannerUrl: 'bannerMedia' });
     return getPagingData(rows, count, page, queryLimit);
 };
 
@@ -63,7 +65,11 @@ exports.getPageBySlug = async (slug, { adminView = false } = {}) => {
     const page = await Page.findOne({ where });
     if (!page) throw new AppError('NOT_FOUND', 404, 'Page not found');
     
-    return page;
+    if (adminView) return page;
+    const result = page.toJSON ? page.toJSON() : { ...page };
+    const bannerMedia = await applyContentImages([{ record: result, key: 'content' }], result.bannerUrl);
+    if (bannerMedia) result.bannerMedia = bannerMedia;
+    return result;
 };
 
 exports.getPageById = async (id) => {

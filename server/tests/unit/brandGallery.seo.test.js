@@ -12,6 +12,7 @@ const migration = require('../../migrations/20261120100000-add-brand-gallery-seo
 const meta = { metaTitle: 'Custom title', metaDescription: 'Custom description', metaKeywords: 'seeds, gardens', ogImage: '/uploads/share.jpg' };
 
 beforeEach(() => {
+  vi.spyOn(db.Media, 'findAll').mockResolvedValue([]);
   vi.spyOn(seo, '_getGlobalDefaults').mockResolvedValue({ title: 'Shop', description: 'Default', canonicalBaseUrl: 'https://shop.test' });
   vi.spyOn(db.SeoOverride, 'findOne').mockResolvedValue(null);
   vi.spyOn(gate, 'getResolvedFeature').mockResolvedValue(true);

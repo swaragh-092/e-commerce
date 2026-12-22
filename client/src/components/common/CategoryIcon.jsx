@@ -1,3 +1,4 @@
+import StorefrontImage from '../storefront/StorefrontImage';
 import React, { useEffect, useState } from 'react';
 import { Box } from '@mui/material';
 import {
@@ -62,7 +63,7 @@ export default function CategoryIcon({ value, size = 24, color = 'text.secondary
   if (!value || imageFailed) return null;
   return (
     <Box
-      component="img"
+      component={StorefrontImage}
       src={getMediaUrl(value)}
       onError={() => setImageFailed(true)}
       alt=""

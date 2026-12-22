@@ -159,7 +159,7 @@ const BlogDetailPage = () => {
             >
               <Box component="img" src={heroImage} {...getImageText(post.featuredImage, post.title)}
                 sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-              <Box aria-hidden="true" sx={{ position: 'absolute', inset: 0,
+              <Box aria-hidden="true" sx={{ position: 'absolute', inset: 0, pointerEvents: 'none',
                 background: 'linear-gradient(to top, rgba(0,0,0,0.72), rgba(0,0,0,0.16))' }} />
               <Box sx={{ position: 'relative', maxWidth: 880 }}>
                 <Typography variant="h2" component={editorial ? 'h2' : 'h1'} fontWeight={900} sx={{ mb: 2, lineHeight: 1.05 }}>

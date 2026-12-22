@@ -1,3 +1,4 @@
+import StorefrontImage from '../StorefrontImage';
 import React from 'react';
 import { Box, Button, Card, CardActionArea, Grid, Typography } from '@mui/material';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
@@ -99,9 +100,6 @@ const PromoBannerSection = ({ section = {}, banners = DEFAULT_BANNERS, mode = 'l
                   borderRadius: cardRadius,
                   boxShadow: preview ? cardShadow : cardShadow,
                   bgcolor: banner.color || 'background.paper',
-                  backgroundImage: banner.image && imagePlacement === 'background' ? `linear-gradient(rgba(255,255,255,0.78), rgba(255,255,255,0.78)), url(${imageUrl(banner.image)})` : undefined,
-                  backgroundSize: 'cover',
-                  backgroundPosition: banner.position || 'center',
                   border: '1px solid',
                   borderColor: banner.accentColor || 'var(--store-color-border)',
                   cursor: onSelectComponent ? 'pointer' : undefined,
@@ -111,6 +109,8 @@ const PromoBannerSection = ({ section = {}, banners = DEFAULT_BANNERS, mode = 'l
                 <CardActionArea
                   {...actionProps}
                   sx={{
+                    position: 'relative',
+                    isolation: 'isolate',
                     minHeight: preview ? 140 : 190,
                     p: preview ? 2 : 2.5,
                     display: 'flex',
@@ -122,6 +122,12 @@ const PromoBannerSection = ({ section = {}, banners = DEFAULT_BANNERS, mode = 'l
                     cursor: preview ? 'default' : 'pointer',
                   }}
                 >
+                  {imagePlacement === 'background' && banner.image && (
+                    <Box sx={{ position: 'absolute', inset: 0, zIndex: -1, bgcolor: '#fff' }}>
+                      <Box component={StorefrontImage} src={imageUrl(banner.image)} alt=""
+                        sx={{ width: '100%', height: '100%', opacity: 0.22, objectFit: 'cover', objectPosition: banner.position || 'center' }} />
+                    </Box>
+                  )}
                   <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minWidth: 0, textAlign: align, alignItems: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start' }}>
                     <Box>
                       {banner.kicker && (
@@ -168,7 +174,7 @@ const PromoBannerSection = ({ section = {}, banners = DEFAULT_BANNERS, mode = 'l
                       }}
                     >
                       <Box
-                        component="img"
+                        component={StorefrontImage}
                         src={imageUrl(banner.image) || DEFAULT_PLACEHOLDER_IMAGE}
                         alt={banner.title || 'Promotion'}
                         {...imageLoadingProps()}

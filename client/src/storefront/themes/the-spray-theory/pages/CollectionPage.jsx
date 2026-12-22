@@ -1,7 +1,8 @@
+import StorefrontImage from '../../../../components/storefront/StorefrontImage';
 import { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useFeature, useFeatureVisible } from '../../../../hooks/useSettings';
-import { getMediaUrl } from '../../../../utils/media';
+import { getImageText, getMediaUrl } from '../../../../utils/media';
 import { Icon, ProductCard, QuickView } from '../components/Products';
 import { Families, Houses } from '../components/ReferenceLayout';
 import { collectionCategory, useCatalogue, useCatalogueCategories, useFragranceBrands } from '../components/catalogue';
@@ -81,6 +82,7 @@ function CatalogueView({ params, setParams, settings }) {
   const heading = query ? 'Search products' : categoryEntry?.name || brandEntry?.name
     || (collection === 'brand' && !name ? 'Brands' : 'Shop products');
   const image = categoryEntry?.bannerImage || categoryEntry?.image || brandEntry?.image;
+  const media = categoryEntry?.bannerImage ? categoryEntry.bannerMedia : categoryEntry?.image ? categoryEntry.imageMedia : brandEntry?.imageMedia;
   const shopBrand = hasBrands && !(collection === 'brand' && name) && brands.length > 0;
   const shopCategory = canChooseCategory && allCategories.length > 0;
   const hasFilters = shopBrand || shopCategory || pricingEnabled;
@@ -100,7 +102,7 @@ function CatalogueView({ params, setParams, settings }) {
           {categoryEntry?.description && <p className="category-hero-subtitle">{categoryEntry.description}</p>}
         </div>
         {image && <div className="category-hero-media"><div className="category-media-frame">
-          <img className="category-banner-img" src={getMediaUrl(image)} alt="" />
+          <StorefrontImage className="category-banner-img" src={getMediaUrl(image)} {...getImageText(media)} />
         </div></div>}
       </div></div>
     </section>

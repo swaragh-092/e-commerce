@@ -29,8 +29,11 @@ const ORDER_EVENTS = {
   PAYMENT_RECEIVED: 'order.payment_received',
 };
 
+const MEDIA_EVENTS = { UPDATED: 'media.updated' };
+
 module.exports = {
   events,
+  MEDIA_EVENTS,
   PRODUCT_EVENTS,
   ORDER_EVENTS,
 };

@@ -222,10 +222,13 @@ function createCategoryCard(category) {
     var linkUrl = (hasChildren ? 'product.html?cat=' : 'products.html?category=') + encodeURIComponent(category.slug);
 
     card.innerHTML =
-        '<div class="product-image"><img src="' + OrbiCatalog.escape(imageUrl) + '" alt="' + OrbiCatalog.escape(category.name) + '" loading="lazy"></div>' +
+        '<div class="product-image"><img src="' + OrbiCatalog.escape(imageUrl) + '" alt="' + OrbiCatalog.escape(category.imageMedia?.alt || category.name) + '" loading="lazy"></div>' +
         '<h3>' + OrbiCatalog.escape(category.name) + '</h3>' +
         '<a href="' + OrbiCatalog.escape(linkUrl) + '" class="view-product-btn">' + buttonText + '</a>';
-    card.querySelector('img').addEventListener('error', function () {
+    const image = card.querySelector('img');
+    if (category.imageMedia?.title) image.title = category.imageMedia.title;
+    image.addEventListener('error', function () {
+        this.removeAttribute('title');
         if (this.getAttribute('src') !== 'images/orbi-seeds-logo.png') this.src = 'images/orbi-seeds-logo.png';
     });
 

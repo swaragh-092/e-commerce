@@ -1,8 +1,10 @@
+import StorefrontImage from './StorefrontImage';
 import { Typography } from '@mui/material';
 import { Link } from 'react-router-dom';
 import { useSettings } from '../../hooks/useSettings';
 import { findBlock, getPageTemplate, getStorefrontDesign, getStorefrontHref } from '../../utils/storefrontDesign';
 import { getReactTheme } from '../../storefront/themes/registry';
+import { getImageText } from '../../utils/media';
 
 export function usePageContentDesign(route) {
   const { settings } = useSettings();
@@ -24,12 +26,12 @@ export function useContentPageCover(image, editorial) {
   };
 }
 
-export default function EditorialPageBanner({ title, image, breadcrumbs = [{ label: title }], compact = false, designBlockId }) {
+export default function EditorialPageBanner({ title, image, media, breadcrumbs = [{ label: title }], compact = false, designBlockId }) {
   const background = getStorefrontHref(image);
   return (
     <header className={['editorial-cover', 'editorial-cover--page', compact && 'editorial-cover--compact-page', background && 'editorial-cover--image'].filter(Boolean).join(' ')}
       data-store-template-block={designBlockId} data-store-template-region={designBlockId ? 'body' : undefined}>
-      {background && <img src={background} alt="" fetchpriority="high" />}
+      {background && <StorefrontImage src={background} {...getImageText(media)} fetchpriority="high" />}
       <div className="editorial-container editorial-cover-content">
         <Typography component="h1" variant="h3">{title}</Typography>
         <nav aria-label="Breadcrumb" className="editorial-crumbs">

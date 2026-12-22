@@ -16,10 +16,11 @@ const { serializeProductPricing } = require('../product/product.pricing');
 const { getSaleLabels } = require('../settings/saleLabel.service');
 const SettingsService = require('../settings/settings.service');
 const SearchRepository = require('./search.repository');
-const { events, PRODUCT_EVENTS } = require('../../utils/events');
+const { events, PRODUCT_EVENTS, MEDIA_EVENTS } = require('../../utils/events');
 const { normalizeSearchQuery } = require('./search.utils');
 const { stripBrandFields } = require('../../utils/brandVisibility');
 const { getPopulatedCategoryIds } = require('../category/category.visibility');
+const { attachImageText, attachProductImageText } = require('../media/storefrontImages');
 
 // ── Search response cache ────────────────────────────────────────────────
 // Follows the same 60s TTL pattern used by saleLabelCache and featureCache.
@@ -80,8 +81,9 @@ const invalidateCache = () => {
   _cache.clear();
 };
 
-// Subscribe to product mutation events so the cache stays fresh.
+// Searches contain the current text for product, brand and category images.
 // Brands and categories don't emit events yet, but their TTL handles them.
+events.on(MEDIA_EVENTS.UPDATED, invalidateCache);
 events.on(PRODUCT_EVENTS.CREATED, invalidateCache);
 events.on(PRODUCT_EVENTS.UPDATED, invalidateCache);
 events.on(PRODUCT_EVENTS.DELETED, invalidateCache);
@@ -93,7 +95,7 @@ events.on(PRODUCT_EVENTS.BULK_DELETED, invalidateCache);
  * Global search across products, brands, and categories.
  *
  * Responses are cached for 60s. Cache is automatically invalidated
- * when any product is created, updated, or deleted.
+ * when products change or Media Library text is edited.
  *
  * @param {string} query - Search query text
  * @param {number} page - Page number (1-indexed)
@@ -129,6 +131,8 @@ const search = async (query, page = 1, limit = 20, { hideEmpty = false, category
     serializeProductPricing(product, { adminView: false, features }, labelPresets)
   );
 
+  await attachImageText([...brands, ...categories]);
+  await attachProductImageText(serialized);
   const productsPaged = getPagingData(serialized, productResults.count, page, queryLimit);
 
   // If everything came back empty, suggest a spelling correction

@@ -3,7 +3,7 @@ import { useCategories } from '../../../../context/CategoryContext';
 import { getEligibleBrands } from '../../../../services/brandService';
 import { getProducts } from '../../../../services/productService';
 import { formatAttributeValue } from '../../../../utils/attributePresentation';
-import { getImageText, getMediaUrl, PLACEHOLDER_PRODUCT } from '../../../../utils/media';
+import { getProductImageProps } from '../../../../utils/media';
 import { getVariantOptionLabel } from '../../../../utils/variantOptions';
 import { getVariantUnitPrice } from '../../../../utils/variantPricing';
 
@@ -70,14 +70,13 @@ export function useFragranceBrands(enabled) {
   return state;
 }
 
-export function productInfo(product) {
-  const primary = product.images?.find(image => image.isPrimary) || product.images?.[0];
-  const image = primary && getMediaUrl(primary.url || primary.media?.url || primary.imageUrl || (typeof primary === 'string' ? primary : ''));
+export function productInfo(product, selectedVariant) {
+  const { src, ...imageText } = getProductImageProps(product, selectedVariant);
   return {
     brand: product.brand?.name || product.Brand?.name || '',
     description: product.shortDescription || '',
-    image: image || PLACEHOLDER_PRODUCT,
-    imageText: getImageText(primary, product.name),
+    image: src,
+    imageText,
     href: '/products/' + encodeURIComponent(product.slug || product.id),
     options: (product.variants || []).filter(variant => variant.isActive !== false).map(variant => {
       const option = variant.options?.length === 1 ? variant.options[0] : null;

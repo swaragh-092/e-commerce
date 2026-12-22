@@ -1,6 +1,7 @@
 'use strict';
 const crypto = require('crypto');
 const { loadBuyNowItem } = require('./buyNowItem');
+const { attachImageText, attachProductImageText } = require('../media/storefrontImages');
 const { Op, Transaction } = require('sequelize');
 const {
     sequelize,
@@ -2266,6 +2267,7 @@ const getOrders = async (userId, isAdmin, page = 1, limit = 20, filters = {}) =>
         }
     }
 
+    if (!isAdmin) await attachImageText(rows.flatMap((order) => order.items || []), { snapshotImage: 'snapshotMedia' });
     return {
         rows,
         count: totalCount,
@@ -2340,6 +2342,11 @@ const getOrderById = async (id, userId, isAdmin, guestSessionId = null) => {
         order = await Order.findOne({ where, include: HEAVY_ORDER_INCLUDE });
     }
     await loadUnsnapshottedVariantOptions(order.items || []);
+    if (!isAdmin) {
+        const items = order.items || [];
+        await attachImageText(items, { snapshotImage: 'snapshotMedia' });
+        await attachProductImageText(items.filter((item) => !item.snapshotImage && item.product).map((item) => item.product));
+    }
     if (isAdmin) {
         const shipments = (order.fulfillments || []).flatMap((fulfillment) => fulfillment.shipments || []);
         if (shipments.length) {

@@ -1,4 +1,5 @@
 import SupportLink from '../components/support/SupportLink';
+import { StorefrontImages } from '../components/storefront/StorefrontImage';
 import { FooterPageLinks } from '../components/storefront/TemplateContentBlocks';
 import ReactThemeView, { getThemeConfig } from '../storefront/themes/ReactThemeView';
 import { getReactTheme, themeAppearance } from '../storefront/themes/registry';
@@ -692,6 +693,7 @@ const StoreLayout = () => {
     : nativeFooter;
 
   return (
+    <StorefrontImages imageText={settings?.imageText} categories={categories}>
     <Box data-react-store-theme={reactTheme?.id} className={useEditorialShell ? 'editorial-storefront' : undefined}
       style={{
         ...(useEditorialShell && { '--editorial-primary': design.styles?.primaryColor, '--editorial-ink': design.styles?.textColor,
@@ -766,6 +768,7 @@ const StoreLayout = () => {
         }} />
       )}
     </Box>
+    </StorefrontImages>
   );
 };
 

@@ -1,6 +1,7 @@
 'use strict';
 
 const { Brand, Product, ProductImage, Tag, Media } = require('../index');
+const { attachImageText, attachProductImageText } = require('../media/storefrontImages');
 const { Op, literal } = require('sequelize');
 const { generateSlug } = require('../../utils/slugify');
 const AppError = require('../../utils/AppError');
@@ -112,6 +113,7 @@ const getBrands = async (query = {}, isAdmin = false) => {
     }
 
     const { count, rows } = await Brand.findAndCountAll(queryOptions);
+    await attachImageText(rows);
 
     return {
         brands: rows,
@@ -185,6 +187,8 @@ const getBrandBySlug = async (slug, isAdmin = false, query = {}) => {
     }
 
     const brandJson = brand.toJSON();
+    await attachImageText([brandJson]);
+    if (!isAdmin) await attachProductImageText(brandJson.products || []);
     const productCount = parseInt(brandJson.productCount || 0);
     
     brandJson.productMeta = {

@@ -5,6 +5,7 @@ const { Op } = Sequelize;
 const { generateSlug } = require('../../utils/slugify');
 const { getPagination, getPagingData } = require('../../utils/pagination');
 const { sanitizePageContent } = require('../../middleware/sanitize.middleware');
+const { applyContentImages } = require('../media/storefrontImages');
 const { sanitizePlainText } = require('../../middleware/sanitize.middleware');
 const AppError = require('../../utils/AppError');
 const AuditService = require('../audit/audit.service');
@@ -360,7 +361,10 @@ exports.getPostBySlug = async (slug) => {
     include: buildDetailInclude(),
   });
   if (!post) throw new AppError('NOT_FOUND', 404, 'Blog post not found');
-  return attachGalleryFallback(post);
+  await attachGalleryFallback(post);
+  const result = post.toJSON ? post.toJSON() : { ...post };
+  await applyContentImages([{ record: result, key: 'content' }]);
+  return result;
 };
 
 exports.getPostById = async (id) => {

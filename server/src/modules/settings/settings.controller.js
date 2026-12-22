@@ -1,6 +1,7 @@
 'use strict';
 
 const SettingsService = require('./settings.service');
+const { settingsImageText } = require('../media/storefrontImages');
 const DesignDraftService = require('./designDraft.service');
 const { success } = require('../../utils/response');
 const { getMode } = require('../../config/modes');
@@ -16,7 +17,8 @@ const getAll = async (req, res, next) => {
 
 const getPublicAll = async (req, res, next) => {
   try {
-    return success(res, await SettingsService.getPublicAll());
+    const settings = await SettingsService.getPublicAll();
+    return success(res, { ...settings, imageText: await settingsImageText(settings) });
   } catch (err) {
     next(err);
   }

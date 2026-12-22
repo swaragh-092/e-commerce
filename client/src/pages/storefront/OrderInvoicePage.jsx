@@ -1,3 +1,4 @@
+import StorefrontImage from '../../components/storefront/StorefrontImage';
 import React, { useEffect, useState, useContext } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Box, Typography, Button, Divider, CircularProgress, Alert } from '@mui/material';
@@ -116,7 +117,7 @@ const StorefrontOrderInvoicePage = () => {
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 6 }}>
           <Box>
             {showLogo && storeLogo ? (
-              <Box component="img" src={storeLogo} alt={companyName} sx={{ maxHeight: 60, mb: 2, maxWidth: 200, objectFit: 'contain' }} />
+              <Box component={StorefrontImage} src={storeLogo} alt={companyName} sx={{ maxHeight: 60, mb: 2, maxWidth: 200, objectFit: 'contain' }} />
             ) : (
               <Typography variant="h4" fontWeight={800} sx={{ mb: 1 }}>{companyName}</Typography>
             )}

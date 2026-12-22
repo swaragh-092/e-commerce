@@ -47,12 +47,15 @@ function renderHomeCategories(categories, uploadUrl) {
         cat.children.slice(0, 4).forEach(function (sub) {
             var subUrl = (sub.children?.length ? 'product.html?cat=' : 'products.html?category=') + encodeURIComponent(sub.slug);
             var iconUrl = resolveItemImage(sub, uploadUrl);
+            var media = sub.icon ? sub.iconMedia : sub.imageMedia;
             var fallback = getLocalFallbackImage(sub.slug || sub.name);
 
             html += '<a href="' + subUrl + '" class="variety-of-seeds-1">';
             html += '    <div class="variety-of-seeds-img-parent">';
             html += '        <div class="variety-of-seeds-img">';
-            html += '            <img src="' + OrbiCatalog.escape(iconUrl) + '" alt="' + OrbiCatalog.escape(sub.name) + '" onerror="this.onerror=null;this.src=\'' + fallback + '\';">';
+            html += '            <img src="' + OrbiCatalog.escape(iconUrl) + '" alt="' + OrbiCatalog.escape(media?.alt || sub.name) + '"' +
+                (media?.title ? ' title="' + OrbiCatalog.escape(media.title) + '"' : '') +
+                ' onerror="this.onerror=null;this.removeAttribute(\'title\');this.src=\'' + fallback + '\';">';
             html += '        </div>';
             html += '    </div>';
             html += '    <div class="variety-of-text">';

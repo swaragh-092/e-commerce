@@ -18,6 +18,7 @@ import { resolveHeroGradient } from '../../../utils/styleMaps';
 import { useSettings } from '../../../hooks/useSettings';
 import { getHeroTitle } from '../../../utils/heroCopy';
 import StorefrontButton from '../StorefrontButton';
+import StorefrontImage from '../StorefrontImage';
 import { CanvasEditableText, CanvasEditableImage } from './SectionFallback';
 
 const DEFAULT_HERO_IMAGE = 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1800&q=80';
@@ -167,16 +168,18 @@ const MediaPanel = ({
 }) => {
   const content = (
     <Box
+      component={StorefrontImage}
+      src={imageUrl(slide.image, preview ? 900 : 1400) || DEFAULT_HERO_IMAGE}
+      alt={slide.title || 'Hero image'}
       sx={{
+        position: 'absolute',
+        inset: 0,
+        display: 'block',
         width: '100%',
         height: '100%',
-        minHeight: { xs: 260, md: 460 },
-        backgroundImage: `url(${imageUrl(slide.image, preview ? 900 : 1400) || DEFAULT_HERO_IMAGE})`,
-        backgroundSize: 'cover',
-        backgroundPosition: slide.position || 'center',
+        objectFit: 'cover',
+        objectPosition: slide.position || 'center',
       }}
-      role="img"
-      aria-label={slide.title || 'Hero image'}
     />
   );
 
@@ -190,6 +193,7 @@ const MediaPanel = ({
       onInlineBlockFocus={onInlineBlockFocus}
       seedPatch={seedPatch}
       sx={{
+        position: 'relative',
         minHeight: { xs: 260, md: 460 },
         borderRadius: 5,
         overflow: 'hidden',
@@ -221,7 +225,7 @@ const OverlayHero = ({ section, slide, visibleSlides, active, preview, onSelectC
       }}
     >
       {(preview ? [slide] : visibleSlides).map((s = {}, index) => (
-        <Box key={index} sx={{ height: '100%', position: 'absolute', inset: 0, opacity: preview || active === index ? 1 : 0, transition: 'opacity 0.5s ease-in-out' }}>
+        <Box key={index} aria-hidden={!preview && active !== index} sx={{ height: '100%', position: 'absolute', inset: 0, opacity: preview || active === index ? 1 : 0, pointerEvents: preview || active === index ? 'auto' : 'none', transition: 'opacity 0.5s ease-in-out' }}>
           {preview ? (
             <CanvasEditableImage
               section={section}
@@ -260,13 +264,11 @@ const OverlayHero = ({ section, slide, visibleSlides, active, preview, onSelectC
               sx={{
                 position: 'absolute',
                 inset: 0,
-                backgroundImage: `url(${imageUrl(s.image, 1800) || DEFAULT_HERO_IMAGE})`,
-                backgroundSize: 'cover',
-                backgroundPosition: s.position || slide.position || 'center',
                 '&::after': {
                   content: '""',
                   position: 'absolute',
                   inset: 0,
+                  pointerEvents: 'none',
                   background: resolveHeroGradient({
                     gradient: s.gradient ?? section.gradient,
                     aligned: centered ? 'center' : 'left',
@@ -276,7 +278,10 @@ const OverlayHero = ({ section, slide, visibleSlides, active, preview, onSelectC
                   }),
                 },
               }}
-            />
+            >
+              <Box component={StorefrontImage} src={imageUrl(s.image, 1800) || DEFAULT_HERO_IMAGE} alt=""
+                sx={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: s.position || slide.position || 'center' }} />
+            </Box>
           )}
         </Box>
       ))}

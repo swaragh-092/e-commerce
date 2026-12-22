@@ -1,3 +1,4 @@
+import StorefrontImage from '../../../../components/storefront/StorefrontImage';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import CategoryIcon from '../../../../components/common/CategoryIcon';
@@ -37,7 +38,7 @@ export function StoreIdentity({ name, logo, tagline, showName, maxWidth }) {
   const label = showName !== false || !image;
   const wordmark = name === theme.name;
   return <>
-    {image && <img className="tst-store-logo" src={getMediaUrl(logo)} alt={label ? '' : name}
+    {image && <StorefrontImage className="tst-store-logo" src={getMediaUrl(logo)} alt={label ? '' : name}
       style={maxWidth ? { '--tst-logo-width': maxWidth } : undefined} onError={() => setFailedLogo(logo)} />}
     {label && <span className="tst-wordmark">
       {wordmark && <span className="logo-sub">The</span>}
@@ -92,7 +93,7 @@ function CategoryPreview({ item, onFollow }) {
   const hasSubcategories = hasChildren(item);
   const showMore = item.children.length > MEGA_MENU_SUBCATEGORY_LIMIT || item.children.some(hasChildren);
   return <div className="tst-mega-preview" data-leaf={!hasSubcategories ? '' : undefined}>
-    {item.image && <img className="tst-mega-preview-image" src={getMediaUrl(item.image)} alt=""
+    {item.image && <StorefrontImage className="tst-mega-preview-image" src={getMediaUrl(item.image)} alt=""
       onError={onImageError(PLACEHOLDER_CATEGORY)} />}
     <div className="tst-mega-preview-copy">
       <h2>{item.label}</h2>
@@ -146,7 +147,7 @@ function MegaMenuCategories({ items, onFollow }) {
             onClick={() => setSelectedId(item.id)} onKeyDown={event => handleKeys(event, index)}
             onPointerEnter={event => { if (event.pointerType === 'mouse') setSelectedId(item.id); }}>
             <span className="tst-mega-thumb" aria-hidden="true">
-              {item.image ? <img src={getMediaUrl(item.image)} alt="" onError={onImageError(PLACEHOLDER_CATEGORY)} />
+              {item.image ? <StorefrontImage src={getMediaUrl(item.image)} alt="" onError={onImageError(PLACEHOLDER_CATEGORY)} />
                 : <CategoryIcon value={item.icon || 'mui:category'} size={16} color="inherit" />}
             </span>
             <span>{item.label}</span>

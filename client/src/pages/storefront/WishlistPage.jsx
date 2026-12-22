@@ -5,7 +5,7 @@ import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import { wishlistService } from '../../services/wishlistService';
 import { Link } from 'react-router-dom';
-import { getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { getProductImageProps, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { useFeature, useFeatureVisible, useFeaturesResolved, useCurrency } from '../../hooks/useSettings';
 import { useWishlist } from '../../context/WishlistContext';
 import { useCart } from '../../hooks/useCart';
@@ -164,8 +164,6 @@ const WishlistPage = () => {
                         const product = item.Product;
                         const variant = item.variant;
                         const optionLabel = variant && getVariantOptionLabel(variant);
-                        const image = product?.images?.[0]?.url || '';
-                        const imageUrl = getMediaUrl(image) || PLACEHOLDER_PRODUCT;
                         const itemPrice = variant?.unitPrice ?? getVariantUnitPrice(product, variant);
                         const regularPrice = getVariantRegularPrice(product, variant);
                         const discountPercent = getVariantDiscountPercent(product, variant);
@@ -177,8 +175,7 @@ const WishlistPage = () => {
                                     <CardMedia
                                         component="img"
                                         height="200"
-                                        image={imageUrl}
-                                        alt={product.name}
+                                        {...getProductImageProps(product, variant)}
                                         onError={onImageError(PLACEHOLDER_PRODUCT)}
                                         sx={{ objectFit: 'cover' }}
                                     />

@@ -124,6 +124,7 @@ describe('SEO regression coverage', () => {
     }
   });
   it('uses saved category metadata for catalogue filters and the canonical category URL', async () => {
+    vi.spyOn(db.Media, 'findAll').mockResolvedValue([{ url: '/uploads/vegetables.png', alt: 'A basket of vegetables', title: 'Harvest' }]);
     db.Category.findOne.mockResolvedValue({
       name: 'Vegetables', metaTitle: 'Vegetable Seeds', metaDescription: 'Explore our vegetable seeds',
       metaKeywords: 'vegetable seeds', ogImage: '/uploads/vegetables.png',
@@ -136,6 +137,7 @@ describe('SEO regression coverage', () => {
     expect(metadata).toMatchObject({
       pageKind: 'category', title: 'Vegetable Seeds', description: 'Explore our vegetable seeds',
       keywords: 'vegetable seeds', ogImage: 'https://shop.test/uploads/vegetables.png',
+      ogImageAlt: 'A basket of vegetables', ogImageTitle: 'Harvest',
       canonicalUrl: 'https://shop.test/category/vegetables',
     });
     expect(seo.buildSchemaGraph(metadata)['@graph']).toContainEqual({

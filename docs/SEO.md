@@ -14,9 +14,11 @@ Blog keywords participate in article search.
 
 The Media Library stores image titles separately from alt text and captions.
 Apply `20261204110000-add-media-title.js` before deploying this change.
-Product, article, tag, and gallery images use their linked library metadata.
-Designer image blocks copy the chosen asset's descriptive text into editable
-block fields.
+Storefront images use the Media Library's alt text and title for the displayed
+file, including variant photos in the cart and wishlist. For saved URLs in CMS
+content, product descriptions, tabs and Designer blocks, the server looks up
+the current library text on read. Existing markup and block fields remain
+available as fallbacks when a library field is blank.
 
 ---
 

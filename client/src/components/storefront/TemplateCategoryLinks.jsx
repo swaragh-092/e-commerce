@@ -1,3 +1,4 @@
+import StorefrontImage from './StorefrontImage';
 import { useId, useState } from 'react';
 import { Box, CardActionArea, Typography } from '@mui/material';
 import { Link } from 'react-router-dom';
@@ -16,7 +17,7 @@ function CropArtwork({ sources }) {
   return (
     <span className="editorial-crop-art" aria-hidden="true">
       {source && !getBuiltInCategoryIcon(source)
-        ? <img key={source} src={source} alt="" loading="lazy" onError={() => setIndex(index + 1)} />
+        ? <StorefrontImage key={source} src={source} alt="" loading="lazy" onError={() => setIndex(index + 1)} />
         : <CategoryIcon value={source || 'mui:category'} size="var(--crop-art-size)" color="var(--crop-badge, #29542a)" />}
     </span>
   );
@@ -46,7 +47,7 @@ function CropGroups({ title, columns, image, label, url, color, fallbacks, categ
   return (
     <section className="editorial-crops" aria-labelledby={title ? headingId : undefined}
       style={{ '--crop-columns': visibleColumns, ...(color && { '--crop-badge': color }) }}>
-      {background && <img className="editorial-crops-background" src={background} alt="" loading="lazy" />}
+      {background && <StorefrontImage className="editorial-crops-background" src={background} alt="" loading="lazy" />}
       <div className={`editorial-crops-frame${title ? ' editorial-crops-frame--titled' : ''}`}>
         {title && <Typography id={headingId} component="h2" variant="h3" className="editorial-crops-heading">{title}</Typography>}
         <div aria-busy={loading}>
@@ -89,7 +90,7 @@ export function CatalogueCategoryStrip({ activeCategory, title = 'Browse seed ca
       <Typography component="h2" variant="h6">{title}</Typography>
       <div>{rows.map(({ id, slug, name, image, children }) => (
         <Link key={id || slug} to={categoryHref(slug)}>
-          <img src={getMediaUrl(image) || PLACEHOLDER_CATEGORY} alt="" loading="lazy" onError={onImageError(PLACEHOLDER_CATEGORY)} />
+          <StorefrontImage src={getMediaUrl(image) || PLACEHOLDER_CATEGORY} alt="" loading="lazy" onError={onImageError(PLACEHOLDER_CATEGORY)} />
           <span>{name}{children?.length > 0 && <small>{children.length} {children.length === 1 ? 'subcategory' : 'subcategories'}</small>}</span>
         </Link>
       ))}</div>
@@ -116,7 +117,7 @@ export default function TemplateCategoryLinks({ title, columns, categoryStyle, i
           {visible.map((category) => (
             <CardActionArea key={category.id || category.slug} component={Link} to={`/category/${encodeURIComponent(category.slug)}`}
               sx={{ borderRadius: 2, overflow: 'hidden', border: 1, borderColor: 'divider' }}>
-              <Box component="img" src={getMediaUrl(category.image) || PLACEHOLDER_CATEGORY} alt="" loading="lazy"
+              <Box component={StorefrontImage} src={getMediaUrl(category.image) || PLACEHOLDER_CATEGORY} alt="" loading="lazy"
                 onError={onImageError(PLACEHOLDER_CATEGORY)} sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', objectFit: 'cover' }} />
               <Typography variant="subtitle1" sx={{ p: 1.5 }}>{category.name}</Typography>
             </CardActionArea>

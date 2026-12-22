@@ -1,8 +1,9 @@
+import StorefrontImage from '../StorefrontImage';
 import React from 'react';
 import { Box, Button, Card, CardActionArea, Skeleton, Typography } from '@mui/material';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import { Link } from 'react-router-dom';
-import { getOptimizedMediaUrl, imageLoadingProps, onImageError, PLACEHOLDER_CATEGORY } from '../../../utils/media';
+import { getImageText, getOptimizedMediaUrl, imageLoadingProps, onImageError, PLACEHOLDER_CATEGORY } from '../../../utils/media';
 import { useComponentStyles } from '../../../hooks/useSettings';
 import useHeroCategories from '../../../hooks/useHeroCategories';
 import { resolveRadius, resolveShadow } from '../../../utils/styleMaps';
@@ -70,6 +71,7 @@ const categoryTile = (cat) => ({
   subtitle: cat.description,
   productCount: cat.productCount || cat.productsCount || cat.product_count,
   image: cat.image,
+  imageMedia: cat.imageMedia,
   link: `/category/${cat.slug}`,
 });
 
@@ -200,9 +202,9 @@ const CategorySection = ({
                         sx={{ width: '100%', height: '100%' }}
                       >
                         <Box
-                          component="img"
+                          component={StorefrontImage}
                           src={tile.image ? imageUrl(tile.image) : PLACEHOLDER_CATEGORY}
-                          alt={tile.title}
+                          {...getImageText(tile.imageMedia, tile.title)}
                           {...imageLoadingProps()}
                           onError={onImageError(PLACEHOLDER_CATEGORY)}
                           sx={{ width: '100%', height: '100%', objectFit: categoryCardStyle.imageFit || 'cover', transition: 'transform 0.35s ease' }}
@@ -210,9 +212,9 @@ const CategorySection = ({
                       </CanvasEditableImage>
                     ) : (
                       <Box
-                        component="img"
+                        component={StorefrontImage}
                         src={tile.image ? imageUrl(tile.image) : PLACEHOLDER_CATEGORY}
-                        alt={tile.title}
+                        {...getImageText(tile.imageMedia, tile.title)}
                         {...imageLoadingProps()}
                         onError={onImageError(PLACEHOLDER_CATEGORY)}
                         sx={{ width: '100%', height: '100%', objectFit: categoryCardStyle.imageFit || 'cover', transition: 'transform 0.35s ease' }}

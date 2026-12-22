@@ -22,7 +22,7 @@ import { getAvailableStock } from '../../storefront/features/product/availableSt
 import { useCart } from '../../hooks/useCart';
 import { useSettings, useCurrency, useFeature, useFeatureVisible, useFeaturesResolved, useComponentStyles } from '../../hooks/useSettings';
 import { useNotification } from '../../context/NotificationContext';
-import { getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
+import { getProductImageProps, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 
 
 import PageSEO from '../../components/common/PageSEO';
@@ -118,9 +118,6 @@ const CartItem = React.memo(({ item, getQty, handleUpdate, handleRemove, removin
     const discountPct = getVariantDiscountPercent(product, variant);
     const isOnSale = discountPct > 0;
     const displayUnit = product?.unit ? String(product.unit).trim() : '';
-    const image = variant?.images?.find((entry) => entry.isPrimary);
-    const productImage = product?.images?.find((entry) => entry.isPrimary) || product?.images?.[0];
-    const imageUrl = getMediaUrl(image?.url || variant?.media?.url || variant?.images?.[0]?.url || productImage?.url) || PLACEHOLDER_PRODUCT;
     const qty = getQty(item);
     const maxQty = variant ? getAvailableStock(variant, 'stockQty') : getAvailableStock(product, 'quantity');
     const isRemoving = removingIds.has(item.id);
@@ -141,7 +138,7 @@ const CartItem = React.memo(({ item, getQty, handleUpdate, handleRemove, removin
                 {/* Image */}
                 <Box component={Link} to={`/products/${product?.slug}`}
                     sx={{ display: 'block', flexShrink: 0, width: { xs: 100, sm: 120 }, bgcolor: 'action.hover', borderRight: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
-                    <Box component="img" src={imageUrl} alt={product?.name}
+                    <Box component="img" {...getProductImageProps(product, variant)}
                         onError={onImageError(PLACEHOLDER_PRODUCT)}
                         sx={{ width: '100%', height: '100%', minHeight: 120, objectFit: 'cover', display: 'block', transition: 'transform 0.4s ease', '&:hover': { transform: 'scale(1.06)' } }} />
                 </Box>

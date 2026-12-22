@@ -1,3 +1,4 @@
+import StorefrontImage from '../../components/storefront/StorefrontImage';
 import { Box, Container, Typography } from '@mui/material';
 import { TemplateBlocks } from '../../components/storefront/TemplateBlocks';
 import EditorialPageBanner, { useContentPageCover } from '../../components/storefront/EditorialPageBanner';
@@ -22,9 +23,9 @@ export default function DesignPage({ page, document }) {
         ...(cover && { minHeight: { xs: 200, md: 320 } }),
       }}>
         {cover && <>
-          <Box component="img" src={cover} alt="" fetchPriority="high"
+          <Box component={StorefrontImage} src={cover} alt="" fetchPriority="high"
             sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: -2 }} />
-          <Box aria-hidden sx={{ position: 'absolute', inset: 0, zIndex: -1, background: 'linear-gradient(transparent, rgba(0,0,0,.7))' }} />
+          <Box aria-hidden sx={{ position: 'absolute', inset: 0, zIndex: -1, pointerEvents: 'none', background: 'linear-gradient(transparent, rgba(0,0,0,.7))' }} />
         </>}
         <Container maxWidth="lg">
           <Typography component="h1" variant="h3" sx={{ fontSize: { xs: '2rem', md: '3rem' } }}>{title}</Typography>

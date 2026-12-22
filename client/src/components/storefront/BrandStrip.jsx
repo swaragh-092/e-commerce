@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import { getMediaUrl } from '../../utils/media';
+import { getImageText, getMediaUrl } from '../../utils/media';
 import { useScrollState } from '../../hooks/useScrollState';
 import { useComponentStyles } from '../../hooks/useSettings';
 import { resolveRadius, resolveShadow } from '../../utils/styleMaps';
@@ -236,7 +236,7 @@ const BrandStrip = ({ title, section = {}, brands = [], loading = false, align =
                                 <Avatar
                                     className="brand-logo"
                                     src={brand.image ? getMediaUrl(brand.image) : ''}
-                                    alt={brand.name}
+                                    imgProps={getImageText(brand.imageMedia, brand.name)}
                                     variant="square"
                                     sx={{
                                         width: '100%',
