@@ -175,6 +175,9 @@ a.editorial-button.MuiButton-root {
 .editorial-cover--page.editorial-cover--compact-page { min-height: 236px; }
 .editorial-cover--page .editorial-cover-content { overflow-wrap: anywhere; }
 .editorial-cover--page .editorial-crumbs { flex-wrap: wrap; }
+@media (min-width: 600px) {
+  .editorial-cover-action { grid-area: 1 / 2 / 3 / 3; place-self: center end; }
+}
 .editorial-resource-card.MuiCard-root { border: 1px solid #dce8e4; border-radius: 8px; box-shadow: 0 3px 12px #0326300e; }
 .editorial-search-header.MuiPaper-root { background: linear-gradient(115deg, #fff, color-mix(in srgb, var(--editorial-primary, #2ac2e8) 11%, #fff)); }
 .editorial-search-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-block: 22px; }

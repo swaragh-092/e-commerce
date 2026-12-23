@@ -26,7 +26,7 @@ export function useContentPageCover(image, editorial) {
   };
 }
 
-export default function EditorialPageBanner({ title, image, media, breadcrumbs = [{ label: title }], compact = false, designBlockId }) {
+export default function EditorialPageBanner({ title, image, media, breadcrumbs = [{ label: title }], compact = false, designBlockId, action }) {
   const background = getStorefrontHref(image);
   return (
     <header className={['editorial-cover', 'editorial-cover--page', compact && 'editorial-cover--compact-page', background && 'editorial-cover--image'].filter(Boolean).join(' ')}
@@ -43,6 +43,7 @@ export default function EditorialPageBanner({ title, image, media, breadcrumbs =
             </span>
           ))}
         </nav>
+        {action && <div className="editorial-cover-action">{action}</div>}
       </div>
     </header>
   );
