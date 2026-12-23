@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { getImageText, getMediaUrl } from '../../utils/media';
 import {
     Box,
@@ -15,7 +15,6 @@ import {
     FormControlLabel,
 } from '@mui/material';
 import {
-    findMatchingVariant,
     getVariantAttributeGroups,
     getVariantOptionEntries,
 } from '../../utils/variantOptions';
@@ -25,6 +24,29 @@ import {
     getSwatchColor,
     resolveAttributePresentation,
 } from '../../utils/attributePresentation';
+
+const compactOption = {
+    minWidth: 40,
+    maxWidth: '100%',
+    minHeight: { xs: 40, md: 34 },
+    height: 'auto',
+    px: { xs: 1, sm: 1.25 },
+    py: 0.5,
+    fontSize: '0.875rem',
+    lineHeight: 1.4,
+    fontWeight: 600,
+    borderRadius: '6px',
+    color: 'text.primary',
+    border: '1px solid',
+    borderColor: 'divider',
+    bgcolor: 'background.paper',
+    '&[aria-pressed="true"]': {
+        bgcolor: 'action.selected',
+        borderColor: 'primary.main',
+        boxShadow: (theme) => `inset 0 0 0 1px ${theme.palette.primary.main}`,
+    },
+    '&:hover': { borderColor: 'primary.main', bgcolor: 'action.hover' },
+};
 
 const isVariantAvailable = (variant) => {
     const stock = Number(variant?.stockQty || 0);
@@ -37,70 +59,46 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect, compact = fals
         () => (Array.isArray(variants) ? variants.filter((variant) => variant?.isActive !== false) : []),
         [variants]
     );
-    const [selections, setSelections] = useState({});
+    const [previewId, setPreviewId] = useState(null);
+    const groups = useMemo(() => getVariantAttributeGroups(activeVariants), [activeVariants]);
+    const choices = useMemo(() => activeVariants.map((variant) => ({
+        variant,
+        values: Object.fromEntries(getVariantOptionEntries(variant).map(({ attributeId, valueId }) => [attributeId, valueId])),
+    })), [activeVariants]);
+    const selections = choices.find(({ variant }) => variant.id === (selectedVariantId ?? previewId))?.values || {};
 
-    useEffect(() => {
-        if (!selectedVariantId || activeVariants.length === 0) {
-            return;
+    if (!activeVariants.length) return null;
+
+    // Filter by earlier choices only. A colour available in XL must still be
+    // reachable when the current colour is only sold in S.
+    const matches = new Map();
+    let candidates = choices.filter(({ variant }) => isVariantAvailable(variant))
+        .map(({ variant, values }) => ({
+            variant, values,
+            score: groups.filter(({ attributeId: id }) => values[id] === selections[id]).length,
+        }));
+    for (const { attributeId } of groups) {
+        const options = new Map();
+        for (const { variant, values, score } of candidates) {
+            const value = values[attributeId];
+            if (!options.has(value) || options.get(value).score < score) options.set(value, { variant, score });
         }
-
-        const selectedVariant = activeVariants.find((variant) => variant.id === selectedVariantId);
-        if (!selectedVariant) {
-            return;
+        matches.set(attributeId, options);
+        if (selections[attributeId]) {
+            candidates = candidates.filter(({ values }) => values[attributeId] === selections[attributeId]);
         }
-
-        const nextSelections = getVariantOptionEntries(selectedVariant).reduce((accumulator, entry) => {
-            accumulator[entry.attributeId] = entry.valueId;
-            return accumulator;
-        }, {});
-
-        setSelections((currentSelections) => {
-            const currentKey = JSON.stringify(currentSelections);
-            const nextKey = JSON.stringify(nextSelections);
-            return currentKey === nextKey ? currentSelections : nextSelections;
-        });
-    }, [selectedVariantId, activeVariants]);
-
-    if (activeVariants.length === 0) return null;
-
-    const groups = getVariantAttributeGroups(activeVariants);
-
-    const hasMatchingVariant = (group, valueId) => activeVariants.some((variant) => {
-        if (!isVariantAvailable(variant)) return false;
-
-        const variantEntries = getVariantOptionEntries(variant);
-        const includesCurrentValue = variantEntries.some((entry) => (
-            entry.attributeId === group.attributeId && entry.valueId === valueId
-        ));
-        if (!includesCurrentValue) {
-            return false;
-        }
-
-        return Object.entries(selections)
-            .filter(([attributeId]) => attributeId !== group.attributeId)
-            .every(([attributeId, selectedValueId]) => (
-                !selectedValueId || variantEntries.some((entry) => entry.attributeId === attributeId && entry.valueId === selectedValueId)
-            ));
-    });
-
+    }
+    const swatchSize = compact ? { xs: 40, md: 36 } : 54;
+    const hasMatchingVariant = (group, valueId) => matches.get(group.attributeId).has(valueId);
     const handleSelect = (attributeId, valueId) => {
-        const nextSelections = { ...selections, [attributeId]: valueId };
-        setSelections(nextSelections);
-        const matchedVariant = findMatchingVariant(activeVariants, nextSelections);
-        if (matchedVariant && isVariantAvailable(matchedVariant)) {
-            onSelect(matchedVariant);
-        }
+        const choice = matches.get(attributeId)?.get(valueId);
+        if (!choice) return;
+        if (selectedVariantId == null) setPreviewId(choice.variant.id);
+        onSelect(choice.variant);
     };
 
     const unselectedGroups = groups.filter((group) => !selections[group.attributeId]);
     const allGroupsSelected = unselectedGroups.length === 0;
-    const compactGrid = {
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 184px), 1fr))',
-        gap: 2,
-        overflowWrap: 'anywhere',
-    };
-
     const renderOption = (group, value) => {
         const isSelected = selections[group.attributeId] === value.valueId;
         const isAvailable = hasMatchingVariant(group, value.valueId);
@@ -120,15 +118,16 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect, compact = fals
                     aria-label={commonA11y}
                     aria-pressed={isSelected}
                     sx={{
-                        width: hasVisual ? 54 : 'auto',
-                        minWidth: 54,
-                        height: 54,
+                        width: hasVisual ? swatchSize : 'auto',
+                        minWidth: compact ? 0 : 54,
+                        height: swatchSize,
                         p: 0.5,
                         borderRadius: hasVisual ? '50%' : 1.5,
                         border: '2px solid',
                         borderColor: isSelected ? 'primary.main' : 'divider',
                         bgcolor: 'background.paper',
-                        boxShadow: isSelected ? '0 0 0 3px rgba(108, 99, 255, 0.18)' : 'none',
+                        boxShadow: isSelected && !compact ? '0 0 0 3px rgba(108, 99, 255, 0.18)' : 'none',
+                        ...(compact && !hasVisual && compactOption),
                         opacity: isAvailable ? 1 : 0.38,
                         '&:hover': {
                             borderColor: isAvailable ? 'primary.main' : 'divider',
@@ -140,8 +139,8 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect, compact = fals
                         component={imageUrl ? 'img' : 'span'}
                         {...(imageUrl && { src: getMediaUrl(imageUrl), ...getImageText(value.imageMedia, label) })}
                         sx={{
-                            width: 40,
-                            height: 40,
+                            width: compact ? '100%' : 40,
+                            height: compact ? '100%' : 40,
                             borderRadius: '50%',
                             border: '1px solid',
                             borderColor: swatchColor === '#ffffff' ? 'divider' : 'transparent',
@@ -172,9 +171,10 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect, compact = fals
                     aria-label={commonA11y}
                     aria-pressed={isSelected}
                     sx={{
-                        ...(compact ? { minHeight: 38, height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal' } } : { height: 38 }),
-                        px: 0.5,
-                        fontWeight: 700,
+                        ...(compact ? {
+                            ...compactOption,
+                            '& .MuiChip-label': { whiteSpace: 'normal', px: 0 },
+                        } : { height: 38, px: 0.5, fontWeight: 700 }),
                         opacity: isAvailable ? 1 : 0.42,
                         cursor: isAvailable ? 'pointer' : 'not-allowed',
                     }}
@@ -191,11 +191,9 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect, compact = fals
                 aria-label={commonA11y}
                 aria-pressed={isSelected}
                 sx={{
-                    minWidth: 64,
-                    ...(compact ? { minHeight: 42, maxWidth: '100%' } : { height: 42 }),
-                    px: 1.75,
-                    borderRadius: 1.5,
-                    fontWeight: 800,
+                    ...(compact ? compactOption : {
+                        minWidth: 64, height: 42, px: 1.75, borderRadius: 1.5, fontWeight: 800,
+                    }),
                     textDecoration: displayType === 'text' && isSelected ? 'underline' : 'none',
                     textTransform: 'none',
                 }}
@@ -206,27 +204,36 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect, compact = fals
     };
 
     return (
-        <Box sx={compact ? compactGrid : { my: 3 }}>
+        <Box sx={compact ? { display: 'grid', gap: 1.25, overflowWrap: 'anywhere' } : { my: 3 }}>
             {groups.map((group) => {
                 const { displayType, valueType } = resolveAttributePresentation(group);
                 const selectedLabel = group.values.find((value) => value.valueId === selections[group.attributeId]);
 
                 return (
-                <Box key={group.attributeId} sx={compact ? { minWidth: 0 } : { mb: 2.75 }}>
-                    <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 'bold' }}>
+                <Box key={group.attributeId} sx={compact ? {
+                    display: 'grid',
+                    gridTemplateColumns: 'min(28%, 108px) minmax(0, 1fr)',
+                    alignItems: 'center',
+                    gap: 1,
+                    minWidth: 0,
+                } : { mb: 2.75 }}>
+                    <Typography variant="subtitle2" id={compact ? `variant-${group.attributeId}-label` : undefined} sx={{
+                        mb: compact ? 0 : 1, fontWeight: 'bold',
+                        ...(compact && { fontSize: '0.875rem', lineHeight: 1.4, '&::first-letter': { textTransform: 'uppercase' } }),
+                    }}>
                         {group.attributeName}
-                        {selections[group.attributeId] && (
+                        {!compact && selections[group.attributeId] && (
                             <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 1, fontWeight: 'normal' }}>
                                 - {selectedLabel ? formatAttributeValue(selectedLabel, group.attribute) : ''}
                             </Typography>
                         )}
                     </Typography>
                     {displayType === 'dropdown' ? (
-                        <FormControl size="small" sx={compact ? { width: '100%' } : { minWidth: { xs: '100%', sm: 260 } }}>
-                            <InputLabel id={`variant-${group.attributeId}-label`}>{group.attributeName}</InputLabel>
+                        <FormControl size="small" sx={compact ? { width: '100%', maxWidth: 260 } : { minWidth: { xs: '100%', sm: 260 } }}>
+                            {!compact && <InputLabel id={`variant-${group.attributeId}-label`}>{group.attributeName}</InputLabel>}
                             <Select
                                 labelId={`variant-${group.attributeId}-label`}
-                                label={group.attributeName}
+                                label={compact ? undefined : group.attributeName}
                                 value={selections[group.attributeId] || ''}
                                 onChange={(event) => handleSelect(group.attributeId, event.target.value)}
                             >
@@ -268,7 +275,7 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect, compact = fals
                                             borderColor: selections[group.attributeId] === value.valueId ? 'primary.main' : 'divider',
                                             borderRadius: 1.5,
                                             mr: 0,
-                                            ...(compact && { ml: 0 }),
+                                            ...(compact && { ml: 0, pl: 0, maxWidth: '100%', '& .MuiFormControlLabel-label': { fontSize: '0.875rem' } }),
                                         }}
                                     />
                                 );
@@ -280,9 +287,10 @@ const VariantSelector = ({ variants, selectedVariantId, onSelect, compact = fals
                             aria-label={group.attributeName}
                             sx={{
                                 display: 'flex',
-                                gap: displayType === 'swatch' || displayType === 'image' ? 1.25 : 1,
+                                gap: compact ? { xs: 0.75, sm: 1 } : (displayType === 'swatch' || displayType === 'image' ? 1.25 : 1),
                                 flexWrap: 'wrap',
                                 alignItems: 'center',
+                                ...(compact && { '& > span': { display: 'inline-flex', maxWidth: '100%' } }),
                             }}
                         >
                             {group.values.map((value) => renderOption({ ...group, presentationType: displayType, valueType }, value))}

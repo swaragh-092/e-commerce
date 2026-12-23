@@ -25,9 +25,10 @@ import WishlistButton from '../../components/common/WishlistButton';
 import ShareButton from '../../components/common/ShareButton';
 import ReviewSection from '../../components/product/ReviewSection';
 import DOMPurify from 'dompurify';
+import { productColumns, productPriceSx, productTitleSx } from '../../storefront/features/product/productLayout';
 import { useProductPurchase } from '../../storefront/features/product/useProductPurchase';
 import { useCurrency, useSettings, useFeature, useFeatureVisible, useComponentStyles } from '../../hooks/useSettings';
-import { formatSaleDateTime, getCountdownText, getDiscountPercent, getSaleTimingMessage, getSavingsAmount, isEndingSoon } from '../../utils/pricing';
+import { getCountdownText, getDiscountPercent, getSaleTimingMessage, getSavingsAmount, isEndingSoon } from '../../utils/pricing';
 import {
     getVariantDiscountPercent,
     getVariantRegularPrice,
@@ -67,7 +68,8 @@ const ProductDetailPage = () => {
     const { formatPrice, currency } = useCurrency();
     const { settings } = useSettings();
     const storeName = getStoreName(settings);
-    const cartEnabled    = useFeatureVisible('cart', 'storefront');
+    const checkoutEnabled = useFeatureVisible('checkout', 'storefront');
+    const cartEnabled = useFeatureVisible('cart', 'storefront');
     const pricingEnabled = useFeatureVisible('pricing', 'storefront');
     const showPricePreference = useFeature('showPrice');
     const showPrice = pricingEnabled && showPricePreference;
@@ -99,7 +101,7 @@ const ProductDetailPage = () => {
     const sales = settings?.sales || {};
     const addToCartLabel = pp.addToCartLabel || 'Add to Cart';
     const buyNowLabel = pp.buyNowLabel || 'Buy Now';
-    const showBuyNowButton = pp.showBuyNowButton !== false;
+    const showBuyNowButton = checkoutEnabled && stockAvailable && pp.showBuyNowButton !== false;
     const imageAlignment = pp.imageAlignment === 'vertical' ? 'vertical' : 'horizontal';
     const design = getStorefrontDesign(settings);
     const reactTheme = getReactTheme(settings);
@@ -114,28 +116,22 @@ const ProductDetailPage = () => {
     const chosenLayout = ReactProductPage ? undefined : (!designerPreview && product?.storefrontLayout) || designedTemplate?.layout;
     const productTemplateLayout = chosenLayout || pp.templateLayout || 'media-left-details-right';
     const isGalleryTopLayout = !ReactProductPage && productTemplateLayout === 'gallery-top-details-below';
-    const isStickyPanelLayout = productTemplateLayout === 'sticky-purchase-panel';
     const isLuxuryLayout = productTemplateLayout === 'luxury-editorial';
     const isEditorialLayout = productTemplateLayout === 'editorial';
     const isEditorialProductLayout = isGalleryTopLayout || isLuxuryLayout || isEditorialLayout;
-    const productInfo = getPageSections(settings, 'product').find((section) => section.type === 'product-info');
+    const productInfo = productSections.find((section) => section.type === 'product-info');
     const orderedDetails = productInfo?.enabled !== false && Array.isArray(productInfo?.detailsBlockOrder);
-    const showStickyPurchasePanel = !isComposedProduct && (isStickyPanelLayout
-        || (pp.showStickyAddToCart !== false && !isEditorialProductLayout && !orderedDetails));
-
-    // Grid column config per layout variant
-    const layoutGrid = isGalleryTopLayout
-      ? { media: 12, details: 12, panel: 0, spacing: 4 }
-      : isStickyPanelLayout
-        ? { media: 5, details: 3, panel: 4, spacing: 4 }
-        : isLuxuryLayout
-            ? { media: 7, details: 5, panel: 0, spacing: 6 }
-            : isEditorialLayout
-                ? { media: 6, details: 6, panel: 0, spacing: 5 }
-                : { media: 5, details: showStickyPurchasePanel ? 4 : 7, panel: 3, spacing: 4 };
-    const showProductTrustBadges = pp.showTrustBadges !== false;
-    const showProductRelated = pp.showRelatedProducts !== false;
-    const [countdownNow, setCountdownNow] = useState(Date.now());
+    const layoutGrid = productColumns(productTemplateLayout, isDesktop && !isComposedProduct
+        && !orderedDetails && pp.showStickyAddToCart !== false && (cartEnabled || enquiryEnabled));
+    const showStickyPurchasePanel = Boolean(layoutGrid.panel);
+    const trustSection = productSections.find((section) => section.type === 'value-props');
+    const showProductTrustBadges = pp.showTrustBadges !== false && trustSection?.enabled !== false
+        && !(isDesktop ? trustSection?.hideOnDesktop : trustSection?.hideOnMobile);
+    const trustFirst = !isComposedProduct && productTemplateLayout === 'trust-heavy';
+    const relatedSection = productSections.find((section) => section.type === 'product-row' && !section.pageProductRow);
+    const showProductRelated = pp.showRelatedProducts !== false && relatedSection?.enabled !== false
+        && !(isDesktop ? relatedSection?.hideOnDesktop : relatedSection?.hideOnMobile);
+    const [, setCountdownNow] = useState(Date.now());
 
     useEffect(() => {
         if (sales.showCountdown === false) return undefined;
@@ -220,14 +216,13 @@ const ProductDetailPage = () => {
 
     if (loading) return (
         <Container maxWidth={false} aria-busy="true" aria-label="Loading product"
-            sx={{ maxWidth: { xs: '100%', lg: 1520 }, mx: 'auto', px: { xs: 2, sm: 3, lg: 5 }, py: { xs: 3, md: 5 } }}>
+            sx={{ maxWidth: 1248, mx: 'auto', px: { xs: 2, sm: 3 }, py: 2 }}>
             <Grid
                 container
-                spacing={{ xs: 3, md: layoutGrid.spacing, lg: layoutGrid.spacing + 1 }}
+                spacing={{ xs: 2, md: 3 }}
                 alignItems="flex-start"
-                direction={isGalleryTopLayout ? 'column' : 'row'}
                 sx={isEditorialProductLayout ? {
-                    p: { xs: 0, md: 3 },
+                    p: { xs: 1.5, md: 2 },
                     borderRadius: 4,
                     border: '1px solid',
                     borderColor: 'divider',
@@ -236,9 +231,9 @@ const ProductDetailPage = () => {
                 } : undefined}
             >
                 <Grid item xs={12} md={layoutGrid.media}>
-                    <Skeleton variant="rounded" sx={{ width: '100%', aspectRatio: isGalleryTopLayout ? '16/7' : '1', borderRadius: 2 }} />
+                    <Skeleton variant="rounded" sx={{ width: '100%', maxWidth: { xs: 300, sm: 380, md: isGalleryTopLayout ? 680 : 480 }, mx: 'auto', aspectRatio: isGalleryTopLayout ? '16/9' : '1', borderRadius: 2 }} />
                     <Box sx={{ display: 'flex', gap: 1, mt: 1.5 }}>
-                        {[...Array(4)].map((_, i) => <Skeleton key={i} variant="rounded" width={64} height={64} />)}
+                        {[...Array(4)].map((_, i) => <Skeleton key={i} variant="rounded" width={54} height={54} />)}
                     </Box>
                 </Grid>
                 <Grid item xs={12} md={layoutGrid.details || 12} sx={isGalleryTopLayout ? { maxWidth: 720, mx: 'auto' } : undefined}>
@@ -254,9 +249,9 @@ const ProductDetailPage = () => {
                     <Skeleton width="90%" height={20} sx={{ mb: 1 }} />
                     <Skeleton width="70%" height={20} />
                 </Grid>
-                <Grid item xs={12} md={layoutGrid.panel || 3} sx={{ display: showStickyPurchasePanel && layoutGrid.panel ? { xs: 'none', md: 'block' } : 'none' }}>
+                {showStickyPurchasePanel && <Grid item xs={12} md={layoutGrid.panel}>
                     <Skeleton variant="rounded" sx={{ width: '100%', height: 320, borderRadius: 2 }} />
-                </Grid>
+                </Grid>}
             </Grid>
         </Container>
     );
@@ -282,7 +277,6 @@ const ProductDetailPage = () => {
     const currentPrice = getVariantUnitPrice(product, selectedVariant);
     const regularPrice = getVariantRegularPrice(product, selectedVariant);
     const upcomingSalePrice = getVariantSalePrice(product, selectedVariant);
-    const productHasSale = product.isSaleActive ?? (product.salePrice && parseFloat(product.salePrice) < parseFloat(product.price));
     const isScheduledSale = product.saleStatus === 'scheduled';
     const discountPercent = selectedVariant
         ? getVariantDiscountPercent(product, selectedVariant)
@@ -291,7 +285,7 @@ const ProductDetailPage = () => {
         ? getVariantSavingsAmount(product, selectedVariant)
         : (product.savingsAmount || getSavingsAmount(product));
     const saleTiming = sales.showSaleTiming !== false ? getSaleTimingMessage(product) : null;
-    const hasSale = productHasSale && currentPrice < regularPrice;
+    const hasSale = currentPrice < regularPrice;
     const resolvedLabel = product.saleLabelResolved;
     const showLabelSetting = sales.showSaleLabel !== false;
     let saleLabelText = null;
@@ -361,8 +355,24 @@ const ProductDetailPage = () => {
             {formatDownloadFile(downloadFile)}
         </Typography>
     );
+    const enquiryButton = enquiryEnabled && (
+        <Button
+            variant={cartEnabled ? 'text' : 'outlined'}
+            color="secondary"
+            startIcon={<HelpOutlineIcon />}
+            onClick={() => setEnquiryOpen(true)}
+            sx={{ fontWeight: 700, flexBasis: { xs: '100%', sm: 'auto' } }}
+        >
+            Enquire Now
+        </Button>
+    );
     const enquiryListActions = enquiryEnabled && (
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+        <Box sx={{
+            display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, mt: 1,
+            justifyContent: { xs: 'center', sm: 'flex-start' },
+            '& .MuiButton-root': { fontSize: '0.8125rem', px: 1, minHeight: 36 },
+        }}>
+            {enquiryButton}
             <Button disabled={isReadOnlyStorefrontPreview || (hasVariants && !selectedVariant)} onClick={handleAddToEnquiry}>Add to enquiry list</Button>
             <Button component={RouterLink} to="/enquiry-list">View enquiry list</Button>
         </Box>
@@ -384,7 +394,7 @@ const ProductDetailPage = () => {
         </Box>
     </>;
 
-    const renderProductBlocks = (placement) => getPageSections(settings, 'product')
+    const renderProductBlocks = (placement) => productSections
         .filter((section) => section.type === 'product-info' && section.enabled !== false)
         .map((section) => {
             const heroBlocks = (section.heroBlocks || []).filter((block) => getProductBlockPlacement(block) === placement);
@@ -404,12 +414,19 @@ const ProductDetailPage = () => {
             );
         });
 
+    const purchaseButtonSx = {
+        minHeight: 44, px: { xs: 0.75, sm: 1.5 }, py: 1, borderRadius: '6px',
+        fontSize: { xs: '0.875rem', sm: '0.9375rem' }, lineHeight: 1.35, fontWeight: 700, overflowWrap: 'anywhere',
+    };
+
     const content = {
-        title: <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2, mb: 1.5 }}>
-             <Typography variant="h2" component="h1" fontWeight={editorialPurchase ? 600 : 900} sx={{ fontSize: { xs: '2.1rem', md: '2.6rem', lg: '3rem' }, lineHeight: 1.1, overflowWrap: 'anywhere' }}>
+        title: <Box sx={{
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 0.5,
+        }}>
+             <Typography variant="h2" component="h1" fontWeight={600} sx={productTitleSx}>
                  {product.name}
              </Typography>
-             <Box sx={{ display: 'flex', gap: 1 }}>
+             <Box sx={{ display: 'flex', flexShrink: 0 }}>
                  {wishlistEnabled && (
                      <WishlistButton productId={product.id} variantId={selectedVariant?.id || null} />
                  )}
@@ -417,12 +434,17 @@ const ProductDetailPage = () => {
                      title={product.name}
                      text={product.shortDescription}
                      url={window.location.href}
-                      image={getProductShareImage(product)}
-                  />
-              </Box>
+                     image={getProductShareImage(product)}
+                 />
+             </Box>
           </Box>,
 
-        metadata: <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: editorialPurchase ? 0 : 2.5 }}>
+        metadata: <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 0.5, '&:empty': { display: 'none' } }}>
+             {editorialPurchase && product.categories?.at(-1)?.name && (
+                 <Typography variant="overline" color="secondary.main" fontWeight={800} sx={{ letterSpacing: '.1em', lineHeight: 1.5 }}>
+                     {product.categories.at(-1).name}
+                 </Typography>
+             )}
              {pp.showStockBadge !== false && (
                  <Chip
                      {...themedChipProps({
@@ -433,128 +455,86 @@ const ProductDetailPage = () => {
                  />
              )}
              {pp.showSKU !== false && displaySku && (
-                 <Chip {...themedChipProps({ label: `SKU: ${displaySku}`, variant: "outlined" })} />
+                 <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>SKU: {displaySku}</Typography>
              )}
              {displayUnit && (
                  <Chip {...themedChipProps({ label: `Unit: ${displayUnit}`, variant: "outlined" })} />
              )}
-             {selectedVariantLabel && (
-                 <Chip {...themedChipProps({
-                     label: `Selected: ${selectedVariantLabel}`, variant: 'outlined',
-                     sx: editorialPurchase && variantLabelChipSx,
-                 })} />
-             )}
           </Box>,
 
-        price: <>{showPrice && (
-             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 2, mb: editorialPurchase && displayUnit ? 0.5 : 2.5, flexWrap: 'wrap' }}>
-                 {hasSale ? (
-                     <>
-                         <Typography variant="h3" component="div" color="primary" fontWeight={900} sx={{ fontSize: { xs: '2rem', lg: '2.4rem' } }}>{formatPrice(currentPrice)}</Typography>
-                         <Typography variant="h6" color="text.secondary" sx={{ textDecoration: 'line-through' }}>
-                             {formatPrice(regularPrice)}
-                         </Typography>
-                     </>
-                 ) : (
-                     <Typography variant="h3" component="div" fontWeight={900} sx={{ fontSize: { xs: '2rem', lg: '2.4rem' } }}>{formatPrice(currentPrice)}</Typography>
-                 )}
-                 {pricingEnabled && hasSale && showDiscountPercent && discountPercent > 0 && <Chip {...themedChipProps({ label: `${discountPercent}% OFF`, color: "error" })} />}
-                 {pricingEnabled && isScheduledSale && <Chip {...themedChipProps({ label: "Sale Starts Soon", color: "warning" })} />}
-                 {pricingEnabled && endingSoon && <Chip {...themedChipProps({ label: "Ending Soon", color: "warning", variant: "outlined" })} />}
-             </Box>
-         )}
-         {showPrice && displayUnit && (
-             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                 Price per {displayUnit}
-             </Typography>
-         )}
+        price: showPrice && (
+            <Box sx={{ mb: 1.25, overflowWrap: 'anywhere' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.5 }}>
+                    <Typography variant="h3" component="div" color={hasSale ? 'primary' : undefined} fontWeight={700}
+                        sx={productPriceSx}>
+                        {formatPrice(currentPrice)}
+                    </Typography>
+                    {hasSale && (
+                        <Typography color="text.secondary" sx={{ textDecoration: 'line-through' }}>
+                            {formatPrice(regularPrice)}
+                        </Typography>
+                    )}
+                    {hasSale && showDiscountPercent && discountPercent > 0 && (
+                        <Chip {...themedChipProps({ label: `${discountPercent}% OFF`, color: 'error' })} />
+                    )}
+                    {saleLabelText && <Chip {...themedChipProps({
+                        label: saleLabelText,
+                        ...(saleLabelColor.startsWith('#')
+                            ? { sx: { bgcolor: saleLabelColor, color: '#fff' } }
+                            : { color: saleLabelColor }),
+                    })} />}
+                    {isScheduledSale && !saleLabelText && showLabelSetting && <Chip {...themedChipProps({ label: 'Sale Starts Soon', color: 'warning' })} />}
+                    {endingSoon && <Chip {...themedChipProps({ label: 'Ending Soon', color: 'warning', variant: 'outlined' })} />}
+                </Box>
+                {displayUnit && <Typography variant="body2" color="text.secondary">Price per {displayUnit}</Typography>}
+                {hasSale && showSavingsAmount && (
+                    <Typography variant="body2" color="text.secondary">You save <strong>{formatPrice(savingsAmount)}</strong> on this product.</Typography>
+                )}
+                {isScheduledSale && upcomingSalePrice !== null && (
+                    <Typography variant="body2" color="text.secondary">Upcoming sale price: <strong>{formatPrice(upcomingSalePrice)}</strong></Typography>
+                )}
+                {(hasSale || isScheduledSale) && saleTiming && (
+                    <Typography variant="caption" display="block" color="text.secondary">{saleTiming}</Typography>
+                )}
+                {countdownText && <Typography variant="body2" color={hasSale ? 'error.main' : 'warning.dark'} fontWeight={700}>
+                    {countdownText}
+                </Typography>}
+            </Box>
+        ),
 
-         {pricingEnabled && (hasSale || isScheduledSale) && (
-             <Box
-                 sx={{
-                     mb: 3,
-                     p: 2,
-                     borderRadius: 2.5,
-                     border: '1px solid',
-                     borderColor: hasSale ? 'error.light' : 'warning.light',
-                     bgcolor: hasSale ? 'error.50' : 'warning.50',
-                     boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
-                 }}
-             >
-                 <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 1 }}>
-                     {saleLabelText && (
-                         <Chip
-                             {...themedChipProps({
-                                 label: saleLabelText,
-                                 sx: {
-                                     bgcolor: saleLabelColor.startsWith('#') ? saleLabelColor : undefined,
-                                     color: saleLabelColor.startsWith('#') ? '#fff' : undefined,
-                                     fontWeight: 700,
-                                 },
-                                 color: !saleLabelColor.startsWith('#') ? saleLabelColor : undefined,
-                             })}
-                         />
-                     )}
-                     {showDiscountPercent && (hasSale ? discountPercent > 0 : isScheduledSale) && (
-                         <Chip
-                             {...themedChipProps({
-                                 label: hasSale ? `${discountPercent}% OFF` : 'Starts Soon',
-                                 color: hasSale ? 'error' : 'warning',
-                                 variant: "outlined",
-                             })}
-                         />
-                     )}
-                     {saleTiming && <Chip {...themedChipProps({ label: saleTiming, variant: "outlined" })} />}
-                     {countdownText && <Chip key={countdownNow} {...themedChipProps({ label: countdownText, color: hasSale ? 'error' : 'warning', variant: "filled" })} />}
-                 </Box>
-
-                 {hasSale && showSavingsAmount && (
-                     <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                         You save <strong>{formatPrice(savingsAmount)}</strong> on this product.
-                     </Typography>
-                 )}
-
-                 {isScheduledSale && upcomingSalePrice !== null && (
-                     <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                         Upcoming sale price: <strong>{formatPrice(upcomingSalePrice)}</strong>
-                     </Typography>
-                 )}
-
-                 {countdownText && (
-                     <Typography variant="body2" color={hasSale ? 'error.main' : 'warning.dark'} sx={{ mb: 0.5, fontWeight: 700 }}>
-                         {countdownText}
-                     </Typography>
-                 )}
-
-                 {sales.showSaleTiming !== false && product.saleStartAt && (
-                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                         Starts: {formatSaleDateTime(product.saleStartAt)}
-                     </Typography>
-                 )}
-                 {sales.showSaleTiming !== false && product.saleEndAt && (
-                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                         Ends: {formatSaleDateTime(product.saleEndAt)}
-                     </Typography>
-                 )}
-             </Box>
-          )}</>,
-
-        summary: (product.shortDescription || !editorialPurchase) && <Typography variant="body1" color="text.secondary" paragraph sx={{ lineHeight: 1.75, mb: editorialPurchase ? 0 : 3, mt: editorialPurchase ? 1.5 : 0 }}>
-             {product.shortDescription}
-          </Typography>,
+        summary: product.shortDescription && (
+            <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.5, mb: 1, overflowWrap: 'anywhere' }}>
+                {product.shortDescription}
+            </Typography>
+        ),
 
         'before-options': (!orderedDetails || (isComposedProduct && !ReactProductPage)) && renderProductBlocks('before-options'),
 
-        variants: activeVariants.length > 0 && (
-             <VariantSelector
-                 compact={editorialPurchase}
-                 variants={activeVariants}
-                 selectedVariantId={selectedVariant?.id}
-                 onSelect={handleVariantSelect}
-             />
-          ),
+        variants: hasVariants && (
+            <Box component="section" aria-label="Select your options" sx={{
+                mb: 1.5, py: 1.5, borderBlock: '1px solid', borderColor: 'divider',
+            }}>
+                {activeVariants.length ? (
+                    <VariantSelector compact variants={activeVariants} selectedVariantId={selectedVariant?.id} onSelect={handleVariantSelect} />
+                ) : (
+                    <Typography variant="body2" color="text.secondary">No product options are currently available. Contact the store for availability.</Typography>
+                )}
+                {selectedVariantLabel && <Chip
+                    label={`Selected: ${selectedVariantLabel}`}
+                    role="status"
+                    sx={[variantLabelChipSx, {
+                        mt: 1, bgcolor: 'transparent', color: 'text.secondary',
+                        fontWeight: 500, '& .MuiChip-label': { px: 0 },
+                    }]}
+                />}
+            </Box>
+        ),
 
-        purchase: <Box sx={{ display: { xs: 'block', md: showStickyPurchasePanel ? 'none' : 'block' }, mb: editorialPurchase ? 0 : 4, mt: editorialPurchase ? 0 : 3 }}>
+        purchase: <Box sx={{ mb: 1, '&:empty': { display: 'none' } }}>
+             {trustFirst && purchaseTrustBadges}
+             {isDigitalDownload && !showProductTrustBadges && (
+                 <Typography variant="body2" color="text.secondary">{downloadFulfillmentLabel}</Typography>
+             )}
              {downloadFileInfo}
              {cartMsg && (
                  <Alert severity={cartMsg.type} sx={{ mb: 1 }}>
@@ -562,30 +542,20 @@ const ProductDetailPage = () => {
                  </Alert>
              )}
              {cartEnabled && (
-                 <Box
-                     sx={{
-                         display: 'flex',
-                         flexDirection: 'column',
-                         gap: 1.5,
-                         p: 2,
-                         borderRadius: 2.5,
-                         border: '1px solid',
-                         borderColor: 'divider',
-                         bgcolor: 'action.hover',
-                     }}
-                 >
+                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
                      {/* Quantity stepper — only show when in stock */}
                      {stockAvailable && (
                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                             <Typography variant="body2" color="text.secondary" sx={{ minWidth: 60 }}>Qty:</Typography>
+                             <Typography variant="body2" color="text.secondary">Qty:</Typography>
                              <Box
                                  sx={{
                                      display: 'inline-flex',
                                      alignItems: 'center',
                                      border: '1px solid',
                                      borderColor: 'divider',
-                                     borderRadius: 2,
+                                     borderRadius: '6px',
                                      overflow: 'hidden',
+                                     '& .MuiIconButton-root': { width: 36, height: 40, p: 0 },
                                  }}
                              >
                                  <IconButton
@@ -600,7 +570,7 @@ const ProductDetailPage = () => {
                                  <Typography
                                      variant="body1"
                                      fontWeight={600}
-                                     sx={{ px: 2.5, minWidth: 40, textAlign: 'center', userSelect: 'none' }}
+                                     sx={{ px: 0.5, minWidth: 32, textAlign: 'center', userSelect: 'none' }}
                                  >
                                      {qty}
                                  </Typography>
@@ -617,7 +587,12 @@ const ProductDetailPage = () => {
                          </Box>
                      )}
 
-                     <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: showBuyNowButton ? { xs: '1fr', sm: '1fr 1fr' } : '1fr' }}>
+                     <Box sx={{
+                         display: 'grid', gap: 1, minWidth: 0,
+                         flex: showBuyNowButton ? '1 1 280px' : '1 1 140px',
+                         gridTemplateColumns: showBuyNowButton && !showStickyPurchasePanel
+                             ? 'repeat(auto-fit, minmax(min(100%, 124px), 1fr))' : '1fr',
+                     }}>
                          <Button
                              variant="contained"
                              size="large"
@@ -625,7 +600,7 @@ const ProductDetailPage = () => {
                              startIcon={<CartIcon />}
                              disabled={!stockAvailable || pendingAction !== null}
                              onClick={handleAddToCart}
-                             sx={{ py: 1.55, fontSize: '1.05rem', borderRadius: 2, fontWeight: 900 }}
+                             sx={purchaseButtonSx}
                          >
                              {pendingAction === 'cart' ? 'Adding...' : stockAvailable ? addToCartLabel : 'Out of Stock'}
                          </Button>
@@ -638,28 +613,16 @@ const ProductDetailPage = () => {
                                  startIcon={<FlashOnIcon />}
                                  disabled={!stockAvailable || pendingAction !== null}
                                  onClick={handleBuyNow}
-                                 sx={{ py: 1.55, fontSize: '1.05rem', borderRadius: 2, fontWeight: 900 }}
+                                 sx={purchaseButtonSx}
                              >
-                                 {pendingAction === 'buyNow' ? 'Redirecting...' : stockAvailable ? buyNowLabel : 'Out of Stock'}
+                                 {pendingAction === 'buyNow' ? 'Redirecting...' : buyNowLabel}
                              </StorefrontButton>
                          )}
                      </Box>
                  </Box>
              )}
-             {enquiryEnabled && (
-                 <Button
-                     variant="outlined"
-                     color="secondary"
-                     fullWidth
-                     startIcon={<HelpOutlineIcon />}
-                     onClick={() => setEnquiryOpen(true)}
-                     sx={{ py: 1.5, fontSize: '1.1rem', mt: cartEnabled ? 1.5 : 0 }}
-                 >
-                     Enquire Now
-                 </Button>
-             )}
-             {!showStickyPurchasePanel && purchaseTrustBadges}
              {enquiryListActions}
+             {!trustFirst && purchaseTrustBadges}
           </Box>,
 
         'before-specifications': (!orderedDetails || (isComposedProduct && !ReactProductPage)) && renderProductBlocks('before-specifications'),
@@ -677,13 +640,13 @@ const ProductDetailPage = () => {
                          ))}
                      </dl>
                  ) : (
-                     <Box sx={{ display: 'grid', gap: 1.25 }}>
+                     <Box sx={{ display: 'grid', mb: 1.5 }}>
                          {displayAttributes.map(({ id, displayLabel, displayValue }) => (
                              <Box
                                  key={id}
                                  sx={{
                                      display: 'grid',
-                                     gridTemplateColumns: { xs: '1fr', sm: '180px 1fr' },
+                                     gridTemplateColumns: 'min(38%, 160px) minmax(0, 1fr)', overflowWrap: 'anywhere',
                                      gap: 1,
                                      py: 1,
                                      borderBottom: '1px solid',
@@ -702,10 +665,10 @@ const ProductDetailPage = () => {
 
         description: product.description && (
              <>
-                 <Typography variant="h6" component="h2" fontWeight={900} sx={{ mt: editorialDetails ? 0 : 4 }} gutterBottom>
+                 <Typography variant="h6" component="h2" fontWeight={900} sx={{ mt: editorialDetails ? 0 : 2 }} gutterBottom>
                      {(isComposedProduct && productDetailsBlock?.props?.title) || (editorialDetails ? 'Description' : 'Product Details')}
                  </Typography>
-                 <Box dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(product.description || '') }} sx={{ typography: 'body2', color: 'text.secondary', '& p': { mt: 0, mb: 2 } }} />
+                 <Box dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(product.description || '') }} sx={{ typography: 'body2', color: 'text.secondary', overflowX: 'auto', overflowWrap: 'anywhere', '& img, & video': { maxWidth: '100%', height: 'auto' }, '& p': { mt: 0, mb: 2 } }} />
              </>
           ),
 
@@ -743,14 +706,27 @@ const ProductDetailPage = () => {
         />
     );
 
+    const categories = product.categories || [];
+    const parents = new Set(categories.map(({ parentId }) => parentId).filter(Boolean));
+    const categoryPath = [];
+    let category = categories.find(({ id }) => !parents.has(id)) || categories.at(-1);
+    while (category && !categoryPath.includes(category)) {
+        categoryPath.unshift(category);
+        category = category.parentId && categories.find(({ id }) => id === category.parentId);
+    }
     const breadcrumbs = showBreadcrumbs && (
-        <Breadcrumbs aria-label="Product breadcrumbs" sx={{ mb: editorialPurchase ? 0 : 2 }}>
+        <Breadcrumbs aria-label="Product breadcrumbs" sx={{
+            flex: 1, minWidth: 0, overflowWrap: 'anywhere', fontSize: '0.8125rem',
+            '& .MuiTypography-root': { fontSize: 'inherit' },
+            mb: isComposedProduct ? 0 : 1.5,
+        }}>
             <Link component={RouterLink} to="/" color="inherit" underline="hover">Home</Link>
             <Link component={RouterLink} to="/products" color="inherit" underline="hover">Products</Link>
-            {editorialPurchase && product.categories?.at(-1)?.slug && <Link component={RouterLink}
-                to={`/products?category=${encodeURIComponent(product.categories.at(-1).slug)}`} color="inherit" underline="hover">
-                {product.categories.at(-1).name}
-            </Link>}
+            {categoryPath.filter(({ slug }) => slug).map(({ slug, name }) => (
+                <Link key={slug} component={RouterLink} to={`/products?category=${encodeURIComponent(slug)}`} color="inherit" underline="hover">
+                    {name}
+                </Link>
+            ))}
             <Typography color="text.primary" aria-current="page">{product.name}</Typography>
         </Breadcrumbs>
     );
@@ -761,7 +737,7 @@ const ProductDetailPage = () => {
             variantImages={selectedVariant?.images || []}
             variantMedia={selectedVariant?.media}
             selectedVariantId={selectedVariant?.id}
-            thumbnailAlignment={isGalleryTopLayout ? 'horizontal' : imageAlignment}
+            thumbnailAlignment={imageAlignment}
             productName={product.name}
             mediaFit={findBlock(designedTemplate?.blocks, 'product-media', design)?.props?.mediaFit}
             wideGallery={isGalleryTopLayout}
@@ -795,7 +771,7 @@ const ProductDetailPage = () => {
     const productRelated = (
         <>
             {showProductRelated && <RelatedProducts productId={product.id} editorial={editorialPurchase} />}
-            {editorialPurchase && pp.showRecentlyViewed !== false && !productSections.some(({ type }) => type === 'recently-viewed') && (
+            {pp.showRecentlyViewed !== false && !productSections.some(({ type }) => type === 'recently-viewed') && (
                 <RecentlyViewedSection excludeProductId={product.id} showEmpty={designerPreview} />
             )}
             {productSections
@@ -829,26 +805,10 @@ const ProductDetailPage = () => {
         const firstDetail = detailStart >= 0 ? detailStart : order?.length;
         const slots = {
             'product-media': productMedia,
-            'product-summary': <>
-                {editorialPurchase && product.categories?.at(-1)?.name && (
-                    <Typography variant="overline" color="secondary.main" fontWeight={800} sx={{ letterSpacing: '.12em' }}>
-                        {product.categories.at(-1).name}
-                    </Typography>
-                )}
-                {content.title}{content.metadata}{content.summary}
-            </>,
-            'product-purchase': editorialPurchase
-                ? <Box>
-                    {content['before-options']}
-                    {product.type === 'variable' && <Box sx={{ mb: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: '12px',
-                        bgcolor: 'var(--editorial-accent-background, #f1f8f7)' }}>
-                        <Typography component="h2" variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>Select your options</Typography>
-                        {content.variants || <Typography variant="body2" color="text.secondary">No product options are currently available. Contact the store for availability.</Typography>}
-                    </Box>}
-                    {content.price}
-                    {content.purchase}
-                </Box>
-                : <>{content['before-options']}{content.variants}{content.price}{content.purchase}</>,
+            'product-summary': editorialPurchase
+                ? <>{content.metadata}{content.title}{content.summary}</>
+                : <>{content.title}{content.metadata}{content.summary}</>,
+            'product-purchase': <>{content.price}{content['before-options']}{content.variants}{content.purchase}</>,
             'product-details': <>
                 {content['before-specifications']}
                 {editorialDetails ? <div className="editorial-product-information">
@@ -861,13 +821,21 @@ const ProductDetailPage = () => {
             'product-related': productRelated,
         };
         return (
-            <Box className={editorialPurchase ? 'editorial-product-page' : undefined}>
+            <Box className={editorialPurchase ? 'editorial-product-page' : undefined}
+                sx={pp.showStickyAddToCart === false ? { '--product-panel-position': 'static' } : undefined}>
                 {pageSeo}
                 {(breadcrumbs || editorialPurchase) && <Container maxWidth={false} sx={{
-                    maxWidth: editorialPurchase ? 1328 : 1288, pt: 1.5, display: 'flex', gap: 1, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap',
+                    maxWidth: editorialPurchase ? 1248 : 1288, pt: editorialPurchase ? 1 : 1.5,
+                    display: 'flex', gap: 1, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap',
                 }}>
                     {breadcrumbs}
-                    {editorialPurchase && <Button component={RouterLink} to={backTo} variant="outlined">← {backLabel}</Button>}
+                    {editorialPurchase && (
+                        <Button component={RouterLink} to={backTo} aria-label={backLabel} size="small"
+                            sx={{ minWidth: 36, gap: 0.5, order: { xs: -1, sm: 0 } }}>
+                            <Box component="span" aria-hidden="true" sx={{ fontSize: '1.125rem', lineHeight: 1.3 }}>←</Box>
+                            <Box component="span" sx={{ display: { xs: showBreadcrumbs ? 'none' : 'inline', sm: 'inline' } }}>{backLabel}</Box>
+                        </Button>
+                    )}
                 </Container>}
                 {renderReviews('above')}
                 {ReactProductPage ? (
@@ -878,7 +846,7 @@ const ProductDetailPage = () => {
                             summary: order
                                 ? renderDetails(order.slice(0, firstDetail), { allowInsertion: true, insertFirst: true })
                                 : renderDetails(['title', 'metadata', 'summary']),
-                            purchase: order ? null : renderDetails(['before-options', 'variants', 'price', 'purchase']),
+                            purchase: order ? null : renderDetails(['price', 'before-options', 'variants', 'purchase']),
                             details: <>{order
                                 ? renderDetails(order.slice(firstDetail), { allowInsertion: true })
                                 : renderDetails(['before-specifications', 'specifications', 'description', 'after-details'])}{productExtras}</>,
@@ -886,12 +854,20 @@ const ProductDetailPage = () => {
                         }}
                         fallback={<Container>{Object.entries(slots).map(([name, node]) => <Box key={name}>{node}</Box>)}</Container>}
                     />
-                ) : <ComposedProductTemplate template={designedTemplate} document={design} layout={chosenLayout} slots={slots} />}
+                ) : <ComposedProductTemplate template={designedTemplate} document={design} layout={chosenLayout} sticky={pp.showStickyAddToCart !== false} slots={slots} />}
                 {renderReviews('below')}
                 {enquiryModal}
             </Box>
         );
     }
+
+    const detailOrder = orderedDetails ? getProductDetailsOrder(productInfo)
+        : productTemplateLayout === 'specs-first'
+            ? ['title', 'metadata', 'price', 'before-specifications', 'specifications', 'summary', 'before-options', 'variants', 'purchase', 'description', 'after-details']
+            : DEFAULT_DETAILS_FLOW;
+    const inlineDetails = showStickyPurchasePanel
+        ? detailOrder.filter((key) => key !== 'price' && key !== 'purchase')
+        : detailOrder;
 
     return (
         <StorefrontTemplate page="product" recordId={product.id}>
@@ -899,10 +875,10 @@ const ProductDetailPage = () => {
             data-product-layout={productTemplateLayout}
             maxWidth={false}
             sx={{
-                maxWidth: { xs: '100%', lg: 1520 },
+                maxWidth: 1248,
                 mx: 'auto',
-                px: { xs: 2, sm: 3, lg: 5 },
-                py: { xs: 3, md: 5 },
+                px: { xs: 2, sm: 3 },
+                py: 2,
             }}
         >
             {pageSeo}
@@ -910,11 +886,10 @@ const ProductDetailPage = () => {
             {renderReviews('above')}
             <Grid
                 container
-                spacing={{ xs: 3, md: layoutGrid.spacing, lg: layoutGrid.spacing + 1 }}
+                spacing={{ xs: 2, md: 3 }}
                 alignItems="flex-start"
-                direction={isGalleryTopLayout ? 'column' : 'row'}
                 sx={isEditorialProductLayout ? {
-                    p: { xs: 0, md: 3 },
+                    p: { xs: 1.5, md: 2 },
                     borderRadius: 4,
                     border: '1px solid',
                     borderColor: 'divider',
@@ -932,224 +907,33 @@ const ProductDetailPage = () => {
                 </Grid>
 
                 <Grid item xs={12} md={layoutGrid.details} sx={isGalleryTopLayout ? { maxWidth: { md: 780 }, mx: 'auto', width: '100%' } : undefined}>
-                    <Box
-                        data-store-section={designerPreview ? productInfo?.id : undefined}
-                        sx={{
-                            p: { xs: 2, sm: 0 },
-                        }}
-                    >
-                    {showBreadcrumbs && (
-                        <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            sx={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                flexWrap: 'wrap',
-                                gap: 0.8,
-                                mb: 1.2,
-                                fontWeight: 700,
-                                textTransform: 'uppercase',
-                                letterSpacing: 0.5
-                            }}
-                        >
-                            <Box
-                                component={RouterLink}
-                                to="/"
-                                sx={{ color: 'inherit', textDecoration: 'none', '&:hover': { color: 'primary.main' } }}
-                            >
-                                Home
-                            </Box>
-
-                            {(() => {
-                                const cats = product.categories;
-                                if (!cats?.length) return null;
-
-                                const catMap = Object.fromEntries(cats.map(c => [c.id, c]));
-                                const parentIds = new Set(cats.map(c => c.parentId).filter(Boolean));
-                                const leaf = cats.find(c => !parentIds.has(c.id)) || cats[0];
-                                const path = [];
-                                let cur = leaf;
-                                while (cur) {
-                                    path.unshift({ name: cur.name, slug: cur.slug });
-                                    cur = cur.parentId ? catMap[cur.parentId] : null;
-                                }
-
-                                return path.map((cat, index) => (
-                                    <Box key={cat.slug} sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                                        <Box component="span" sx={{ opacity: 0.4, fontWeight: 400 }}>/</Box>
-                                        <Box
-                                            component={RouterLink}
-                                            to={`/category/${cat.slug}`}
-                                            sx={{
-                                                color: 'inherit',
-                                                textDecoration: 'none',
-                                                '&:hover': { color: 'primary.main' },
-                                                // The last one is the current leaf category, maybe make it slightly bolder or different?
-                                                // But for breadcrumbs, usually the current page is not a link.
-                                                // However, here they are all categories.
-                                            }}
-                                        >
-                                            {cat.name}
-                                        </Box>
-                                    </Box>
-                                ));
-                            })()}
-                        </Typography>
-                    )}
-
-                    {renderDetails(orderedDetails ? getProductDetailsOrder(productInfo) : DEFAULT_DETAILS_FLOW, { allowInsertion: true, insertFirst: true })}
-
-                    {productExtras}
-                    {renderReviews('details')}
+                    <Box data-store-section={designerPreview ? productInfo?.id : undefined} sx={{ overflowWrap: 'anywhere' }}>
+                        {renderDetails(inlineDetails, { allowInsertion: true, insertFirst: true })}
+                        {productExtras}
+                        {renderReviews('details')}
                     </Box>
                 </Grid>
 
-                <Grid item xs={12} md={layoutGrid.panel || 3} sx={{ alignSelf: 'stretch', display: showStickyPurchasePanel && layoutGrid.panel ? { xs: 'none', md: 'block' } : 'none' }}>
-                    <Box
-                        sx={{
-                            position: 'sticky',
-                            top: 96,
-                            maxHeight: 'calc(100dvh - 112px)',
-                            overflowY: 'auto',
-                            border: '1px solid',
-                            borderColor: 'divider',
-                            borderRadius: 2,
-                            bgcolor: 'background.paper',
-                            boxShadow: '0 14px 40px rgba(15, 23, 42, 0.10)',
-                            p: 2.25,
-                        }}
-                    >
-                        {showPrice && (
-                            <Box sx={{ mb: 2 }}>
-                                {hasSale ? (
-                                    <>
-                                        <Typography variant="body2" color="error.main" fontWeight={800}>
-                                            -{discountPercent}% deal
-                                        </Typography>
-                                        <Typography variant="h4" component="div" fontWeight={900} sx={{ lineHeight: 1.15 }}>
-                                            {formatPrice(currentPrice)}
-                                        </Typography>
-                                        <Typography variant="caption" color="text.secondary" sx={{ textDecoration: 'line-through' }}>
-                                            M.R.P. {formatPrice(regularPrice)}
-                                        </Typography>
-                                    </>
-                                ) : (
-                                    <Typography variant="h4" component="div" fontWeight={900}>{formatPrice(currentPrice)}</Typography>
-                                )}
-                                {displayUnit && (
-                                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
-                                        per {displayUnit}
-                                    </Typography>
-                                )}
-                            </Box>
-                        )}
-
-                        <Divider sx={{ my: 1.5 }} />
-
-                        {pp.showStockBadge !== false && (
-                            <Typography variant="body2" color="success.main" fontWeight={900} sx={{ mb: 0.75 }}>
-                                {stockAvailable ? 'In stock' : 'Currently unavailable'}
-                            </Typography>
-                        )}
-                        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                            {isDigitalDownload ? downloadFulfillmentLabel : <>Ships from <strong>{storeName}</strong></>}
-                        </Typography>
-                        {downloadFileInfo}
-                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                            Sold by <strong>{storeName}</strong>
-                        </Typography>
-
-                        {cartMsg && (
-                            <Alert severity={cartMsg.type} sx={{ mb: 1.5 }}>
-                                {cartMsg.text}
-                            </Alert>
-                        )}
-
-                        {cartEnabled && stockAvailable && (
-                            <Box sx={{ mb: 1.5 }}>
-                                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
-                                    Quantity
+                {showStickyPurchasePanel && (
+                    <Grid item xs={12} md={layoutGrid.panel} sx={{ alignSelf: 'stretch' }}>
+                        <Box component="aside" aria-label="Purchase options" sx={{
+                            position: 'sticky', top: 96, maxHeight: 'calc(100dvh - 112px)', overflowY: 'auto',
+                            overflowWrap: 'anywhere', border: '1px solid', borderColor: 'divider',
+                            borderRadius: 2, bgcolor: 'background.paper', p: 1.5,
+                        }}>
+                            {content.price}
+                            {!isDigitalDownload && product.requiresShipping !== false && (
+                                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                                    Ships from <strong>{storeName}</strong>
                                 </Typography>
-                                <Box
-                                    sx={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        width: '100%',
-                                        justifyContent: 'space-between',
-                                        border: '1px solid',
-                                        borderColor: 'divider',
-                                        borderRadius: 999,
-                                        overflow: 'hidden',
-                                        bgcolor: 'action.hover',
-                                    }}
-                                >
-                                    <IconButton
-                                        size="small"
-                                        onClick={() => setQty((q) => Math.max(1, q - 1))}
-                                        disabled={qty <= 1 || pendingAction !== null}
-                                        aria-label="Decrease quantity"
-                                    >
-                                        <RemoveIcon fontSize="small" />
-                                    </IconButton>
-                                    <Typography variant="body1" fontWeight={800}>{qty}</Typography>
-                                    <IconButton
-                                        size="small"
-                                        onClick={() => setQty((q) => Math.min(q + 1, maxStock))}
-                                        disabled={pendingAction !== null || qty >= maxStock}
-                                        aria-label="Increase quantity"
-                                    >
-                                        <AddIcon fontSize="small" />
-                                    </IconButton>
-                                </Box>
-                            </Box>
-                        )}
-
-                        {cartEnabled && (
-                            <Box sx={{ display: 'grid', gap: 1.25 }}>
-                                <Button
-                                    variant="contained"
-                                    fullWidth
-                                    startIcon={<CartIcon />}
-                                    disabled={!stockAvailable || pendingAction !== null}
-                                    onClick={handleAddToCart}
-                                    sx={{ py: 1.25, borderRadius: 999, fontWeight: 900 }}
-                                >
-                                    {pendingAction === 'cart' ? 'Adding...' : stockAvailable ? addToCartLabel : 'Out of Stock'}
-                                </Button>
-                                {showBuyNowButton && (
-                                    <StorefrontButton
-                                        role="primary"
-                                        appearance="outlined"
-                                        fullWidth
-                                        startIcon={<FlashOnIcon />}
-                                        disabled={!stockAvailable || pendingAction !== null}
-                                        onClick={handleBuyNow}
-                                        sx={{ py: 1.25, borderRadius: 999, fontWeight: 900 }}
-                                    >
-                                        {pendingAction === 'buyNow' ? 'Redirecting...' : stockAvailable ? buyNowLabel : 'Out of Stock'}
-                                    </StorefrontButton>
-                                )}
-                            </Box>
-                        )}
-
-                        {enquiryEnabled && (
-                            <Button
-                                variant="outlined"
-                                color="secondary"
-                                fullWidth
-                                startIcon={<HelpOutlineIcon />}
-                                onClick={() => setEnquiryOpen(true)}
-                                sx={{ py: 1.15, borderRadius: 999, fontWeight: 800, mt: cartEnabled ? 1.25 : 0 }}
-                            >
-                                Enquire Now
-                            </Button>
-                        )}
-
-                        {enquiryListActions}
-                        {purchaseTrustBadges}
-                    </Box>
-                </Grid>
+                            )}
+                            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                                Sold by <strong>{storeName}</strong>
+                            </Typography>
+                            {content.purchase}
+                        </Box>
+                    </Grid>
+                )}
             </Grid>
 
             {renderReviews('below')}

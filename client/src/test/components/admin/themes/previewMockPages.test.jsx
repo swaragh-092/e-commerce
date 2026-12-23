@@ -127,3 +127,12 @@ describe('store designer sample page previews', () => {
     expect(screen.queryByText('Categories · 2 levels')).not.toBeInTheDocument();
   });
 });
+
+it('shows enquiry alone for a simple product without cart or checkout in the designer', () => {
+  render(renderMockProductInfoOnly({ productPage: { templateLayout: 'sticky-purchase-panel' } }, {
+    previewMode: 'mobile', products: [{ name: 'Poster', type: 'simple' }],
+    cartVisible: false, checkoutVisible: false, enquiryVisible: true,
+  }));
+  expect(screen.getByRole('button', { name: 'Enquire Now' })).toBeVisible();
+  expect(screen.queryByText(/Purchase Options|Select Size|Add to Cart|Buy Now/)).not.toBeInTheDocument();
+});

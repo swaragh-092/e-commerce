@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Box, CardMedia, Grid } from '@mui/material';
+import { Box, CardMedia } from '@mui/material';
 import OpenInFullRoundedIcon from '@mui/icons-material/OpenInFullRounded';
 import { getImageText, getMediaUrl, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import ProductImageViewer from './ProductImageViewer';
@@ -18,10 +18,11 @@ function resetImageZoom(event) {
 }
 
 const ProductImages = ({ images, variantImages = [], variantMedia, selectedVariantId, thumbnailAlignment = 'horizontal', productName, mediaFit = 'contain', wideGallery = false }) => {
-  const imageKey = (img) => img.id || img.mediaId || img.media?.id || img.url;
   const isVertical = thumbnailAlignment === 'vertical';
   const cover = mediaFit === 'cover';
-  const thumbnailSize = isVertical ? 64 : 74;
+  // A wide cover frame cuts off the top and bottom of square catalogue photos.
+  const landscape = wideGallery && !cover;
+  const thumbnailSize = { xs: 48, md: 54 };
 
   // Global product images should always remain visible for every selected variant.
   const productImages = [...(images || [])];
@@ -38,10 +39,17 @@ const ProductImages = ({ images, variantImages = [], variantMedia, selectedVaria
   const selectedVariantImages = [...rawVariantImages]
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
     .map((img) => ({ ...img, scope: 'variant', url: getMediaUrl(img.url || img.media?.url) || PLACEHOLDER_PRODUCT }));
-  const sortedImages = [...globalImages, ...selectedVariantImages]
-    .filter((img, index, allImages) => allImages.findIndex((candidate) => imageKey(candidate) === imageKey(img)) === index);
-  const showThumbnails = sortedImages.length > (cover ? 1 : 0);
-  
+  // A photo can have a separate attachment ID for every size of the same product.
+  const gallery = [...selectedVariantImages, ...globalImages];
+  const seen = new Set();
+  const sortedImages = gallery.filter((img) => {
+    const key = img.url;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const showThumbnails = sortedImages.length > 1;
+
   const variantDisplayImage = selectedVariantImages.find((i) => i.isPrimary) || selectedVariantImages[0];
   const globalDisplayImage = globalImages.find((i) => i.isPrimary) || globalImages[0];
   const primaryImage = variantDisplayImage || globalDisplayImage || sortedImages[0];
@@ -55,8 +63,7 @@ const ProductImages = ({ images, variantImages = [], variantMedia, selectedVaria
   const displayedImage = canPreview ? selectedImage : PLACEHOLDER_PRODUCT;
   const activeImage = canPreview ? sortedImages.find((image) => image.url === displayedImage) : null;
   const fallbackAlt = productName || 'Product image';
-  const viewerImages = sortedImages.filter(({ url }, index) => url !== PLACEHOLDER_PRODUCT && url !== failedImage
-    && index === sortedImages.findIndex((image) => image.url === url));
+  const viewerImages = sortedImages.filter(({ url }) => url !== PLACEHOLDER_PRODUCT && url !== failedImage);
 
   useEffect(() => {
     setSelectedImage(defaultImage);
@@ -75,23 +82,27 @@ const ProductImages = ({ images, variantImages = [], variantMedia, selectedVaria
       sx={{
         position: 'relative',
         display: 'flex',
+        maxWidth: { xs: 300, sm: 380, md: landscape ? 680 : wideGallery ? 400 : 480 },
+        mx: 'auto',
         flexDirection: { xs: 'column', md: isVertical ? 'row' : 'column' },
         gap: { xs: 1.25, md: isVertical ? 1.5 : 1.25 },
         alignItems: { xs: 'stretch', md: isVertical ? 'flex-start' : 'stretch' },
       }}
     >
-      {showThumbnails && isVertical && (
+      {showThumbnails && (
         <Box
+          key={selectedVariantId}
           sx={{
-            order: { xs: 2, md: 1 },
+            order: { xs: 2, md: isVertical ? 1 : 2 },
             display: 'flex',
-            flexDirection: { xs: 'row', md: 'column' },
+            flexDirection: { xs: 'row', md: isVertical ? 'column' : 'row' },
             gap: 1,
-            overflowX: { xs: 'auto', md: 'visible' },
-            overflowY: { xs: 'visible', md: 'auto' },
-            maxHeight: { md: 560 },
-            pr: { md: 0.25 },
-            pb: { xs: 0.5, md: 0 },
+            overflow: 'auto',
+            pr: { md: isVertical ? 0.25 : 0 },
+            pb: { xs: 0.5, md: isVertical ? 0 : 0.5 },
+            scrollbarWidth: 'thin',
+            // Let the main photo set the column height, even with many thumbnails.
+            ...(isVertical && { alignSelf: { md: 'stretch' }, contain: { md: 'size' }, width: { md: 64 } }),
           }}
         >
           {sortedImages.map((img) => (
@@ -156,8 +167,9 @@ const ProductImages = ({ images, variantImages = [], variantMedia, selectedVaria
           flex: 1,
           width: '100%',
           p: 0,
-          aspectRatio: wideGallery ? { xs: '1 / 1', md: '16 / 9' } : '1 / 1',
-          minHeight: cover || wideGallery ? 0 : { xs: 320, sm: 460, md: 560 },
+          aspectRatio: landscape ? { xs: '1 / 1', md: '16 / 9' } : '1 / 1',
+          minWidth: 0,
+          minHeight: 0,
           position: 'relative',
           backgroundColor: 'background.paper',
           borderRadius: cover ? '16px' : 1.5,
@@ -214,47 +226,6 @@ const ProductImages = ({ images, variantImages = [], variantMedia, selectedVaria
           <OpenInFullRoundedIcon fontSize="small" />
         </Box>}
       </Box>
-      {showThumbnails && !isVertical && (
-        <Grid container spacing={1} sx={{ order: 2 }}>
-          {sortedImages.map((img) => (
-            <Grid item key={`${img.scope}-${img.id || img.url}`}>
-              <Box
-                onClick={() => setSelectedImage(img.url)}
-                role="button"
-                tabIndex={0}
-                aria-label={`View ${productName || 'product'} image`}
-                aria-pressed={selectedImage === img.url}
-                onKeyDown={(e) => handleThumbnailKeyDown(e, img.url)}
-                sx={{
-                  width: { xs: 68, sm: thumbnailSize, md: thumbnailSize },
-                  height: { xs: 68, sm: thumbnailSize, md: thumbnailSize },
-                  position: 'relative',
-                  cursor: 'pointer',
-                  border: selectedImage === img.url ? '2px solid' : '1px solid',
-                  borderColor: selectedImage === img.url ? 'primary.main' : 'divider',
-                  borderRadius: 1,
-                  overflow: 'hidden',
-                  backgroundColor: 'action.hover',
-                  boxShadow: selectedImage === img.url ? '0 0 0 3px rgba(108, 99, 255, 0.16)' : 'none',
-                }}
-              >
-                <CardMedia
-                  component="img"
-                  image={img.url}
-                  {...getImageText(img, fallbackAlt)}
-                loading="lazy"
-                decoding="async"
-                  sx={{
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'cover',
-                  }}
-                />
-              </Box>
-            </Grid>
-          ))}
-        </Grid>
-      )}
       <ProductImageViewer
         open={viewerOpen}
         images={viewerImages}

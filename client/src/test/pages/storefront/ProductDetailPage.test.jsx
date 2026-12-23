@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../../context/AuthContext';
-import { CartProvider } from '../../../context/CartContext';
+import { CartContext } from '../../../context/CartContext';
 import { SettingsContext } from '../../../context/ThemeContext';
 import ProductDetailPage from '../../../pages/storefront/ProductDetailPage';
 import { getProduct } from '../../../services/productService';
@@ -11,18 +11,19 @@ import { getProduct } from '../../../services/productService';
 vi.mock('../../../services/productService', async (importOriginal) => ({
   ...await importOriginal(),
   getProduct: vi.fn(),
+  getRelatedProducts: vi.fn().mockResolvedValue({ data: [] }),
   trackProductView: vi.fn(),
 }));
 
-function renderProductPage(slug, settings = {}) {
+function renderProductPage(slug, settings = {}, features = {}) {
   render(
     <MemoryRouter initialEntries={[`/products/${slug}`]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <HelmetProvider>
-        <SettingsContext.Provider value={{ settings }}>
+        <SettingsContext.Provider value={{ settings, features, visibility: { storefront: features } }}>
           <AuthContext.Provider value={{ isAuthenticated: false }}>
-            <CartProvider>
+            <CartContext.Provider value={{ addItem: vi.fn() }}>
               <Routes><Route path="/products/:slug" element={<ProductDetailPage />} /></Routes>
-            </CartProvider>
+            </CartContext.Provider>
           </AuthContext.Provider>
         </SettingsContext.Provider>
       </HelmetProvider>
@@ -31,6 +32,30 @@ function renderProductPage(slug, settings = {}) {
 }
 
 describe('product profile details', () => {
+  it('shows the price before the editorial options and updates the summary when a size changes', async () => {
+    const variants = ['S', 'XL'].map((size, index) => ({
+      id: size, stockQty: 2, price: 500 + 50 * index,
+      options: [{ attribute: { id: 'size', name: 'Size' }, value: { id: size, value: size } }],
+    }));
+    getProduct.mockResolvedValue({ data: { product: {
+      id: 'shirt', slug: 'shirt', name: 'T-Shirt', type: 'variable', variants,
+    } } });
+    renderProductPage('shirt', { storefrontDesign: { document: {
+      schemaVersion: 1, routes: { product: 'profile' },
+      templates: { profile: { route: 'product', blocks: [
+        { id: 'summary', type: 'product-summary' },
+        { id: 'purchase', type: 'product-purchase', props: { purchaseStyle: 'editorial' } },
+      ] } },
+    } } }, { pricing: true, showPrice: true, enquiry: true });
+
+    const options = await screen.findByRole('region', { name: 'Select your options' });
+    expect(screen.getByText('$500.00').compareDocumentPosition(options) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Size, XL' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Selected: Size: XL');
+    expect(screen.getByText('$550.00')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Enquire Now' })).toBeVisible();
+  });
+
   it('wraps the selected options and arranges editorial variant groups in a responsive grid', async () => {
     const options = ['Colour', 'RAM', 'Storage'].map(name => ({
       attribute: { id: name, name, displayType: 'button' },
@@ -113,5 +138,58 @@ describe('product profile details', () => {
     fireEvent.click(screen.getByRole('button', { name: /Deluxe/ }));
     expect(await screen.findAllByText('ZIP file · 2.0 KB')).not.toHaveLength(0);
     expect(screen.queryByText('PDF file · 512 B')).not.toBeInTheDocument();
+  });
+});
+
+describe('product layout settings', () => {
+  const item = {
+    id: 'sample', slug: 'sample', name: 'Sample', sku: 'SAMPLE', type: 'simple',
+    quantity: 2, price: 40, salePrice: 30, effectivePrice: 30, saleStatus: 'active',
+    saleLabel: 'Special price', isSaleActive: true,
+  };
+  const features = { pricing: true, showPrice: true, cart: true, checkout: true };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['media-left-details-right', true, true], ['sticky-purchase-panel', true, true],
+    ['sticky-purchase-panel', false, false], ['gallery-top-details-below', true, false],
+    ['editorial', true, false], ['luxury-editorial', true, false],
+    ['trust-heavy', true, true], ['specs-first', true, true],
+  ])('shows a single set of controls for %s with sticky enabled = %s', async (templateLayout, sticky, inPanel) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addListener() {}, removeListener() {} }));
+    getProduct.mockResolvedValue({ data: item });
+    renderProductPage('sample', { productPage: {
+      templateLayout, showStickyAddToCart: sticky, addToCartLabel: 'Add to basket', buyNowLabel: 'Buy instantly',
+    } }, features);
+    const button = await screen.findByRole('button', { name: 'Add to basket' });
+    expect(Boolean(button.closest('aside'))).toBe(inPanel);
+    expect(screen.getByRole('button', { name: 'Buy instantly' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Increase quantity' })).toBeVisible();
+    expect(screen.getByText('$30.00')).toBeVisible();
+    expect(screen.getByText('25% OFF')).toBeVisible();
+    expect(screen.getByRole('navigation', { name: 'Product breadcrumbs' })).toBeVisible();
+  });
+
+  it('hides sale amounts, metadata, trust badges and Buy Now when switched off', async () => {
+    getProduct.mockResolvedValue({ data: item });
+    renderProductPage('sample', { productPage: {
+      showStockBadge: false, showSKU: false, showTrustBadges: false, showBreadcrumbs: false, showBuyNowButton: false,
+    } }, { ...features, showPrice: false });
+    expect(await screen.findByRole('button', { name: 'Add to Cart' })).toBeVisible();
+    expect(screen.queryByText(/Special price|You save|% OFF|\$|SKU:|In Stock|Secure transaction/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Buy Now' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Product breadcrumbs' })).not.toBeInTheDocument();
+  });
+
+  it('respects checkout visibility and shows the selected variant discount without a parent sale', async () => {
+    getProduct.mockResolvedValue({ data: {
+      id: 'sample', name: 'Sample', type: 'variable', price: 40, isSaleActive: false,
+      variants: [{ id: 'red', stockQty: 1, regularPrice: 40, unitPrice: 30 }],
+    } });
+    renderProductPage('sample', {}, { ...features, checkout: false });
+    expect(await screen.findByText('25% OFF')).toBeVisible();
+    expect(screen.getByText('$30.00')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Buy Now' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Increase quantity' })).toBeDisabled();
   });
 });

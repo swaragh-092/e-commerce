@@ -16,11 +16,10 @@
 :where([data-react-store-theme="the-spray-theory"]) .tst-filters { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 :where([data-react-store-theme="the-spray-theory"]) .tst-filters input,
 :where([data-react-store-theme="the-spray-theory"]) .tst-filters select { background: #fff; border: 1px solid #e8e1d5; padding: 10px 14px; font: inherit; }
-:where([data-react-store-theme="the-spray-theory"]) .tst-product-view { padding: 32px 24px; }
-:where([data-react-store-theme="the-spray-theory"]) .tst-product-main { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 32px; margin-bottom: 36px; }
+:where([data-react-store-theme="the-spray-theory"]) .tst-product-view { padding: 16px; max-width: 1248px; }
+:where([data-react-store-theme="the-spray-theory"]) .tst-product-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 32px; margin-bottom: 36px; }
 :where([data-react-store-theme="the-spray-theory"]) .tst-product-main h1 { font-family: var(--font-heading); }
-:where([data-react-store-theme="the-spray-theory"]) .tst-product-main button { border-radius: 4px; }
-:where([data-react-store-theme="the-spray-theory"]) .tst-product-main .tst-product-gallery { min-width: 0; }
+:where([data-react-store-theme="the-spray-theory"]) .tst-product-main > * { min-width: 0; overflow-wrap: anywhere; }
 :where([data-react-store-theme="the-spray-theory"]) .tst-error { color: #9b2727; }
 :where([data-react-store-theme="the-spray-theory"]) .tst-overlay { overflow-y: auto; }
 :where([data-react-store-theme="the-spray-theory"]) .tst-modal-result { padding: 14px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid #e8e1d5; }

@@ -9,7 +9,7 @@ export const DEFAULT_DETAILS_FLOW = [
   'before-specifications', 'specifications', 'description', 'after-details',
 ];
 export const THEMED_PRODUCT_DETAILS_FLOW = [
-  'title', 'metadata', 'summary', 'before-options', 'variants', 'price', 'purchase',
+  'title', 'metadata', 'summary', 'price', 'before-options', 'variants', 'purchase',
   'before-specifications', 'specifications', 'description', 'after-details',
 ];
 export const customDetailKey = (id) => `custom:${id}`;

@@ -45,7 +45,7 @@ function arrangeBlocks(blocks, details) {
   });
 }
 
-export default function ComposedProductTemplate({ template, document, layout, slots }) {
+export default function ComposedProductTemplate({ template, document, layout, sticky = true, slots }) {
   const blocks = template.blocks;
   const useOverview = supportedLayouts.has(layout)
     && blocks.reduce((count, block) => count + countOverviewBlocks(block), 0) === overviewTypes.length;
@@ -53,7 +53,7 @@ export default function ComposedProductTemplate({ template, document, layout, sl
 
   const details = layout === 'sticky-purchase-panel' ? findVisibleDetails(blocks) : null;
   const overview = (
-    <div className="product-overview" data-product-layout={layout}>
+    <div className="product-overview" data-product-layout={layout} data-sticky={sticky}>
       {overviewTypes.map((type) => (
         <div key={type} className={`product-overview__${type.slice('product-'.length)}`}
           data-store-template-block={findBlock(blocks, type, document)?.id} data-store-template-region="body">
