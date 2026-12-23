@@ -42,11 +42,13 @@ it('keeps the gallery thumbnail and full-size image in sync', async () => {
   } });
   view(<GalleryPage />);
   expect(await screen.findByAltText(photo.alt)).toHaveAttribute('title', photo.title);
+  expect(screen.getByRole('heading', { level: 1, name: 'Flowers' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Back to galleries' })).toHaveAttribute('href', '/gallery');
   fireEvent.click(screen.getByRole('button', { name: photo.alt }));
   expect(within(await screen.findByRole('dialog')).getByAltText(photo.alt)).toHaveAttribute('title', photo.title);
 });
 
-it('shows album descriptions after opening an album and uses a single gallery heading', async () => {
+it('keeps the gallery banner, section headings and return link when browsing an editorial album', async () => {
   const album = {
     id: 'flowers', slug: 'flowers', title: 'Flowers', coverImage: photo,
     description: 'Details about the flowers and how they were grown.',
@@ -69,14 +71,20 @@ it('shows album descriptions after opening an album and uses a single gallery he
   </MemoryRouter>);
 
   const link = await screen.findByRole('link', { name: 'Flowers' });
-  expect(screen.getAllByRole('heading', { name: 'Photo gallery' })).toHaveLength(1);
+  expect(screen.getByRole('heading', { name: 'Photo gallery', level: 1 })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Photo gallery', level: 2 })).toBeVisible();
+  expect(within(link).getByRole('heading', { name: 'Flowers', level: 3 })).toBeVisible();
   expect(screen.queryByText(album.description)).not.toBeInTheDocument();
   expect(within(link).getByAltText(photo.alt)).toBeVisible();
 
   fireEvent.click(link);
-  expect(await screen.findByRole('heading', { name: 'Flowers', level: 1 })).toBeVisible();
+  expect(await screen.findByRole('heading', { name: 'Flowers', level: 2 })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Photo gallery', level: 1 })).toBeVisible();
   expect(screen.getByText(album.description)).toBeVisible();
   expect(screen.getByRole('link', { name: 'Photo gallery' })).toHaveAttribute('href', '/gallery');
+  fireEvent.click(screen.getByRole('link', { name: 'Back to galleries' }));
+  expect(await screen.findByRole('link', { name: 'Flowers' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Back to galleries' })).not.toBeInTheDocument();
 });
 
 it('uses current library text for optimized images, category images and designer galleries', async () => {
