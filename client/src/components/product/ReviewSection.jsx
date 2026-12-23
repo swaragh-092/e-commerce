@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Box, Typography, Button, Rating, TextField, Divider, Avatar, List, ListItem, ListItemAvatar, ListItemText, Alert, CircularProgress, Tooltip, Chip, Paper, Stack } from '@mui/material';
+import { Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions } from '@mui/material';
 import RateReviewIcon from '@mui/icons-material/RateReview';
 import { Link as RouterLink } from 'react-router-dom';
 import { reviewService } from '../../services/reviewService';
@@ -10,7 +11,7 @@ import { getApiErrorMessage } from '../../utils/apiErrors';
 import ReviewImageGallery from './ReviewImageGallery';
 import ReviewImageUploader from './ReviewImageUploader';
 
-const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
+const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange, onRatingChange }) => {
     const reviewsEnabled = useFeature('reviews');
     const requirePurchase = useFeature('requirePurchaseForReview');
     const { settings } = useSettings();
@@ -33,6 +34,9 @@ const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
     const [purchaseLoading, setPurchaseLoading] = useState(false);
     const [myReview, setMyReview] = useState(null); // user's existing review (any status)
     const [myReviewLoading, setMyReviewLoading] = useState(false);
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const deleteRequest = useRef(null);
     const [loading, setLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [page, setPage] = useState(1);
@@ -93,6 +97,9 @@ const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
     }, [reviewsEnabled, fetchReviews]);
 
     useEffect(() => {
+        setConfirmDelete(false);
+        setDeleting(false);
+        setSubmitStatus(null);
         setShowForm(false);
         setFormData({ rating: 0, title: '', body: '' });
         setMyReview(null);
@@ -118,7 +125,11 @@ const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
                 if (active) setPurchaseLoading(false);
             });
         }
-        return () => { active = false; };
+        return () => {
+            active = false;
+            deleteRequest.current?.abort();
+            deleteRequest.current = null;
+        };
     }, [reviewsEnabled, isAuthenticated, canCreate, user?.id, slug, preview]);
 
     useEffect(() => {
@@ -234,6 +245,34 @@ const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
         }
     };
 
+    const handleDelete = async () => {
+        if (preview || !isAuthenticated || !myReview || deleteRequest.current) return;
+        const reviewId = myReview.id;
+        const controller = new AbortController();
+        deleteRequest.current = controller;
+        setConfirmDelete(false);
+        setDeleting(true);
+        setSubmitStatus(null);
+        try {
+            const rating = await reviewService.removeMine(slug, reviewId, { signal: controller.signal });
+            if (controller.signal.aborted) return;
+            setReviews((rows) => rows.filter((row) => row.id !== reviewId));
+            setMyReview(null);
+            if (rating) onRatingChange?.(rating);
+            setSubmitStatus({ type: 'success', message: 'Your review was deleted.' });
+            void fetchReviews(1);
+        } catch (error) {
+            if (!controller.signal.aborted) {
+                setSubmitStatus({ type: 'error', message: getApiErrorMessage(error, 'Could not delete your review. Try again.') });
+            }
+        } finally {
+            if (!controller.signal.aborted) {
+                deleteRequest.current = null;
+                setDeleting(false);
+            }
+        }
+    };
+
     // Render user's own review card (shown at top, with status badge)
     const renderMyReview = () => {
         if (!myReview || myReviewLoading) return null;
@@ -260,6 +299,12 @@ const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
                         Your review was not approved. You can submit a new one.
                     </Alert>
                 )}
+                {!preview && isAuthenticated && (
+                    <Button color="error" size="small" sx={{ mt: 1 }} disabled={deleting || submitting || loading || loadingMore}
+                        onClick={() => setConfirmDelete(true)}>
+                        {deleting ? 'Deleting…' : 'Delete review'}
+                    </Button>
+                )}
             </Paper>
         );
     };
@@ -280,6 +325,19 @@ const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
 
             {/* User's own review at top */}
             {renderMyReview()}
+            <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)}
+                aria-labelledby="delete-review-title" aria-describedby="delete-review-description">
+                <DialogTitle id="delete-review-title">Delete your review?</DialogTitle>
+                <DialogContent>
+                    <DialogContentText id="delete-review-description">
+                        This removes your rating, review, and any attachments.
+                    </DialogContentText>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setConfirmDelete(false)} autoFocus>Cancel</Button>
+                    <Button color="error" onClick={handleDelete}>Confirm deletion</Button>
+                </DialogActions>
+            </Dialog>
 
             {/* Action area */}
             {preview ? null : isAuthenticated ? (
@@ -428,7 +486,7 @@ const ReviewSection = ({ slug, section, preview, onVisibleReviewsChange }) => {
                     <Button
                         variant="outlined"
                         onClick={() => fetchReviews(page + 1)}
-                        disabled={loadingMore}
+                        disabled={loadingMore || deleting}
                     >
                         {loadingMore ? <CircularProgress size={24} /> : 'Load More'}
                     </Button>

@@ -56,6 +56,32 @@ beforeEach(() => {
 });
 
 describe('product editor section navigation', () => {
+  it('saves removal of the last product image without clearing variant photos', async () => {
+    const variant = { id: 'variant', images: [{ id: 'variant-photo', url: '/uploads/variant.jpg' }] };
+    const image = { id: 'product-photo', url: '/uploads/product.jpg' };
+    getProductById.mockResolvedValue({ data: { ...product, type: 'variable', variants: [variant], images: [image] } });
+    updateProduct.mockResolvedValue({ data: { ...product, type: 'variable', variants: [variant], images: [] } });
+    mount();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove image' }));
+    expect(screen.getByText(/Save Product to apply media changes/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Product' }));
+    await waitFor(() => expect(updateProduct).toHaveBeenCalledWith('product', expect.objectContaining({ images: [] })));
+    expect(updateProduct.mock.calls[0][1]).not.toHaveProperty('variants');
+    expect(await screen.findByText('Product updated successfully.')).toBeVisible();
+    expect(screen.queryByText(/Save Product to apply media changes/)).not.toBeInTheDocument();
+  });
+
+  it('leaves saved images out of a details-only update', async () => {
+    getProductById.mockResolvedValue({ data: { ...product, images: [{ url: '/uploads/product.jpg' }] } });
+    mount();
+    await loaded();
+    fireEvent.change(screen.getByRole('textbox', { name: /Product Name/ }), { target: { value: 'Updated product' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Product' }));
+    await waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1));
+    expect(updateProduct.mock.calls[0][1]).not.toHaveProperty('images');
+  });
+
   it('opens Digital file setup after saving a downloadable draft', async () => {
     mount();
     await loaded();

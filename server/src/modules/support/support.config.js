@@ -6,7 +6,7 @@ const defaults = {
   title: 'How can we help?',
   intro: 'Find answers about shopping, orders, and your account, or send us a message.',
   guest: true,
-  footer: true,
+  footer: false,
   account: true,
   order: true,
   faqs: [],

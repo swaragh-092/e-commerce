@@ -256,6 +256,18 @@ async function run() {
     const [mixedPublic] = (await call(path)).data.rows;
     assert.deepEqual(mixedPublic.images, [{ id: videoIds[0], status: 'approved', kind: 'video' }]);
 
+    const deleteMine = (id, actor, status = 200) => call(`${path}/mine/${id}`, { actor, method: 'DELETE', status });
+    await deleteMine(mixed.id, undefined, 401);
+    await deleteMine(mixed.id, other, 404);
+    await deleteMine(review.id, owner, 404);
+    assert.equal((await call(`${path}/mine`, { actor: owner })).data.id, mixed.id);
+    assert.deepEqual((await deleteMine(mixed.id, owner)).data, { avgRating: null, reviewCount: 0 });
+    assert.equal((await call(`${path}/mine`, { actor: owner })).data, null);
+    assert.deepEqual((await call(path)).data.rows, []);
+    assert.equal(await ReviewImage.findByPk(videoIds[0]), null);
+    await call(publicVideo, { status: 404 });
+    assert.equal((await product.reload()).reviewCount, 0);
+
     const design = { group: 'productPage', key: 'sections', value: [{
       id: `reviews-${randomUUID()}`, type: 'product-reviews', enabled: true, reviewPlacement: 'below', reviewGalleryLayout: 'large', reviewShowImages: false,
     }] };
@@ -267,7 +279,7 @@ async function run() {
     await call('/settings/design-draft/publish', { method: 'POST', actor: designer, body: { expectedRevision: stagedDesign.revision } });
     assert.deepEqual((await call('/settings/public/productPage')).data.sections, design.value);
     assert.equal((await call('/settings/public/theme')).data.mode, 'dark');
-    console.log('PASS: mixed review uploads, ownership, moderation, retention, policy, streaming, and Designer publish.');
+    console.log('PASS: mixed review uploads, owner deletion, moderation, retention, policy, streaming, and Designer publish.');
   } finally {
     await new Promise((resolve) => api.close(resolve));
     await sequelize.close();

@@ -122,17 +122,21 @@ export function HelpPage() {
         </Box>
         {config.faqs.length > 0 && <Box component="section" aria-labelledby="support-faq">
           <Typography id="support-faq" variant="h6" component="h2" sx={{ fontWeight: 700, mb: 1 }}>Frequently asked questions</Typography>
-          {config.faqs.map(({ question, answer }, index) => (
-            <Box component="details" key={index} sx={{ borderBottom: 1, borderColor: 'divider',
-              '&[open] summary svg': { transform: 'rotate(180deg)' } }}>
-              <Box component="summary" sx={{ cursor: 'pointer', listStyle: 'none', minHeight: 48, py: 1.25,
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2,
-                overflowWrap: 'anywhere', '&::-webkit-details-marker': { display: 'none' } }}>
-                {question}<ExpandMore fontSize="small" sx={{ flexShrink: 0 }} />
+          <Box tabIndex={0} role="region" aria-label="FAQ answers" sx={{
+            maxHeight: 'min(18rem, 45vh)', overflowY: 'auto', scrollbarGutter: 'stable', pr: 1,
+          }}>
+            {config.faqs.map(({ question, answer }, index) => (
+              <Box component="details" key={index} sx={{ borderBottom: 1, borderColor: 'divider',
+                '&[open] summary svg': { transform: 'rotate(180deg)' } }}>
+                <Box component="summary" sx={{ cursor: 'pointer', listStyle: 'none', minHeight: 48, py: 1.25,
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2,
+                  overflowWrap: 'anywhere', '&::-webkit-details-marker': { display: 'none' } }}>
+                  {question}<ExpandMore fontSize="small" sx={{ flexShrink: 0 }} />
+                </Box>
+                <Typography color="text.secondary" sx={{ pb: 2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{answer}</Typography>
               </Box>
-              <Typography color="text.secondary" sx={{ pb: 2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{answer}</Typography>
-            </Box>
-          ))}
+            ))}
+          </Box>
         </Box>}
       </Stack>
       <Paper component="section" aria-label="Contact support" tabIndex={-1} ref={requestPanel}

@@ -49,6 +49,7 @@ describe('Customer support', () => {
     expect(screen.getByRole('link', { name: 'Gift card help' })).toBeVisible();
     expect(screen.getByRole('link', { name: 'Find and link a guest purchase' })).toHaveAttribute('href', '/orders');
     expect(screen.getByRole('link', { name: 'Store terms' })).toHaveAttribute('href', '/p/terms');
+    expect(screen.getByRole('region', { name: 'FAQ answers' })).toHaveAttribute('tabindex', '0');
   });
 
   it('keeps general guest intake available in Catalog and hides Ecommerce options', async () => {

@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   listUploads: vi.fn(),
   uploadImage: vi.fn(),
   create: vi.fn(),
+  removeMine: vi.fn(),
 }));
 
 vi.mock('../../../hooks/useAuth', () => ({
@@ -44,6 +45,22 @@ beforeEach(() => {
 const view = (section) => render(<MemoryRouter><ReviewSection slug="a-product" section={section} /></MemoryRouter>);
 
 describe('review photos', () => {
+  it('deletes only the confirmed review and removes it from the public list', async () => {
+    const ownReview = { id: 'own-review', status: 'approved', rating: 4, title: 'My review' };
+    state.getMyReview.mockResolvedValue(ownReview);
+    state.list.mockResolvedValueOnce({ data: [ownReview] }).mockResolvedValue({ data: [] });
+    state.removeMine.mockResolvedValue(null);
+    view();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(state.removeMine).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete review' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm deletion' }));
+    await waitFor(() => expect(state.removeMine).toHaveBeenCalledWith('a-product', ownReview.id, expect.any(Object)));
+    expect(await screen.findByText('Your review was deleted.')).toBeVisible();
+    expect(screen.queryByText(ownReview.title)).not.toBeInTheDocument();
+  });
+
   it('retries the same upload and submits the final staged ID', async () => {
     state.uploadImage.mockRejectedValueOnce(new Error('Upload interrupted')).mockImplementationOnce(async (_, id) => ({ id, status: 'staged' }));
     state.create.mockResolvedValue({});

@@ -1417,6 +1417,7 @@ li.dropdown-wrapper-li:hover > .dropdown-wrapper, li.dropdown-wrapper-li:focus-w
     inset: 0;
     width: 100%;
     height: 100%;
+    object-fit: contain;
 }
 .gallery-album-page .gallery-pagination:empty {display: none;}
 .gallery-album-page .gallery-description {

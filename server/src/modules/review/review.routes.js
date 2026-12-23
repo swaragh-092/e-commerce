@@ -33,6 +33,8 @@ router.get(`${base}/images/:imageId`, reviewsFeature, validate(imageParams, 'par
 // Get current user's review for a product (must be before /:slug/reviews to avoid param conflict)
 // validate slugParamSchema here for consistency — malformed slugs are rejected before hitting the controller
 router.get('/products/:slug/reviews/mine', reviewsFeature, authenticate, validate(slugParamSchema, 'params'), reviewController.getMyReview);
+router.delete(`${base}/mine/:id`, reviewsFeature, authenticate,
+  validate(slugParamSchema.keys({ id: Joi.string().uuid().required() }), 'params'), reviewController.removeMyReview);
 
 // Public read access for approved reviews
 router.get('/products/:slug/reviews', reviewsFeature, validate(paginationQuerySchema, 'query'), validate(slugParamSchema, 'params'), reviewController.list);

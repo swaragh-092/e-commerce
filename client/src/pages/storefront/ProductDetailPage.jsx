@@ -742,7 +742,9 @@ const ProductDetailPage = () => {
     const productMedia = (
         <ProductImages
             images={product.images}
-            variantImages={selectedVariant?.images || []}
+            variantImages={selectedVariant?.images?.length
+                ? selectedVariant.images
+                : selectedVariant?.media?.url ? [selectedVariant.media] : []}
             variantMedia={selectedVariant?.media}
             selectedVariantId={selectedVariant?.id}
             thumbnailAlignment={imageAlignment}
@@ -774,7 +776,9 @@ const ProductDetailPage = () => {
         <Box id={reviewSection?.anchorId || undefined} data-store-section={designerPreview ? reviewSection?.id : undefined}
             className={editorialPurchase && placement === 'details' ? 'editorial-product-reviews' : undefined}>
             <ReviewSection key={product.id} slug={product.slug} section={reviewSection} preview={designerPreview}
-                onVisibleReviewsChange={setVisibleReviews} />
+                onVisibleReviewsChange={setVisibleReviews}
+                onRatingChange={(rating) => setProduct((current) => current?.id === product.id
+                    ? { ...current, ...rating } : current)} />
         </Box>
     );
     const productRelated = (

@@ -329,6 +329,8 @@ const ProductEditPage = () => {
   const [variantStockTotal, setVariantStockTotal] = useState(0);
   const [globalPrimaryVersion, setGlobalPrimaryVersion] = useState(0);
   const initialFormRef = useRef(null);
+  const savedImagesRef = useRef(null);
+  const hasMediaChanges = savedImagesRef.current !== null && formData.images !== savedImagesRef.current;
   const editorRef = useRef(null);
   const actionBarRef = useRef(null);
   const [activeSection, setActiveSection] = useState('basic-info');
@@ -431,7 +433,7 @@ const ProductEditPage = () => {
               categoryIds: p.categories?.map((c) => c.id) || [],
               brandId: p.brandId || '',
               tags: p.tags?.map((tag) => tag.name) || [],
-              images: p.images || [],
+              images: (p.images || []).filter((image) => !image.variantId && !image.variant_id),
               taxConfig: p.taxConfig || {
                 isCustom: false,
                 inclusive: false,
@@ -454,6 +456,7 @@ const ProductEditPage = () => {
               schemaOverride: p.schemaOverride || '',
               ogImage: p.ogImage || '',
             };
+            savedImagesRef.current = loadedFormData.images;
             setFormData(loadedFormData);
             setLoadedProductId(id);
             initialFormRef.current = JSON.stringify(loadedFormData);
@@ -680,6 +683,18 @@ const ProductEditPage = () => {
       if (!tagsEnabled || !canManageTags) delete payload.tags;
       if (!seoEnabled) for (const key of ['metaTitle', 'metaDescription', 'metaKeywords', 'ogImage', 'schemaOverride']) delete payload[key];
 
+      if (!pricingCapability) delete payload.downloadEnabled;
+      if (!isNew && !hasMediaChanges) delete payload.images;
+      if (payload.images) {
+        payload.images = payload.images.map((image, sortOrder) => ({
+          url: image.url || image.media?.url,
+          mediaId: image.mediaId || image.media_id || image.media?.id || null,
+          alt: image.alt || null,
+          isPrimary: Boolean(image.isPrimary),
+          sortOrder,
+        }));
+      }
+
       // Variant and bundle stock is managed by their own editors.
       delete payload.quantity;
       if (payload.type === 'simple' && (isNew || !formData.downloadEnabled)) {
@@ -701,8 +716,15 @@ const ProductEditPage = () => {
         navigate(`/admin/products/${newId}/edit`, { replace: true, state: { returnTo } });
       } else {
         const res = await updateProduct(id, payload);
+        const savedFormData = { ...formData };
         if (res?.data) {
           setDbProduct(res.data);
+          if (payload.images && Array.isArray(res.data.images)) {
+            savedFormData.images = res.data.images.filter((image) => !image.variantId && !image.variant_id);
+            savedImagesRef.current = savedFormData.images;
+            setFormData((current) => current.images === formData.images
+              ? { ...current, images: savedFormData.images } : current);
+          }
           // The mounted variant panel owns its draft snapshot during parent-only saves.
           // Initialize from the response only when entering the Variable editor.
           if (payload.type === 'variable' && dbProduct?.type !== 'variable') {
@@ -712,7 +734,7 @@ const ProductEditPage = () => {
             setVariantCount((res.data.variants || []).length);
           }
         }
-        initialFormRef.current = JSON.stringify(formData);
+        initialFormRef.current = JSON.stringify(savedFormData);
         notify('Product updated successfully.', 'success');
       }
     } catch (err) {
@@ -1092,17 +1114,6 @@ const ProductEditPage = () => {
               {errors.type && <FormHelperText>{errors.type}</FormHelperText>}
               <FormHelperText>{isSimpleDownload ? 'A private file buyers can download after payment. No shipping required.' : formData.type === 'variable' ? 'Customers choose a variant. Manage each combination in Inventory & Variants.' : formData.type === 'combo' ? 'Bundle existing products. Stock depends on the included products.' : 'One version with its own price and stock quantity.'}</FormHelperText>
             </FormControl>
-              {pricingCapability && formData.type === 'variable' && (
-                  <FormControlLabel
-                    control={<Switch checked={formData.downloadEnabled} disabled={saving || !canSaveProduct}
-                      onChange={(_, checked) => setFormData((previous) => ({
-                        ...previous,
-                        downloadEnabled: checked,
-                        ...(checked ? { requiresShipping: false, status: dbProduct?.downloadEnabled ? previous.status : 'draft' } : {}),
-                      }))} />}
-                    label="Sell as a download"
-                  />
-              )}
               {pricingCapability && formData.downloadEnabled && (
                 <FormHelperText>
                   {canSetUpDigitalFiles
@@ -1385,6 +1396,27 @@ const ProductEditPage = () => {
               </Paper>
             )}
 
+            {pricingCapability && formData.type === 'variable' && (
+              <Paper variant="outlined" sx={editorPanelSx}>
+                <Typography variant="h6" component="h2" gutterBottom>Digital delivery</Typography>
+                <TextField select size="small" label="Delivery type"
+                  value={formData.downloadEnabled ? 'download' : 'standard'}
+                  disabled={saving || !canSaveProduct}
+                  onChange={(event) => {
+                    const downloadEnabled = event.target.value === 'download';
+                    setFormData((previous) => ({
+                      ...previous,
+                      downloadEnabled,
+                      ...(downloadEnabled ? { requiresShipping: false, status: dbProduct?.downloadEnabled ? previous.status : 'draft' } : {}),
+                    }));
+                  }}
+                  sx={{ minWidth: 220 }}>
+                  <MenuItem value="standard">Standard fulfillment</MenuItem>
+                  <MenuItem value="download">Digital download</MenuItem>
+                </TextField>
+              </Paper>
+            )}
+
             {canSetUpDigitalFiles && (
               <Box {...editorSection('digital-files', 'Digital file setup')}>
                 <ProductDigitalFiles key={id} productId={id}
@@ -1397,6 +1429,12 @@ const ProductEditPage = () => {
               <Typography variant="h6" component="h2" gutterBottom>
                 {formData.downloadEnabled ? 'Storefront preview' : 'Media / Images'}
               </Typography>
+              {formData.type === 'variable' && (
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  These images are shared across variants. Edit variant-specific photos in the variant editor.
+                </Typography>
+              )}
+              {hasMediaChanges && <Alert severity="info" sx={{ mb: 2 }}>Save Product to apply media changes.</Alert>}
               {canUploadMedia ? (
                 <Box>
                   <Button
@@ -1404,6 +1442,7 @@ const ProductEditPage = () => {
                     fullWidth
                     startIcon={<AddIcon />}
                     onClick={() => setMediaPickerOpen(true)}
+                    disabled={saving}
                     sx={{
                       py: 3,
                       borderStyle: 'dashed',
@@ -1491,7 +1530,7 @@ const ProductEditPage = () => {
                                 aria-pressed={Boolean(img.isPrimary)}
                                 onClick={() => handleSetPrimaryImage(index)}
                                 color={img.isPrimary ? 'warning' : 'default'}
-                                disabled={!canSaveProduct}
+                                disabled={saving || !canSaveProduct}
                               >
                                 {img.isPrimary ? <StarIcon /> : <StarBorderIcon />}
                               </IconButton>
@@ -1500,9 +1539,10 @@ const ProductEditPage = () => {
                               <IconButton
                                 size="small"
                                 sx={{ bgcolor: 'background.paper', '&:hover': { bgcolor: 'error.50' } }}
+                                aria-label="Remove image"
                                 onClick={() => handleRemoveImage(index)}
                                 color="error"
-                                disabled={!canSaveProduct}
+                                disabled={saving || !canSaveProduct}
                               >
                                 <DeleteIcon />
                               </IconButton>
