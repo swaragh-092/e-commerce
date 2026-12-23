@@ -4,7 +4,9 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: 'media' 'summary' 'purchase' 'details';
   align-items: start;
-  gap: clamp(12px, 2vw, 24px);
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .product-overview__media { grid-area: media; min-width: 0; }
@@ -23,7 +25,7 @@
 }
 
 .product-overview[data-product-layout='luxury-editorial'] {
-  padding: clamp(16px, 3vw, 40px);
+  padding: clamp(12px, 2vw, 24px);
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
   background: color-mix(in srgb, var(--store-color-paper, #fff) 92%, #b88a50);
 }
@@ -41,7 +43,7 @@
     grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
     grid-template-rows: auto 1fr;
     grid-template-areas: 'media summary' 'media purchase';
-    column-gap: clamp(24px, 4vw, 56px);
+    column-gap: clamp(20px, 3vw, 40px);
   }
 
   .product-overview[data-product-layout='gallery-top-details-below'] {
@@ -64,7 +66,7 @@
     grid-template-areas: 'media summary' 'media purchase' 'details purchase';
   }
 
-  .product-overview[data-product-layout='sticky-purchase-panel'] .product-overview__purchase {
+  .product-overview[data-product-layout='sticky-purchase-panel'][data-sticky='true'] .product-overview__purchase {
     position: sticky;
     top: calc(var(--editorial-header-height, 80px) + 16px);
     max-height: calc(100dvh - var(--editorial-header-height, 80px) - 32px);

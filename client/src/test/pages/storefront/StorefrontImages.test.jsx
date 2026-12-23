@@ -11,7 +11,7 @@ import { SettingsContext } from '../../../context/ThemeContext';
 
 vi.mock('../../../components/common/PageSEO', () => ({ default: () => null }));
 vi.mock('../../../services/blogService', () => ({ default: { getPublicPostBySlug: vi.fn() } }));
-vi.mock('../../../services/galleryService', () => ({ galleryService: { getPublic: vi.fn() } }));
+vi.mock('../../../services/galleryService', () => ({ galleryService: { getPublic: vi.fn(), listPublic: vi.fn() } }));
 
 const photo = { id: 'photo', url: '/uploads/flower.jpg', alt: 'Dahlia in bloom', title: 'Summer flowers' };
 
@@ -44,6 +44,39 @@ it('keeps the gallery thumbnail and full-size image in sync', async () => {
   expect(await screen.findByAltText(photo.alt)).toHaveAttribute('title', photo.title);
   fireEvent.click(screen.getByRole('button', { name: photo.alt }));
   expect(within(await screen.findByRole('dialog')).getByAltText(photo.alt)).toHaveAttribute('title', photo.title);
+});
+
+it('shows album descriptions after opening an album and uses a single gallery heading', async () => {
+  const album = {
+    id: 'flowers', slug: 'flowers', title: 'Flowers', coverImage: photo,
+    description: 'Details about the flowers and how they were grown.',
+  };
+  galleryService.listPublic.mockResolvedValue({ data: [album] });
+  galleryService.getPublic.mockResolvedValue({ data: { gallery: album, items: [{ id: 'item', media: photo }] } });
+  const settings = { storefrontDesign: { document: {
+    schemaVersion: 1, routes: { gallery: 'gallery-template' },
+    templates: { 'gallery-template': { route: 'gallery', blocks: [
+      { id: 'content', type: 'page-content', props: { coverStyle: 'editorial', title: 'Photo gallery' } },
+    ] } },
+  } } };
+  render(<MemoryRouter initialEntries={['/gallery']}>
+    <SettingsContext.Provider value={{ settings }}>
+      <Routes>
+        <Route path="/gallery" element={<GalleryPage />} />
+        <Route path="/gallery/:slug" element={<GalleryPage />} />
+      </Routes>
+    </SettingsContext.Provider>
+  </MemoryRouter>);
+
+  const link = await screen.findByRole('link', { name: 'Flowers' });
+  expect(screen.getAllByRole('heading', { name: 'Photo gallery' })).toHaveLength(1);
+  expect(screen.queryByText(album.description)).not.toBeInTheDocument();
+  expect(within(link).getByAltText(photo.alt)).toBeVisible();
+
+  fireEvent.click(link);
+  expect(await screen.findByRole('heading', { name: 'Flowers', level: 1 })).toBeVisible();
+  expect(screen.getByText(album.description)).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Photo gallery' })).toHaveAttribute('href', '/gallery');
 });
 
 it('uses current library text for optimized images, category images and designer galleries', async () => {

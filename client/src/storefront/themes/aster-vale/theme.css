@@ -56,9 +56,9 @@
 [data-react-store-theme="aster-vale"] :is(.av-footer h2) { font-size: 1rem; }
 [data-react-store-theme="aster-vale"] :is(.av-footer-brand strong) { font: 1.7rem Georgia, serif; }
 [data-react-store-theme="aster-vale"] :is(.av-footer a) { color: inherit; }
-[data-react-store-theme="aster-vale"] :is(.av-product) { padding: clamp(1rem, 3vw, 3rem); max-width: 90rem; margin-inline: auto; }
-[data-react-store-theme="aster-vale"] :is(.av-product-grid) { display: grid; align-items: start; grid-template-columns: minmax(0,1.33fr) minmax(0,1fr); gap: clamp(1rem, 4vw, 4rem); }
-[data-react-store-theme="aster-vale"] :is(.av-product-panel) { position: sticky; top: 1.25rem; padding: clamp(1rem, 2.5vw, 2.5rem); background: #fff; grid-column: 2; grid-row: 1 / span 2; }
+[data-react-store-theme="aster-vale"] :is(.av-product) { padding: 1rem; max-width: 78rem; margin-inline: auto; }
+[data-react-store-theme="aster-vale"] :is(.av-product-grid) { display: grid; align-items: start; grid-template-columns: minmax(0,1.33fr) minmax(0,1fr); gap: clamp(1rem, 3vw, 2rem); }
+[data-react-store-theme="aster-vale"] :is(.av-product-panel) { position: var(--product-panel-position, sticky); top: 1.25rem; min-width: 0; overflow-wrap: anywhere; padding: clamp(0.75rem, 1.5vw, 1.25rem); background: #fff; grid-column: 2; grid-row: 1 / span 2; }
 [data-react-store-theme="aster-vale"] :is(.av-product-details) { grid-column: 1; min-width: 0; }
 [data-react-store-theme="aster-vale"] :is(.av-product-stacked) { grid-template-columns: minmax(0, 1fr); max-width: 62rem; margin-inline: auto; }
 [data-react-store-theme="aster-vale"] :is(.av-product-stacked .av-product-panel) { position: static; grid-column: auto; grid-row: auto; }

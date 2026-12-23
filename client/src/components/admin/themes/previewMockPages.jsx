@@ -10,6 +10,7 @@
 import {
   Box, Typography, Button, Grid, Chip, Divider, IconButton, Stack,
 } from '@mui/material';
+import { productColumns, productPriceSx, productTitleSx } from '../../../storefront/features/product/productLayout';
 import OrdersHelp from '../../orders/OrdersHelp';
 import { safeOrdersLink } from '../../../utils/ordersDesign';
 import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined';
@@ -60,7 +61,7 @@ export const renderMockProductInfoOnly = (settingsObj, previewContext = {}) => {
   };
   const addToCartLabel = pp.addToCartLabel || 'Add to Cart';
   const buyNowLabel = pp.buyNowLabel || 'Buy Now';
-  const showBuyNowButton = pp.showBuyNowButton !== false;
+  const showBuyNowButton = pp.showBuyNowButton !== false && previewContext.checkoutVisible !== false;
   const imageAlignment = pp.imageAlignment === 'vertical' ? 'vertical' : 'horizontal';
   const productTemplateLayout = pp.templateLayout || 'media-left-details-right';
 
@@ -74,208 +75,92 @@ export const renderMockProductInfoOnly = (settingsObj, previewContext = {}) => {
   const showBreadcrumbs = pp.showBreadcrumbs !== false;
   const showSku = pp.showSKU !== false;
   const showStockBadge = pp.showStockBadge !== false;
-  const showStickyPurchasePanel = pp.showStickyAddToCart !== false;
-
-  const isGalleryTop = productTemplateLayout === 'gallery-top-details-below';
-  const isStickyPanel = productTemplateLayout === 'sticky-purchase-panel';
-  const isEditorial = ['luxury-editorial', 'editorial'].includes(productTemplateLayout);
-  const isLuxury = productTemplateLayout === 'luxury-editorial';
-
-  const purchaseControls = (
-    <>
-      <Typography variant="caption" color="text.secondary" fontWeight={700}>Select Color</Typography>
-      <Box sx={{ display: 'flex', gap: 1, mt: 0.5, mb: 2 }}>
-        {['#e5d5c5', '#1e293b'].map((c, i) => (
-          <Box key={c} sx={{ width: 20, height: 20, borderRadius: '50%', bgcolor: c, border: i === 0 ? '2px solid' : '1px solid', borderColor: i === 0 ? 'primary.main' : 'divider' }} />
-        ))}
-      </Box>
-      <Typography variant="caption" color="text.secondary" fontWeight={700}>Select Size</Typography>
-      <Box sx={{ display: 'flex', gap: 0.75, mt: 0.5, mb: 2.5 }}>
-        {['S', 'M', 'L'].map((s, i) => (
-          <Box key={s} sx={{ px: 1.25, py: 0.25, border: '1px solid', borderColor: i === 1 ? 'primary.main' : 'divider', borderRadius: 'var(--store-radius)', fontSize: '0.7rem', fontWeight: i === 1 ? 700 : 500, bgcolor: i === 1 ? 'primary.main' : 'transparent', color: i === 1 ? '#fff' : 'text.primary' }}>{s}</Box>
-        ))}
-      </Box>
-      <Stack spacing={1}>
-        <Button variant="contained" color="primary" fullWidth size="small" startIcon={<ShoppingBagOutlinedIcon />}>{addToCartLabel}</Button>
-        {showBuyNowButton && <Button variant="contained" color="secondary" fullWidth size="small">{buyNowLabel}</Button>}
-      </Stack>
-    </>
+  const desktop = !previewContext.previewMode || previewContext.previewMode === 'desktop';
+  const cartVisible = previewContext.cartVisible !== false;
+  const columns = productColumns(productTemplateLayout, desktop && pp.showStickyAddToCart !== false
+    && !Array.isArray(previewContext.section?.detailsBlockOrder) && (cartVisible || previewContext.enquiryVisible));
+  const vertical = desktop && imageAlignment === 'vertical';
+  const galleryTop = productTemplateLayout === 'gallery-top-details-below';
+  const price = productPrice && (
+    <Typography component="div" fontWeight={700} sx={{ ...productPriceSx, mb: 1.25 }}>{productPrice}</Typography>
+  );
+  const actions = (
+    <Stack spacing={1}>
+      {cartVisible && <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: columns.panel || !showBuyNowButton
+        ? '1fr' : 'repeat(auto-fit, minmax(min(100%, 124px), 1fr))' }}>
+        <Button variant="contained" startIcon={<ShoppingBagOutlinedIcon />}>{addToCartLabel}</Button>
+        {showBuyNowButton && <Button variant="outlined">{buyNowLabel}</Button>}
+      </Box>}
+      {previewContext.enquiryVisible && <Button color="secondary">Enquire Now</Button>}
+    </Stack>
   );
 
   return (
-    <Box onClick={handleSectionClick} sx={{ p: { xs: 2, md: 4 }, maxWidth: 1200, mx: 'auto', bgcolor: 'background.default', ...editableSectionSx }}>
+    <Box onClick={handleSectionClick} sx={{ p: 2, maxWidth: 1248, mx: 'auto', bgcolor: 'background.default',
+      overflowWrap: 'anywhere', ...editableSectionSx }}>
       {showBreadcrumbs && (
-        <Box sx={{ display: 'flex', gap: 1, mb: 3, color: 'text.secondary', fontSize: '0.8rem' }}>
-          <span>Home</span> <span>/</span> <span>Women</span> <span>/</span> <span>Dresses</span> <span>/</span> <span style={{ fontWeight: 600, color: 'var(--store-color-text)' }}>{productTitle}</span>
-        </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          Home / Products / {productTitle}
+        </Typography>
       )}
-
-      <Grid container spacing={4}>
-        {isGalleryTop ? (
-          <>
-            <Grid item xs={12}>
-              <Box sx={{ width: '100%', height: 320, bgcolor: 'action.hover', borderRadius: 'var(--store-radius-card)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', border: '1px solid', borderColor: 'divider' }}>
-                {productImageUrl ? <Box component="img" src={productImageUrl} alt={productTitle} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <Typography color="text.secondary">Main Image Showcase (Gallery Top)</Typography>}
-              </Box>
-              <Box sx={{ display: 'flex', gap: 1.5, mt: 1.5, justifyContent: 'center' }}>
-                {[1, 2, 3, 4].map(i => (
-                  <Box key={i} sx={{ width: 60, height: 60, borderRadius: 'var(--store-radius)', bgcolor: 'action.hover', border: '1px solid', borderColor: i === 1 ? 'primary.main' : 'divider', cursor: 'pointer' }} />
+      <Grid container spacing={desktop ? 3 : 2}>
+        <Grid item xs={12} md={desktop ? columns.media : 12} sx={{ order: desktop && productTemplateLayout === 'editorial' ? 1 : 0 }}>
+          <Box sx={{ display: 'flex', flexDirection: vertical ? 'row' : 'column', gap: 1.25,
+            maxWidth: desktop ? (galleryTop ? 680 : 480) : 300, mx: 'auto' }}>
+            <Box sx={{ display: 'flex', flexDirection: vertical ? 'column' : 'row', gap: 1, order: vertical ? 0 : 1, overflow: 'hidden' }}>
+              {[1, 2, 3, 4].map(i => (
+                <Box key={i} sx={{ width: desktop ? 54 : 48, height: desktop ? 54 : 48, borderRadius: 1,
+                  bgcolor: 'action.hover', border: '1px solid', borderColor: i === 1 ? 'primary.main' : 'divider' }} />
+              ))}
+            </Box>
+            <Box sx={{ flex: 1, minWidth: 0, aspectRatio: galleryTop && desktop ? '16/9' : '1', position: 'relative',
+              bgcolor: 'action.hover', borderRadius: 'var(--store-radius-card)', display: 'grid', placeItems: 'center',
+              overflow: 'hidden', border: '1px solid', borderColor: 'divider' }}>
+              {productImageUrl ? <Box component="img" src={productImageUrl} alt={productTitle}
+                sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} />
+                : <Typography color="text.secondary">Main Product Image</Typography>}
+            </Box>
+          </Box>
+        </Grid>
+        <Grid item xs={12} md={desktop ? columns.details : 12} sx={galleryTop ? { maxWidth: 780, mx: 'auto' } : undefined}>
+          <Typography variant="overline" color="text.secondary" fontWeight={700}>{productBrand}</Typography>
+          <Typography component="h1" sx={{ ...productTitleSx, mb: 0.5, fontWeight: 600,
+            fontFamily: productTemplateLayout === 'luxury-editorial' ? 'serif' : 'var(--store-font-heading)' }}>{productTitle}</Typography>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', mb: 0.5 }}>
+            {showStockBadge && <Chip label="In Stock" color="success" size="small" />}
+            {showSku && <Typography variant="caption" color="text.secondary">{productSku}</Typography>}
+          </Box>
+          {!columns.panel && price}
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{productDesc}</Typography>
+          {previewProduct?.type !== 'simple' && (
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'min(28%, 108px) minmax(0, 1fr)', gap: 1,
+              alignItems: 'center', py: 1.5, mb: 1.5, borderBlock: '1px solid', borderColor: 'divider' }}>
+              <Typography variant="body2" fontWeight={700}>Select Color</Typography>
+              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                {['#e5d5c5', '#1e293b', '#64748b'].map((color, i) => (
+                  <Box key={color} sx={{ width: 36, height: 36, borderRadius: '50%', bgcolor: color,
+                    border: '2px solid', borderColor: i === 0 ? 'primary.main' : 'divider' }} />
                 ))}
               </Box>
-            </Grid>
-
-            <Grid item xs={12} md={8} sx={{ mx: 'auto', mt: 2 }}>
-              <Box sx={{ textAlign: 'center', mb: 3 }}>
-                <Typography variant="overline" color="text.secondary" fontWeight={700} sx={{ letterSpacing: 1.5 }}>{productBrand}</Typography>
-                <Typography variant="h4" component="h1" sx={{ mt: 0.5, mb: 1, fontWeight: 'var(--store-font-weight-heading)', fontFamily: 'var(--store-font-heading)' }}>{productTitle}</Typography>
-                <Stack direction="row" spacing={1.5} justifyContent="center" alignItems="center" sx={{ mb: 1.5 }}>
-                  {showStockBadge && <Chip label="In Stock" color="success" size="small" variant="outlined" sx={{ height: 20, fontSize: '0.7rem', fontWeight: 800 }} />}
-                  {showSku && <Typography variant="caption" color="text.secondary">{productSku}</Typography>}
-                </Stack>
-                {productPrice && <Typography variant="h5" color="primary.main" fontWeight={800} sx={{ mb: 2 }}>{productPrice}</Typography>}
+              <Typography variant="body2" fontWeight={700}>Select Size</Typography>
+              <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                {['S', 'M', 'L', 'XL'].map(size => (
+                  <Box key={size} sx={{ minWidth: 40, py: 0.75, textAlign: 'center', borderRadius: '6px',
+                    border: '1px solid', borderColor: size === 'M' ? 'primary.main' : 'divider',
+                    typography: 'body2', bgcolor: size === 'M' ? 'action.selected' : 'transparent' }}>{size}</Box>
+                ))}
               </Box>
-              <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', mb: 4 }}>{productDesc}</Typography>
-
-              <Box sx={{ p: 3, border: '1px solid', borderColor: 'divider', borderRadius: 'var(--store-radius-card)', bgcolor: 'background.paper', mb: 4 }}>
-                <Grid container spacing={2}>
-                  <Grid item xs={12} sm={6}>
-                    <Typography variant="caption" color="text.secondary" fontWeight={700}>Select Color</Typography>
-                    <Box sx={{ display: 'flex', gap: 1, mt: 0.5 }}>
-                      {['#e5d5c5', '#1e293b', '#64748b'].map((c, i) => (
-                        <Box key={c} sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: c, border: i === 0 ? '2px solid' : '1px solid', borderColor: i === 0 ? 'primary.main' : 'divider', cursor: 'pointer' }} />
-                      ))}
-                    </Box>
-                  </Grid>
-                  <Grid item xs={12} sm={6}>
-                    <Typography variant="caption" color="text.secondary" fontWeight={700}>Select Size</Typography>
-                    <Box sx={{ display: 'flex', gap: 1, mt: 0.5 }}>
-                      {['XS', 'S', 'M', 'L'].map((s, i) => (
-                        <Box key={s} sx={{ px: 1.5, py: 0.5, border: '1px solid', borderColor: i === 1 ? 'primary.main' : 'divider', borderRadius: 'var(--store-radius)', cursor: 'pointer', fontSize: '0.75rem', fontWeight: i === 1 ? 700 : 500, bgcolor: i === 1 ? 'primary.main' : 'transparent', color: i === 1 ? '#fff' : 'text.primary' }}>{s}</Box>
-                      ))}
-                    </Box>
-                  </Grid>
-                  <Grid item xs={12} sx={{ mt: 1 }}>
-                    <Stack direction="row" spacing={1}>
-                      <Button variant="contained" color="primary" fullWidth startIcon={<ShoppingBagOutlinedIcon />}>{addToCartLabel}</Button>
-                      {showBuyNowButton && <Button variant="contained" color="secondary" fullWidth>{buyNowLabel}</Button>}
-                    </Stack>
-                  </Grid>
-                </Grid>
-              </Box>
-            </Grid>
-          </>
-        ) : isStickyPanel ? (
-          <>
-            <Grid item xs={12} md={showStickyPurchasePanel ? 5 : 6}>
-              <Box sx={{ display: 'flex', flexDirection: imageAlignment === 'vertical' ? 'row' : 'column', gap: 1.5 }}>
-                {imageAlignment === 'vertical' && (
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    {[1, 2, 3].map(i => (
-                      <Box key={i} sx={{ width: 50, height: 50, borderRadius: 'var(--store-radius)', bgcolor: 'action.hover', border: '1px solid', borderColor: i === 1 ? 'primary.main' : 'divider' }} />
-                    ))}
-                  </Box>
-                )}
-                <Box sx={{ flex: 1, height: 320, bgcolor: 'action.hover', borderRadius: 'var(--store-radius-card)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid', borderColor: 'divider' }}>
-                  {productImageUrl ? <Box component="img" src={productImageUrl} alt={productTitle} sx={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }} /> : <Typography color="text.secondary">Main Image</Typography>}
-                </Box>
-                {imageAlignment === 'horizontal' && (
-                  <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-                    {[1, 2, 3].map(i => (
-                      <Box key={i} sx={{ width: 50, height: 50, borderRadius: 'var(--store-radius)', bgcolor: 'action.hover', border: '1px solid', borderColor: i === 1 ? 'primary.main' : 'divider' }} />
-                    ))}
-                  </Box>
-                )}
-              </Box>
-            </Grid>
-
-            <Grid item xs={12} md={showStickyPurchasePanel ? 4 : 6}>
-              <Typography variant="overline" color="text.secondary" fontWeight={700}>{productBrand}</Typography>
-              <Typography variant="h4" component="h1" sx={{ mt: 0.5, mb: 1, fontWeight: 'var(--store-font-weight-heading)', fontFamily: 'var(--store-font-heading)' }}>{productTitle}</Typography>
-              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
-                {showStockBadge && <Chip label="In Stock" color="success" size="small" variant="outlined" sx={{ height: 20, fontSize: '0.7rem', fontWeight: 800 }} />}
-                {showSku && <Typography variant="caption" color="text.secondary">{productSku}</Typography>}
-              </Stack>
-              {productPrice && <Typography variant="h5" color="primary.main" fontWeight={800} sx={{ mb: 2 }}>{productPrice}</Typography>}
-              <Divider sx={{ my: 2 }} />
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>{productDesc}</Typography>
-              {!showStickyPurchasePanel && purchaseControls}
-            </Grid>
-
-            {showStickyPurchasePanel && <Grid item xs={12} md={3}>
-              <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 'var(--store-radius-card)', bgcolor: 'background.paper', position: 'sticky', top: 20 }}>
-                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>Purchase Options</Typography>
-                {purchaseControls}
-              </Box>
-            </Grid>}
-          </>
-        ) : (
-          <>
-            <Grid item xs={12} md={isEditorial ? 7 : 6}>
-              <Box sx={{ display: 'flex', flexDirection: imageAlignment === 'vertical' ? 'row' : 'column', gap: 2 }}>
-                {imageAlignment === 'vertical' && (
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                    {[1, 2, 3, 4].map(i => (
-                      <Box key={i} sx={{ width: 60, height: 60, borderRadius: 'var(--store-radius)', bgcolor: 'action.hover', border: '1px solid', borderColor: i === 1 ? 'primary.main' : 'divider' }} />
-                    ))}
-                  </Box>
-                )}
-                <Box sx={{ flex: 1, height: isLuxury ? 400 : 350, bgcolor: 'action.hover', borderRadius: 'var(--store-radius-card)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
-                  {productImageUrl ? (
-                    <Box component="img" src={productImageUrl} alt={productTitle} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  ) : (
-                    <Typography color="text.secondary" variant={isLuxury ? 'h6' : 'body1'} sx={{ fontStyle: isLuxury ? 'italic' : 'normal', fontFamily: isLuxury ? 'serif' : 'inherit' }}>
-                      {isLuxury ? 'Luxury Editorial Showcase' : 'Main Product Image'}
-                    </Typography>
-                  )}
-                </Box>
-                {imageAlignment === 'horizontal' && (
-                  <Box sx={{ display: 'flex', gap: 1.5, mt: 1 }}>
-                    {[1, 2, 3, 4].map(i => (
-                      <Box key={i} sx={{ width: 60, height: 60, borderRadius: 'var(--store-radius)', bgcolor: 'action.hover', border: '1px solid', borderColor: i === 1 ? 'primary.main' : 'divider' }} />
-                    ))}
-                  </Box>
-                )}
-              </Box>
-            </Grid>
-
-            <Grid item xs={12} md={isEditorial ? 5 : 6}>
-              <Box sx={{ pl: isEditorial ? { md: 2 } : 0 }}>
-                <Typography variant="overline" color="text.secondary" fontWeight={700} sx={{ letterSpacing: 1.5 }}>{productBrand}</Typography>
-                <Typography variant={isLuxury ? 'h3' : 'h4'} component="h1" sx={{ mt: 0.5, mb: 1, fontWeight: isLuxury ? 400 : 'var(--store-font-weight-heading)', fontFamily: isLuxury ? 'serif' : 'var(--store-font-heading)' }}>{productTitle}</Typography>
-                
-                <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 2 }}>
-                  {showStockBadge && <Chip label="In Stock" color="success" size="small" variant="outlined" sx={{ height: 20, fontSize: '0.7rem', fontWeight: 800 }} />}
-                  {showSku && <Typography variant="caption" color="text.secondary">{productSku}</Typography>}
-                </Stack>
-
-                {productPrice && <Typography variant="h5" color="primary.main" fontWeight={800} sx={{ mb: 3 }}>{productPrice}</Typography>}
-                
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 3, lineHeight: 1.6 }}>{productDesc}</Typography>
-                
-                <Divider sx={{ my: 3 }} />
-
-                <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: 1 }}>Select Color</Typography>
-                <Box sx={{ display: 'flex', gap: 1, mb: 2.5 }}>
-                  {['#e5d5c5', '#1e293b', '#64748b'].map((c, i) => (
-                    <Box key={c} sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: c, border: i === 0 ? '2px solid' : '1px solid', borderColor: i === 0 ? 'primary.main' : 'divider', cursor: 'pointer' }} />
-                  ))}
-                </Box>
-
-                <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: 1 }}>Select Size</Typography>
-                <Box sx={{ display: 'flex', gap: 1, mb: 4 }}>
-                  {['XS', 'S', 'M', 'L'].map((s, i) => (
-                    <Box key={s} sx={{ px: 1.5, py: 0.5, border: '1px solid', borderColor: i === 1 ? 'primary.main' : 'divider', borderRadius: 'var(--store-radius)', cursor: 'pointer', fontSize: '0.75rem', fontWeight: i === 1 ? 700 : 500, bgcolor: i === 1 ? 'primary.main' : 'transparent', color: i === 1 ? '#fff' : 'text.primary' }}>{s}</Box>
-                  ))}
-                </Box>
-
-                <Stack direction="row" spacing={2} sx={{ mb: 4 }}>
-                  <Button variant="contained" color="primary" fullWidth size="large" startIcon={<ShoppingBagOutlinedIcon />}>{addToCartLabel}</Button>
-                  {showBuyNowButton && <Button variant="contained" color="secondary" fullWidth size="large">{buyNowLabel}</Button>}
-                </Stack>
-              </Box>
-            </Grid>
-          </>
-        )}
+            </Box>
+          )}
+          {!columns.panel && actions}
+        </Grid>
+        {columns.panel && <Grid item xs={12} md={columns.panel}>
+          <Box sx={{ p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper' }}>
+            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>Purchase Options</Typography>
+            {price}
+            {actions}
+          </Box>
+        </Grid>}
       </Grid>
     </Box>
   );

@@ -371,6 +371,7 @@ const StorefrontTemplatePreview = ({ packageData, mode = "desktop", currentSetti
         pricingVisible: parentSettingsContext.features?.pricing === true &&
           parentSettingsContext.features?.showPrice === true &&
           parentSettingsContext.visibility?.storefront?.pricing === true,
+        enquiryVisible: parentSettingsContext.features?.enquiry === true,
         cartVisible: parentSettingsContext.features?.cart === true && parentSettingsContext.visibility?.storefront?.cart === true,
         checkoutVisible: parentSettingsContext.features?.checkout === true && parentSettingsContext.visibility?.storefront?.checkout === true,
         ordersVisible: parentSettingsContext.features?.orders === true && parentSettingsContext.visibility?.storefront?.orders === true,

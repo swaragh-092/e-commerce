@@ -20,12 +20,18 @@ export function useProductPurchase(product) {
         () => (hasVariants ? getActiveVariants(product) : []),
         [hasVariants, product]
     );
-    const requestedVariant = new URLSearchParams(location.search).get('variant');
+    // Router updates run in a transition. Use the choice immediately for cart,
+    // wishlist and checkout until the URL for that choice has been committed.
+    const [pendingChoice, setPendingChoice] = useState(null);
+    const requestedVariant = pendingChoice?.location === location
+        ? pendingChoice.key
+        : new URLSearchParams(location.search).get('variant');
     const selectedVariant = activeVariants.find(({ id, sku }) => requestedVariant === String(id) || requestedVariant === String(sku || ''))
         || getDefaultVariant(product, activeVariants);
 
     useEffect(() => {
         setQty(1);
+        setCartMsg(null);
     }, [product?.id, selectedVariant?.id]);
 
     const maxStock = selectedVariant
@@ -38,6 +44,7 @@ export function useProductPurchase(product) {
     const handleVariantSelect = (variant) => {
         const variantKey = variant?.sku || variant?.id;
         if (!variantKey) return;
+        setPendingChoice({ location, key: String(variantKey) });
         const params = new URLSearchParams(location.search);
         params.set('variant', String(variantKey));
         navigate({ pathname: location.pathname, search: `?${params.toString()}` }, { replace: true, state: location.state });

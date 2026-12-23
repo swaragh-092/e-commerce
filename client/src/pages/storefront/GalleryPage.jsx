@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, CardActionArea, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle, Pagination, Typography } from '@mui/material';
+import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import PageSEO from '../../components/common/PageSEO';
 import EditorialPageBanner, { usePageContentDesign } from '../../components/storefront/EditorialPageBanner';
@@ -44,34 +45,50 @@ export default function GalleryPage() {
     if (next) setSelected({ id: next.id, requestKey });
   };
   const image = (media, fallback) => (
-    <Box component="img" src={getMediaUrl(media?.url) || PLACEHOLDER_PRODUCT} {...getImageText(media, fallback)} loading="lazy"
+    <Box component="img" src={getMediaUrl(media?.url) || PLACEHOLDER_PRODUCT} {...getImageText(media, fallback)} loading="lazy" decoding="async"
       onError={onImageError(PLACEHOLDER_PRODUCT)} sx={{ display: 'block', width: '100%', aspectRatio: '4 / 3', objectFit: 'cover' }} />
   );
 
   return (
     <>
-    {editorial && <EditorialPageBanner title={galleryTitle} image={design.image}
+    {editorial && <EditorialPageBanner title={title} image={design.image}
       breadcrumbs={slug ? [{ label: galleryTitle, to: '/gallery' }, { label: title }] : undefined} compact />}
-    <Container maxWidth="lg" sx={{ py: 5 }}>
+    <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 } }}>
       <PageSEO title={gallery?.metaTitle || title} description={gallery?.metaDescription || gallery?.description}
         keywords={gallery?.metaKeywords} image={gallery?.ogImage || gallery?.coverImage?.url}
         type={result?.status ? 'noindex' : gallery ? 'gallery' : 'collection'} />
-      {slug && <Button component={Link} to="/gallery">All galleries</Button>}
-      <Typography component={editorial ? 'h2' : 'h1'} variant={editorial ? 'h4' : 'h3'} textAlign={editorial ? 'center' : 'start'} gutterBottom>{title}</Typography>
-      {gallery?.description && <Typography sx={{ mb: 3 }}>{gallery.description}</Typography>}
+      {slug && !editorial && <Button component={Link} to="/gallery">All galleries</Button>}
+      {!editorial && <Typography component="h1" variant="h4" sx={{ mb: 2, overflowWrap: 'anywhere' }}>{title}</Typography>}
+      {gallery?.description && <Typography sx={{ mb: 3, maxWidth: '75ch', overflowWrap: 'anywhere' }}>{gallery.description}</Typography>}
       {!result && <CircularProgress aria-label="Loading gallery" size={24} />}
       {result?.status === 404 && slug && <Alert severity="info">This album is unavailable.</Alert>}
       {result?.status && (!slug || result.status !== 404) && <Alert severity="error" action={<Button onClick={() => setRetry((n) => n + 1)}>Retry</Button>}>Could not load the gallery.</Alert>}
       {result?.data && !cards.length && <Typography role="status">{slug ? 'No photos in this album yet.' : 'No galleries published yet.'}</Typography>}
-      <Box sx={{ display: 'grid', gridTemplateColumns: editorial && !slug
-        ? 'repeat(auto-fit, minmax(0, min(100%, 270px)))'
-        : { xs: '1fr 1fr', md: 'repeat(3, minmax(0, 1fr))' }, justifyContent: 'center', gap: 2 }}>
+      <Box sx={{
+        display: 'grid',
+        gridTemplateColumns: {
+          xs: 'repeat(2, minmax(0, 1fr))',
+          sm: 'repeat(3, minmax(0, 1fr))',
+          md: slug ? 'repeat(3, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr))',
+        },
+        alignItems: 'start',
+        gap: { xs: 1.5, md: 2 },
+      }}>
         {albums.map((album) => (
-          <CardActionArea key={album.id} component={Link} to={`/gallery/${encodeURIComponent(album.slug)}`}
-            className={editorial ? 'editorial-album-card' : undefined} sx={{ borderRadius: 2, overflow: 'hidden' }}>
+          <CardActionArea key={album.id} component={Link} to={`/gallery/${encodeURIComponent(album.slug)}`} aria-label={album.title}
+            sx={{
+              border: '1px solid', borderColor: 'divider', borderRadius: 2, overflow: 'hidden',
+              bgcolor: 'background.paper', color: 'text.primary',
+              '&:hover': { borderColor: 'primary.main' },
+              '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+            }}>
             {image(album.coverImage, album.title)}
-            <Typography component={editorial ? 'h3' : 'h2'} variant="h6" sx={{ p: 1 }}>{album.title}</Typography>
-            {editorial && album.description && <Typography variant="body2" sx={{ px: 1, pb: 1.5 }}>{album.description}</Typography>}
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.75, p: { xs: 1.25, md: 1.5 } }}>
+              <Typography component="h2" variant="subtitle1" sx={{
+                fontSize: { xs: '0.875rem', md: '1rem' }, fontWeight: 700, lineHeight: 1.35, overflowWrap: 'anywhere',
+              }}>{album.title}</Typography>
+              <ArrowForwardRoundedIcon sx={{ fontSize: 18, flexShrink: 0, color: 'text.secondary' }} />
+            </Box>
           </CardActionArea>
         ))}
         {photos.map((photo, index) => (
