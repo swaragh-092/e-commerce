@@ -57,9 +57,10 @@ beforeEach(() => {
 
 describe('product editor section navigation', () => {
   it('saves removal of the last product image without clearing variant photos', async () => {
-    const variant = { id: 'variant', images: [{ id: 'variant-photo', url: '/uploads/variant.jpg' }] };
+    const variantImage = { id: 'variant-photo', variantId: 'variant', url: '/uploads/variant.jpg' };
+    const variant = { id: 'variant', images: [variantImage] };
     const image = { id: 'product-photo', url: '/uploads/product.jpg' };
-    getProductById.mockResolvedValue({ data: { ...product, type: 'variable', variants: [variant], images: [image] } });
+    getProductById.mockResolvedValue({ data: { ...product, type: 'variable', variants: [variant], images: [image, variantImage] } });
     updateProduct.mockResolvedValue({ data: { ...product, type: 'variable', variants: [variant], images: [] } });
     mount();
     await loaded();
