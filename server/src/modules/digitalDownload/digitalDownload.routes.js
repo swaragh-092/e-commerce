@@ -218,6 +218,24 @@ function confirmDownload(isGuest, includeContent = false) {
 const confirmationOrder = validate(Joi.object({ orderId: uuid }), 'params');
 const confirmationItem = validate(Joi.object({ orderId: uuid, orderItemId: uuid }), 'params');
 
+const guestPaymentAccess = [
+  policyAccess('buyerAccess', 'checkout'), featureGate('guestCheckout'), featureGate('payments'),
+  createLimiter(15, 30, 'Too many guest payment attempts.', { prefix: 'digital-download-payment' }),
+  confirmationOrder,
+];
+const handleGuestPayment = (verify) => async (req, res, next) => {
+  try {
+    const sessionId = req.get('X-Session-Id') || req.cookies?.sessionId;
+    const result = await require('../payment/payment.service').guestDownloadPayment(
+      req.params.orderId, sessionId, verify ? (req.validated || {}) : null,
+    );
+    return success(res, result);
+  } catch (error) { next(error); }
+};
+router.post('/guest/orders/:orderId/payment', ...guestPaymentAccess, handleGuestPayment(false));
+router.post('/guest/orders/:orderId/verify', ...guestPaymentAccess,
+  validate(require('../payment/payment.validation').verifyPaymentSchema), handleGuestPayment(true));
+
 router.get('/buyer/orders/:orderId/files', ...buyerAccess, confirmationOrder, confirmDownload(false));
 router.post('/buyer/orders/:orderId/files/:orderItemId', ...buyerAccess, confirmationItem, confirmDownload(false, true));
 router.get('/guest/orders/:orderId/files', ...guestAccess, confirmationOrder, confirmDownload(true));

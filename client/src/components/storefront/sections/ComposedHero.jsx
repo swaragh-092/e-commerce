@@ -91,13 +91,13 @@ const HeroBlock = ({ block: configuredBlock, onSelect, catalog, product, depth =
       break;
     case 'availability':
       content = product?.storefrontAvailability !== undefined
-        ? <Typography color={product.storefrontAvailability ? 'success.main' : 'text.secondary'}>{product.storefrontAvailability ? 'In stock' : 'Currently unavailable'}</Typography>
+        ? <Typography color={product.storefrontAvailability ? 'success.main' : 'text.secondary'}>{product.storefrontAvailability ? (product.downloadEnabled ? 'Digital download' : 'In stock') : 'Currently unavailable'}</Typography>
         : null;
       break;
     case 'fulfillment':
       {
         if (product?.downloadEnabled === true) {
-          content = <Typography color="text.secondary">Digital download available after payment</Typography>;
+          content = <Typography color="text.secondary">{product.storefrontAvailability === false ? 'Download unavailable' : 'Digital download available after payment'}</Typography>;
           break;
         }
         const shipping = product?.storefrontShipping;

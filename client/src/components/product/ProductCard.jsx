@@ -10,18 +10,11 @@ import WishlistButton from '../common/WishlistButton';
 import ShareButton from '../common/ShareButton';
 import { useCart } from '../../hooks/useCart';
 import { useNotification } from '../../context/NotificationContext';
+import { getAvailableStock } from '../../storefront/features/product/availableStock';
 import { getDefaultVariant } from '../../storefront/features/product/variantSelection';
 
 
 const ratioToCss = (ratio, fallback) => String(ratio || fallback).replace('/', ' / ');
-
-// Mirrors ProductDetailPage's stock resolution for the no-variant quick-add path.
-const getAvailableStock = (entity, stockKey) => {
-  if (entity?.unlimitedStock) return Number.POSITIVE_INFINITY;
-  const total = Number(entity?.[stockKey] || 0);
-  const reserved = Number(entity?.reservedQty || 0);
-  return Math.max(0, total - reserved);
-};
 
 const hoverSx = (effect, shadow) => {
   if (effect === 'none') return {};
@@ -258,7 +251,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
             width: imageInset ? (theme) => `calc(100% - ${theme.spacing(imageInset * 2)})` : '100%',
             height: imageInset ? (theme) => `calc(100% - ${theme.spacing(imageInset * 2)})` : '100%',
             borderRadius: imageInset ? Math.max(0, cardRadius - 1) : 0,
-            objectFit: productCardStyle.imageFit || 'cover',
+            objectFit: product.downloadEnabled ? 'contain' : productCardStyle.imageFit || 'cover',
             transition: 'transform 0.45s ease',
             '@media (prefers-reduced-motion: reduce)': {
               transition: 'none',
@@ -289,6 +282,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
               {product.brand.name}
             </Typography>
           )}
+          {product.downloadEnabled && <Typography variant="caption" fontWeight={700}>Digital download</Typography>}
           {showCategory && (
             <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
               {product.categories?.[0]?.name || 'Uncategorized'}
@@ -389,7 +383,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
             ) : (
               <Typography variant={effectiveCompact ? 'body2' : 'subtitle1'} sx={{ fontWeight: productCardStyle.priceStyle === 'regular' ? 700 : 900, lineHeight: 1.2 }}>{priceText}</Typography>
             )}
-            {product?.unit && (
+            {!product.downloadEnabled && product?.unit && (
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, lineHeight: 1 }}>
                 / {String(product.unit).trim()}
               </Typography>
@@ -423,7 +417,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
             onClick={handleAddToCart}
             sx={{ flexGrow: 1, height: 44, borderRadius: 'var(--store-radius-button, 8px)', fontWeight: 700 }}
           >
-            {hasVariants ? 'Select Options' : quickAddStockAvailable ? 'Add to Cart' : 'Out of Stock'}
+            {hasVariants ? 'Select Options' : quickAddStockAvailable ? 'Add to Cart' : product.downloadEnabled ? 'Download unavailable' : 'Out of Stock'}
           </Button>
         )}
       </CardActions>

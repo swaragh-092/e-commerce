@@ -7,6 +7,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { orderService } from '../../services/orderService';
 import { useCurrency, useFeatureVisible, useFeaturesResolved } from '../../hooks/useSettings';
 import { SettingsContext } from '../../context/ThemeContext';
+import { isOrderShippingRequired } from '../../utils/orderFulfillment';
 import OrderItemVariantLabel from '../../components/orders/order-detail/OrderItemVariantLabel';
 import { getOrderPaymentMethodLabel, getTaxRows } from '../../components/orders/order-detail/orderDetailUtils';
 import { formatDateOnly } from '../../utils/dates';
@@ -158,24 +159,26 @@ const StorefrontOrderInvoicePage = () => {
             {order.billingLocationSnapshot?.state && <Typography variant="body2">{order.billingLocationSnapshot.state}</Typography>}
           </Box>
           
-          <Box sx={{ flex: 1 }}>
-            <Typography variant="overline" sx={{ color: '#888', borderBottom: '1px solid #ddd', display: 'block', mb: 1 }}>
-              Shipped To
-            </Typography>
-            {address ? (
-              <Box>
-                <Typography variant="body2" fontWeight={600}>{address.fullName}</Typography>
-                <Typography variant="body2">{address.addressLine1}</Typography>
-                {address.addressLine2 && <Typography variant="body2">{address.addressLine2}</Typography>}
-                <Typography variant="body2">{address.city}, {address.state} {address.postalCode}</Typography>
-                <Typography variant="body2">{address.country}</Typography>
-                {address.phone && <Typography variant="body2">Phone: {address.phone}</Typography>}
-                {address.gstin && <Typography variant="body2">GSTIN: {address.gstin}</Typography>}
-              </Box>
-            ) : (
-              <Typography variant="body2" color="text.secondary">No shipping details</Typography>
-            )}
-          </Box>
+          {isOrderShippingRequired(order) && (
+            <Box sx={{ flex: 1 }}>
+              <Typography variant="overline" sx={{ color: '#888', borderBottom: '1px solid #ddd', display: 'block', mb: 1 }}>
+                Shipped To
+              </Typography>
+              {address ? (
+                <Box>
+                  <Typography variant="body2" fontWeight={600}>{address.fullName}</Typography>
+                  <Typography variant="body2">{address.addressLine1}</Typography>
+                  {address.addressLine2 && <Typography variant="body2">{address.addressLine2}</Typography>}
+                  <Typography variant="body2">{address.city}, {address.state} {address.postalCode}</Typography>
+                  <Typography variant="body2">{address.country}</Typography>
+                  {address.phone && <Typography variant="body2">Phone: {address.phone}</Typography>}
+                  {address.gstin && <Typography variant="body2">GSTIN: {address.gstin}</Typography>}
+                </Box>
+              ) : (
+                <Typography variant="body2" color="text.secondary">No shipping details</Typography>
+              )}
+            </Box>
+          )}
         </Box>
 
         {/* Items Table */}
@@ -190,11 +193,13 @@ const StorefrontOrderInvoicePage = () => {
           
           {/* Table Rows */}
           {orderItems.map((item) => {
-            const itemUnit = item.variantInfo?.unit || item.product?.unit || '';
+            const download = address?.downloadOnly || item.unlimitedStock;
+            const itemUnit = download ? '' : item.variantInfo?.unit || item.product?.unit || '';
             return (
               <Box key={item.id} sx={{ display: 'flex', p: 1.5, borderBottom: '1px solid #eee' }}>
                 <Box sx={{ flex: 3, pr: 2 }}>
                   <Typography variant="body2" fontWeight={600}>{item.snapshotName}</Typography>
+                  {download && <Typography variant="caption" component="div">Digital download</Typography>}
                   {(item.snapshotSku || item.variant?.sku) && (
                     <Typography variant="caption" sx={{ color: '#666', display: 'block' }}>SKU: {item.snapshotSku || item.variant?.sku}</Typography>
                   )}

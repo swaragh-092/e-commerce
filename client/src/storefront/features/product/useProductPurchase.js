@@ -34,7 +34,9 @@ export function useProductPurchase(product) {
         setCartMsg(null);
     }, [product?.id, selectedVariant?.id]);
 
-    const maxStock = selectedVariant
+    const maxStock = product?.downloadEnabled
+        ? ((selectedVariant || product).unlimitedStock ? 1 : 0)
+        : selectedVariant
         ? getAvailableStock(selectedVariant, 'stockQty')
         : product?.type === 'variable'
             ? activeVariants.reduce((total, variant) => total + getAvailableStock(variant, 'stockQty'), 0)
@@ -55,6 +57,7 @@ export function useProductPurchase(product) {
             setCartMsg({ type: 'error', text: 'Please select an option before adding to cart.' });
             return;
         }
+        if (!stockAvailable) return;
         setPendingAction('cart');
         setCartMsg(null);
         try {
@@ -95,6 +98,8 @@ export function useProductPurchase(product) {
                         saleStartAt: product.saleStartAt,
                         saleEndAt: product.saleEndAt,
                         unlimitedStock: product.unlimitedStock,
+                        downloadEnabled: product.downloadEnabled,
+                        downloadFile: product.downloadFile,
                         taxConfig: product.taxConfig,
                         images: product.images,
                         requiresShipping: product.requiresShipping,

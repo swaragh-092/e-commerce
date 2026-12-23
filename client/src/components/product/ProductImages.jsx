@@ -17,7 +17,7 @@ function resetImageZoom(event) {
   event.currentTarget.removeAttribute('data-zooming');
 }
 
-const ProductImages = ({ images, variantImages = [], variantMedia, selectedVariantId, thumbnailAlignment = 'horizontal', productName, mediaFit = 'contain', wideGallery = false }) => {
+const ProductImages = ({ images, variantImages = [], variantMedia, selectedVariantId, thumbnailAlignment = 'horizontal', productName, mediaFit = 'contain', thumbnailFit = 'cover', wideGallery = false }) => {
   const isVertical = thumbnailAlignment === 'vertical';
   const cover = mediaFit === 'cover';
   // A wide cover frame cuts off the top and bottom of square catalogue photos.
@@ -138,7 +138,7 @@ const ProductImages = ({ images, variantImages = [], variantMedia, selectedVaria
                 sx={{
                   width: '100%',
                   height: '100%',
-                  objectFit: 'cover',
+                  objectFit: thumbnailFit,
                 }}
               />
             </Box>

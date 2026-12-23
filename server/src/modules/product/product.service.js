@@ -697,6 +697,7 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
 
   const lowStockWhere = (baseWhere, threshold) => ({
     ...baseWhere,
+    downloadEnabled: false,
     status: 'published',
     isEnabled: true,
     [Op.and]: [...(baseWhere[Op.and] || []), lowStockProductCondition(threshold)],

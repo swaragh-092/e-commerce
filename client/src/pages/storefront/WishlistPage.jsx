@@ -177,21 +177,21 @@ const WishlistPage = () => {
                                         height="200"
                                         {...getProductImageProps(product, variant)}
                                         onError={onImageError(PLACEHOLDER_PRODUCT)}
-                                        sx={{ objectFit: 'cover' }}
+                                        sx={{ objectFit: product.downloadEnabled ? 'contain' : 'cover' }}
                                     />
                                     <CardContent sx={{ display: 'flex', flexDirection: 'column', gap: 1, flexGrow: 1 }}>
                                         <Typography variant="h6" component={Link} to={`/products/${product.slug}`} sx={{ textDecoration: 'none', color: 'inherit', overflowWrap: 'anywhere' }}>
                                             {product.name}
                                         </Typography>
                                         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-                                            <Chip size="small" label={inStock ? 'In Stock' : 'Out of Stock'} color={inStock ? 'success' : 'default'} />
+                                            <Chip size="small" label={product.downloadEnabled ? (inStock ? 'Digital download' : 'Download unavailable') : (inStock ? 'In Stock' : 'Out of Stock')} color={inStock ? 'success' : 'default'} />
                                             {pricingEnabled && showPrice && product?.isSaleActive && discountPercent > 0 && <Chip size="small" label={`${discountPercent}% OFF`} color="error" variant="outlined" />}
                                             {optionLabel && <Chip size="small" label={optionLabel} variant="outlined" sx={variantLabelChipSx} />}
                                         </Stack>
                                         {pricingEnabled && showPrice && (
                                             <Typography color="text.secondary" sx={{ mt: 'auto' }}>
                                                 {formatPrice(itemPrice)}
-                                                {product?.unit && (
+                                                {!product.downloadEnabled && product?.unit && (
                                                     <Box component="span" sx={{ fontSize: '0.8rem', color: 'text.secondary', ml: 0.5 }}>
                                                         / {String(product.unit).trim()}
                                                     </Box>

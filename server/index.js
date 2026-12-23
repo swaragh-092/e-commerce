@@ -18,6 +18,7 @@ const { validateEnvironment } = require('./src/utils/validateEnvironment');
 validateEnvironment();
 
 const PORT = process.env.PORT || 5000;
+const localSnapshot = process.env.NODE_ENV === 'development' && process.env.LOCAL_DB_SNAPSHOT === 'true';
 let poolStatsInterval = null;
 let server = null;
 let isShuttingDown = false;
@@ -82,8 +83,12 @@ const startServer = async () => {
 
     // We do NOT sync database here; we depend on migrations.
     
-    // Start background jobs
-    startJobs();
+    // A local snapshot can include real orders and queued notifications.
+    if (localSnapshot) {
+      logger.info('Local database snapshot: background jobs paused and API restricted to loopback.');
+    } else {
+      startJobs();
+    }
 
     // Ensure storage directories exist if using local storage
     const { getStorageProvider } = require('./src/utils/storage');
@@ -114,7 +119,7 @@ const startServer = async () => {
       poolStatsInterval = setInterval(logPoolStats, 60000);
     }
     
-    server = app.listen(PORT, () => {
+    server = app.listen(PORT, localSnapshot ? '127.0.0.1' : undefined, () => {
       logger.info(`Server is running on port ${PORT} in ${process.env.NODE_ENV || 'development'} mode`);
     });
   } catch (error) {

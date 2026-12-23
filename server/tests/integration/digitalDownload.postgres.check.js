@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { createHmac, randomUUID } = require('node:crypto');
 const { once } = require('node:events');
 const { mkdtemp, writeFile, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
@@ -12,17 +12,105 @@ if (process.env.NODE_ENV !== 'test' || !/^download_verify(?:_[a-z0-9]+)?$/.test(
   throw new Error('Use a migrated disposable download_verify test database.');
 }
 
-const { Coupon, OrderItem, Payment, Product, ProductVariant, Setting, User, sequelize } = require('../../src/modules');
+const { Address, CartItem, Coupon, OrderItem, Payment, Product, ProductVariant, Setting, User, sequelize } = require('../../src/modules');
 const payments = require('../../src/modules/payment/payment.service');
 const { placeOrder } = require('../../src/modules/order/order.service');
 const { getBuyerDownload, listSandboxProducts, validateDownloadProduct } = require('../../src/modules/digitalDownload/digitalDownload.service');
 const { getProductBySlug } = require('../../src/modules/product/product.service');
+const cart = require('../../src/modules/cart/cart.service');
+const wishlist = require('../../src/modules/wishlist/wishlist.service');
+const PostgresRateLimitStore = require('../../src/utils/postgresRateLimitStore');
 
 // A generated 16 × 16 pixel JPEG.
 const jpeg = Buffer.from(
   '/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYxLjMuMTAwAP/bAEMACAQEBAQEBQUFBQUFBgYGBgYGBgYGBgcHBwgICAcHBwYGBwcICAgICQkJCAgICAkJCgoKDAwLCw4ODhERFP/EAEwAAQEAAAAAAAAAAAAAAAAAAAAGAQEBAAAAAAAAAAAAAAAAAAAGBxABAAAAAAAAAAAAAAAAAAAAABEBAAAAAAAAAAAAAAAAAAAAAP/AABEIABAAEAMBIgACEQADEQD/2gAMAwEAAhEDEQA/AIsAUX9//9k=',
   'base64',
 );
+
+// Only the provider SDK is simulated. The HTTP endpoints, ownership checks,
+// signature, capture validation, and settlement run through the app.
+async function checkGuestPayment(base, order, sessionId, signedInOrderId) {
+  const url = `${base}/guest/orders/${order.id}`;
+  const post = (endpoint, session, data = {}) => fetch(endpoint, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(session && { 'X-Session-Id': session }) },
+    body: JSON.stringify(data),
+  });
+  const providerOrder = `order_${randomUUID()}`;
+  const paymentId = `pay_${randomUUID()}`;
+  const amount = Math.round(Number(order.total) * 100);
+  const secret = randomUUID();
+  process.env.RAZORPAY_KEY_ID = 'rzp_test_download';
+  process.env.RAZORPAY_KEY_SECRET = secret;
+  const sdk = require.resolve('razorpay');
+  const previous = require(sdk);
+  require.cache[sdk].exports = class TestGateway {
+    orders = { create: async (options) => ({ ...options, id: providerOrder }) };
+    payments = { fetch: async () => ({ id: paymentId, order_id: providerOrder, status: 'captured', amount, currency: 'INR' }) };
+  };
+  try {
+    assert.equal((await post(`${url}/payment`)).status, 404);
+    assert.equal((await post(`${url}/payment`, randomUUID())).status, 404);
+    assert.equal((await post(`${base}/guest/orders/${signedInOrderId}/payment`, sessionId)).status, 404);
+    const response = await post(`${url}/payment`, sessionId);
+    assert.equal(response.status, 200);
+    const { data } = await response.json();
+    assert.equal(data.id, providerOrder);
+    assert.equal(data.amount, amount);
+    const capture = {
+      razorpay_order_id: providerOrder, razorpay_payment_id: paymentId,
+      razorpay_signature: createHmac('sha256', secret).update(`${providerOrder}|${paymentId}`).digest('hex'),
+    };
+    assert.equal((await post(`${url}/verify`, randomUUID(), capture)).status, 404);
+    assert.equal((await post(`${url}/verify`, sessionId, { ...capture, razorpay_signature: 'invalid' })).status, 400);
+    assert.equal((await fetch(`${url}/files`, { headers: { 'X-Session-Id': sessionId } })).status, 404);
+    const paid = await post(`${url}/verify`, sessionId, capture);
+    assert.equal(paid.status, 200);
+    assert.equal((await paid.json()).data.success, true);
+    console.log('Guest checkout created a provider order and verified the captured payment only for the owning session.');
+  } finally {
+    require.cache[sdk].exports = previous;
+  }
+}
+
+async function checkMixedOrder(download, id) {
+  const buyer = await User.create({ email: `mixed-${id}@example.com`, password: randomUUID() });
+  const print = await Product.create({
+    name: 'Printed copy', slug: `print-${id}`, type: 'simple', price: 120, quantity: 5,
+    status: 'published', isEnabled: true, requiresShipping: true,
+    weightGrams: 150, lengthCm: 12, breadthCm: 9, heightCm: 2,
+  });
+  await cart.addItem(buyer.id, null, { productId: download.id, quantity: 1 });
+  const mixed = await cart.addItem(buyer.id, null, { productId: print.id, quantity: 2 });
+  assert.equal(mixed.items.find((item) => item.productId === print.id).quantity, 2);
+  assert.equal(mixed.items.find((item) => item.productId === download.id).quantity, 1);
+  const checkout = { billingState: 'Maharashtra', paymentMethod: 'razorpay' };
+  await assert.rejects(placeOrder(buyer.id, checkout), { code: 'VALIDATION_ERROR', message: /Shipping address/ });
+  const address = await Address.create({
+    userId: buyer.id, fullName: 'Test Buyer', phone: '9876543210', addressLine1: 'Test Street',
+    city: 'Bengaluru', state: 'Karnataka', postalCode: '560001', country: 'India',
+  });
+  checkout.shippingAddressId = address.id;
+  await assert.rejects(placeOrder(buyer.id, { ...checkout, paymentMethod: 'cod' }), { code: 'COD_UNAVAILABLE' });
+  await Setting.upsert({ group: 'shipping', key: 'pricingMode', value: 'standard' });
+  await Setting.upsert({ group: 'shipping', key: 'method', value: 'flat_rate' });
+  await Setting.upsert({ group: 'shipping', key: 'flatRate', value: 30 });
+  await Setting.upsert({ group: 'shipping', key: 'packageProfiles', value: [{
+    id: 'test-box', name: 'Test box', enabled: true, lengthCm: 20, breadthCm: 15, heightCm: 8,
+    emptyWeightGrams: 80, maxItems: 2, maxContentsWeightGrams: 300,
+  }] });
+  const { order } = await placeOrder(buyer.id, checkout);
+  assert.equal(order.shippingAddressSnapshot.state, address.state);
+  assert.equal(order.billingLocationSnapshot.state, checkout.billingState);
+  assert.equal(Number(order.shippingCost), 30);
+  assert.equal((await print.reload()).reservedQty, 2);
+  assert.equal((await download.reload()).reservedQty, 0);
+  const item = await OrderItem.findOne({ where: { orderId: order.id, productId: download.id } });
+  await Payment.create({ orderId: order.id, provider: 'razorpay', amount: order.total, status: 'payment_pending' });
+  await payments.markOrderPaid({ orderId: order.id, provider: 'razorpay', transactionId: `mixed-${id}` });
+  assert.deepEqual((await getBuyerDownload(buyer.id, item.id, true)).content, jpeg);
+  assert.notEqual((await order.reload()).status, 'closed');
+  console.log('Mixed orders reserve only printed copies and unlock the file before shipment.');
+}
 
 async function checkJpgDelivery(buyer, id) {
   // Keep this repeatable on CI without installing antivirus definitions.
@@ -38,7 +126,7 @@ async function checkJpgDelivery(buyer, id) {
   const stranger = await User.create({ email: `other-${id}@example.com`, password: randomUUID() });
   const product = await Product.create({
     name: 'Digital image', slug: `digital-image-${id}`, type: 'simple', price: 149,
-    status: 'draft', isEnabled: true, requiresShipping: false, downloadEnabled: true,
+    status: 'draft', isEnabled: true, requiresShipping: false, downloadEnabled: true, unit: 'pc',
   });
 
   const app = express();
@@ -58,6 +146,7 @@ async function checkJpgDelivery(buyer, id) {
   } finally {
     auth.authenticate = authenticate;
   }
+  app.use('/orders', require('../../src/modules/order/order.routes'));
   app.use((error, req, res, next) => res.status(error.statusCode || 500).json({ code: error.code, message: error.message }));
   const server = app.listen(0, '127.0.0.1');
   try {
@@ -90,10 +179,33 @@ async function checkJpgDelivery(buyer, id) {
     await checkPublish();
     await product.update({ status: 'published' });
 
+    const line = { productId: product.id, quantity: 1 };
+    const session = randomUUID();
+    const guestCart = await cart.addItem(null, session, line);
+    assert.equal(guestCart.items[0].product.downloadFile.format, 'JPG');
+    await cart.addItem(buyer.id, null, line);
+    const repeated = await cart.addItem(buyer.id, null, line);
+    assert.equal(repeated.items[0].quantity, 1);
+    await CartItem.update({ quantity: 3 }, { where: { id: repeated.items[0].id } });
+    assert.equal((await cart.getCart(buyer.id, null)).items[0].quantity, 1);
+    assert.equal((await CartItem.findByPk(repeated.items[0].id)).quantity, 1);
+    await assert.rejects(cart.addItem(buyer.id, null, { ...line, quantity: 2 }), { code: 'DIGITAL_QUANTITY_INVALID' });
+    await assert.rejects(cart.updateItem(buyer.id, null, repeated.items[0].id, 2), { code: 'DIGITAL_QUANTITY_INVALID' });
+    const merged = await cart.mergeGuestCart(session, buyer.id);
+    assert.deepEqual(merged.items.map(i => i.quantity), [1]);
+    await wishlist.addItem(buyer.id, null, product.id);
+    assert.equal((await wishlist.getWishlist(buyer.id, null)).items[0].availability.inStock, true);
+    await wishlist.moveToCart(buyer.id, null, product.id);
+    assert.deepEqual((await cart.getCart(buyer.id, null)).items.map(i => i.quantity), [1]);
+    console.log('Repeated adds, guest merge and wishlist keep one copy without physical stock.');
+    await checkMixedOrder(product, id);
     const { order } = await placeOrder(buyer.id, {
-      buyNowItem: { productId: product.id, quantity: 1 }, billingState: 'Maharashtra', paymentMethod: 'razorpay',
+      billingState: 'Maharashtra', paymentMethod: 'razorpay',
     });
+    assert.equal(order.shippingAddressSnapshot.downloadOnly, true);
+    assert.equal(Number(order.shippingCost), 0);
     const item = await OrderItem.findOne({ where: { orderId: order.id } });
+    assert.equal(item.variantInfo.unit, undefined);
     const url = `${base}/me/${item.id}`;
     const ticket = () => fetch(`${url}/ticket`, { method: 'POST' });
     assert.equal((await ticket()).status, 404, 'Unpaid order must not receive a download ticket');
@@ -113,18 +225,31 @@ async function checkJpgDelivery(buyer, id) {
     assert.deepEqual(Buffer.from(await buyerFile.arrayBuffer()), jpeg);
 
     const guestSessionId = randomUUID();
-    const { order: guestOrder } = await placeOrder(null, {
-      sessionId: guestSessionId, guestEmail: 'checkout@example.com', billingState: 'Maharashtra',
-      buyNowItem: { productId: product.id, quantity: 1 }, paymentMethod: 'razorpay',
+    const guestHeaders = { 'X-Session-Id': guestSessionId };
+    const ordersUrl = new URL('/orders', base);
+    const placed = await fetch(ordersUrl, {
+      method: 'POST', headers: { ...guestHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: guestSessionId, guestEmail: 'checkout@example.com', billingState: 'Maharashtra',
+        buyNowItem: { productId: product.id, quantity: 1 }, paymentMethod: 'razorpay',
+      }),
     });
+    assert.equal(placed.status, 201);
+    const { order: guestOrder } = (await placed.json()).data;
     const guestItem = await OrderItem.findOne({ where: { orderId: guestOrder.id } });
     const guestFiles = `${base}/guest/orders/${guestOrder.id}/files`;
-    const guestHeaders = { 'X-Session-Id': guestSessionId };
     const getGuestFile = (itemId, headers = guestHeaders) => fetch(`${guestFiles}/${itemId}`, { method: 'POST', headers });
     assert.equal((await fetch(guestFiles, { headers: guestHeaders })).status, 404);
     assert.equal((await getGuestFile(guestItem.id)).status, 404);
-    const guestPayment = await Payment.create({ orderId: guestOrder.id, provider: 'razorpay', amount: guestOrder.total, status: 'payment_pending' });
-    await payments.markOrderPaid({ orderId: guestOrder.id, provider: 'razorpay', transactionId: `guest-test-${id}` });
+    await checkGuestPayment(base, guestOrder, guestSessionId, order.id);
+    const guestPayment = await Payment.findOne({ where: { orderId: guestOrder.id } });
+    assert.equal(guestPayment.status, 'paid_online');
+    const confirmation = await fetch(`${ordersUrl}/${guestOrder.id}`, { headers: guestHeaders });
+    assert.equal(confirmation.status, 200);
+    const confirmed = (await confirmation.json()).data;
+    assert.equal(confirmed.guestEmail, 'checkout@example.com');
+    assert.equal(confirmed.Payment.status, 'paid_online');
+    assert.equal(confirmed.shippingAddressSnapshot.downloadOnly, true);
     const listedGuest = await fetch(guestFiles, { headers: guestHeaders });
     assert.equal(listedGuest.status, 200);
     assert.equal((await listedGuest.json()).data[0].orderItemId, guestItem.id);
@@ -183,10 +308,16 @@ async function checkGuestRequest(order) {
 }
 
 async function check() {
+  // The disposable database retains loopback request counts between test runs.
+  for (const prefix of ['digital-download-buyer', 'digital-download-upload', 'digital-download-guest-request', 'digital-download-payment']) {
+    await new PostgresRateLimitStore(prefix).resetKey('127.0.0.1');
+  }
   payments.getGatewayStatuses = async () => [{ id: 'razorpay', connected: true }];
   await Setting.upsert({ group: 'general', key: 'mode', value: 'ecommerce' });
   await Setting.upsert({ group: 'payments', key: 'razorpayEnabled', value: true });
   await Setting.upsert({ group: 'payments', key: 'codEnabled', value: true });
+  await Setting.upsert({ group: 'features', key: 'wishlist', value: true });
+  await Setting.upsert({ group: 'features', key: 'guestCheckout', value: true });
   await Setting.upsert({
     group: 'advanced', key: 'digitalDownloadPolicy', value: { assetSetup: true, buyerAccess: true, checkout: true },
   });
@@ -214,6 +345,7 @@ async function check() {
   };
   await assert.rejects(placeOrder(buyer.id, { ...checkout, paymentMethod: 'cod' }), { code: 'COD_UNAVAILABLE' });
   await assert.rejects(placeOrder(buyer.id, { ...checkout, billingState: '' }), { code: 'BILLING_STATE_REQUIRED' });
+  await assert.rejects(placeOrder(buyer.id, { ...checkout, buyNowItem: { ...checkout.buyNowItem, quantity: 2 } }), { code: 'DIGITAL_QUANTITY_INVALID' });
 
   const { order } = await placeOrder(buyer.id, checkout);
   assert.equal(order.shippingAddressSnapshot.downloadOnly, true);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { isDownloadItem } from '../../../features/product/availableStock';
 import { useCart } from '../../../../hooks/useCart';
 import { useWishlist } from '../../../../context/WishlistContext';
 import { useCurrency, useFeature, useFeatureVisible, useSettings } from '../../../../hooks/useSettings';
@@ -60,11 +61,11 @@ function CartDrawer({ onClose }) {
               <span className="cart-item-brand">{info.brand}</span>
               <Link to={info.href} className="cart-item-title" onClick={onClose}>{product.name}</Link>
               {item.variant && <span className="cart-item-size-tag">{getVariantOptionLabel(item.variant)}</span>}
-              <div className="cart-item-qty-controls">
+              {isDownloadItem(item) ? <span>Digital download</span> : <div className="cart-item-qty-controls">
                 <button type="button" aria-label={`Decrease quantity for ${product.name}`} disabled={disabled || item.quantity <= 1} onClick={() => change(item, item.quantity - 1)}>−</button>
                 <span>{item.quantity}</span>
                 <button type="button" aria-label={`Increase quantity for ${product.name}`} disabled={disabled} onClick={() => change(item, item.quantity + 1)}>+</button>
-              </div>
+              </div>}
             </div>
             <div className="cart-item-pricing"><span className="cart-item-price">{cash(getCartItemUnitPrice(item) * item.quantity)}</span>
               <button type="button" className="cart-item-remove" aria-label={`Remove ${product.name}`} disabled={disabled} onClick={() => change(item, 0)}><Icon name="trash-can" style="regular" /></button></div>
@@ -74,7 +75,8 @@ function CartDrawer({ onClose }) {
       {items.length > 0 && <div className="cart-drawer-footer">
         <div className="cart-pricing-summary">
           <div className="price-row"><span>Subtotal</span><span className="price-val">{cash(subtotal)}</span></div>
-          <div className="price-row"><span>Shipping</span><span>Calculated at checkout</span></div>
+          {items.some(item => !isDownloadItem(item) && item.product?.requiresShipping !== false) &&
+            <div className="price-row"><span>Shipping</span><span>Calculated at checkout</span></div>}
         </div>
         {checkout && <Link to="/checkout" className="btn-cart-checkout" onClick={onClose}>Proceed to Checkout →</Link>}
         <button type="button" className="btn-cart-continue" onClick={onClose}>Continue Exploring Fragrances</button>

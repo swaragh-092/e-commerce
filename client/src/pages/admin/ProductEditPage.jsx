@@ -161,7 +161,7 @@ const validate = (formData) => {
   }
 
   if (
-    formData.type === 'simple' && formData.quantity !== '' &&
+    !formData.downloadEnabled && formData.type === 'simple' && formData.quantity !== '' &&
     (!Number.isInteger(Number(formData.quantity)) || Number(formData.quantity) < 0 || Number(formData.quantity) > 2147483647)
   ) {
     errs.quantity = 'Stock quantity must be a whole number from 0 to 2147483647.';
@@ -668,8 +668,13 @@ const ProductEditPage = () => {
         else delete payload.price;
         for (const key of ['salePrice', 'saleStartAt', 'saleEndAt', 'saleLabel', 'taxConfig']) delete payload[key];
       }
-      if (!shippingCapability) {
-        for (const key of ['requiresShipping', 'packingMode', 'weightGrams', 'lengthCm', 'breadthCm', 'heightCm']) delete payload[key];
+      if (formData.downloadEnabled) {
+        delete payload.unit;
+        payload.requiresShipping = false;
+      }
+      if (!shippingCapability || formData.downloadEnabled) {
+        for (const key of ['packingMode', 'weightGrams', 'lengthCm', 'breadthCm', 'heightCm']) delete payload[key];
+        if (!formData.downloadEnabled || !pricingCapability) delete payload.requiresShipping;
       }
       if (!brandsEnabled) delete payload.brandId;
       if (!tagsEnabled || !canManageTags) delete payload.tags;
@@ -677,8 +682,8 @@ const ProductEditPage = () => {
 
       // Variant and bundle stock is managed by their own editors.
       delete payload.quantity;
-      if (payload.type === 'simple') {
-        payload.quantity = parseInt(formData.quantity) || 0;
+      if (payload.type === 'simple' && (isNew || !formData.downloadEnabled)) {
+        payload.quantity = formData.downloadEnabled ? 0 : parseInt(formData.quantity) || 0;
       }
       if (confirmInventoryReset) payload.confirmInventoryReset = true;
       if (isNew) {
@@ -796,7 +801,9 @@ const ProductEditPage = () => {
     && dbProduct?.downloadEnabled && formData.downloadEnabled && dbProduct.requiresShipping === false
     && formData.requiresShipping === false && formData.type === dbProduct.type && dbProduct.type !== 'combo';
   const hasInventorySection = formData.type !== 'combo' || !isNew;
-  const inventoryLabel = formData.type === 'variable' ? 'Inventory & Variants' : 'Inventory';
+  const inventoryLabel = formData.downloadEnabled
+    ? (formData.type === 'variable' ? 'SKU & Variants' : 'SKU')
+    : (formData.type === 'variable' ? 'Inventory & Variants' : 'Inventory');
   const sections = [
     ['storefront', 'Storefront', true],
     ['basic-info', 'Basic Info', true],
@@ -805,7 +812,7 @@ const ProductEditPage = () => {
     ['media', 'Media', true],
     ['inventory', inventoryLabel, hasInventorySection],
     ['categories', 'Categories & Brand', true],
-    ['shipping', 'Shipping & Dimensions', shippingCapability],
+    ['shipping', 'Shipping & Dimensions', shippingCapability && !formData.downloadEnabled],
     ['custom-tabs', 'Custom Tabs', !isNew],
     ['related-products', 'Related Products', !isNew],
     ['search-social', 'Search & Social', seoEnabled],
@@ -1557,34 +1564,40 @@ const ProductEditPage = () => {
                         ),
                       }}
                     />
-                    <UnitSelector
-                      value={formData.unit}
-                      onChange={(val) => setField('unit', val)}
-                      error={Boolean(errors.unit)}
-                      helperText={errors.unit || 'Used in storefront pricing and quantity display'}
-                    />
+                    {formData.downloadEnabled ? (
+                      <Typography variant="body2" color="text.secondary">
+                        Availability depends on the uploaded file. Each order includes one copy per selected file.
+                      </Typography>
+                    ) : <>
+                      <UnitSelector
+                        value={formData.unit}
+                        onChange={(val) => setField('unit', val)}
+                        error={Boolean(errors.unit)}
+                        helperText={errors.unit || 'Used in storefront pricing and quantity display'}
+                      />
 
-                    <TextField
-                      fullWidth
-                      label={formData.type === 'variable' ? 'Total variant stock' : 'Stock Quantity *'}
-                      type="number"
-                      margin="normal"
-                      inputProps={{ min: 0 }}
-                      value={formData.type === 'variable' ? variantStockTotal : formData.quantity}
-                      InputProps={{ readOnly: formData.type === 'variable' }}
-                      onChange={(e) => setField('quantity', e.target.value)}
-                      error={Boolean(errors.quantity)}
-                      helperText={errors.quantity || (formData.type === 'variable' ? 'Calculated from active variants. Set each combination’s stock below; no variants means 0 stock.' : 'Stock for this single product.')}
-                    />
-                    <InventoryStockSummary
-                      quantity={formData.quantity}
-                      reservedQty={dbProduct?.reservedQty}
-                      variants={formData.type === 'variable' ? inventoryVariants : []}
-                      selectedVariantId={inventoryVariantId}
-                      tracksVariants={formData.type === 'variable'}
-                      enabled={formData.isEnabled !== false}
-                      published={formData.status === 'published'}
-                    />
+                      <TextField
+                        fullWidth
+                        label={formData.type === 'variable' ? 'Total variant stock' : 'Stock Quantity *'}
+                        type="number"
+                        margin="normal"
+                        inputProps={{ min: 0 }}
+                        value={formData.type === 'variable' ? variantStockTotal : formData.quantity}
+                        InputProps={{ readOnly: formData.type === 'variable' }}
+                        onChange={(e) => setField('quantity', e.target.value)}
+                        error={Boolean(errors.quantity)}
+                        helperText={errors.quantity || (formData.type === 'variable' ? 'Calculated from active variants. Set each combination’s stock below; no variants means 0 stock.' : 'Stock for this single product.')}
+                      />
+                      <InventoryStockSummary
+                        quantity={formData.quantity}
+                        reservedQty={dbProduct?.reservedQty}
+                        variants={formData.type === 'variable' ? inventoryVariants : []}
+                        selectedVariantId={inventoryVariantId}
+                        tracksVariants={formData.type === 'variable'}
+                        enabled={formData.isEnabled !== false}
+                        published={formData.status === 'published'}
+                      />
+                    </>}
                   </Paper>
                 )}
 
@@ -1615,6 +1628,7 @@ const ProductEditPage = () => {
                 {!isNew && formData.type === 'variable' && dbProduct?.type === 'variable' && (
                   <Box onKeyDown={(e) => { if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); e.stopPropagation(); } }}>
                     <VariantsPanel
+                      downloadEnabled={formData.downloadEnabled}
                       pricingEnabled={pricingEnabled}
                       productId={id}
                       productName={formData.name}
@@ -1726,7 +1740,7 @@ const ProductEditPage = () => {
               </Paper>
             </Box>
 
-            {shippingCapability && (
+            {shippingCapability && !formData.downloadEnabled && (
               <Paper {...editorSection('shipping', 'Shipping & Dimensions')} variant="outlined" sx={editorPanelSx}>
                 <Typography variant="h6" component="h2" gutterBottom>
                   Shipping &amp; Dimensions

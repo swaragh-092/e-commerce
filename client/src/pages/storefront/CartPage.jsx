@@ -18,7 +18,7 @@ import CachedIcon from '@mui/icons-material/Cached';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useOptimisticCart } from '../../storefront/features/cart/useOptimisticCart';
-import { getAvailableStock } from '../../storefront/features/product/availableStock';
+import { getAvailableStock, isDownloadItem, isUnavailableDownload } from '../../storefront/features/product/availableStock';
 import { useCart } from '../../hooks/useCart';
 import { useSettings, useCurrency, useFeature, useFeatureVisible, useFeaturesResolved, useComponentStyles } from '../../hooks/useSettings';
 import { useNotification } from '../../context/NotificationContext';
@@ -112,12 +112,13 @@ const QttyStepper = ({ qty, isUpdating, onDecrement, onIncrement, atMax }) => (
 const CartItem = React.memo(({ item, getQty, handleUpdate, handleRemove, removingIds, updatingIds, formatPrice, cartItemStyle = {}, showPrices = true }) => {
     const product = item.product;
     const variant = item.variant;
+    const digital = isDownloadItem(item);
     const downloadFile = item.variantId ? variant?.downloadFile : product?.downloadFile;
     const itemPrice = getCartItemUnitPrice(item);
     const regularPrice = getVariantRegularPrice(product, variant);
     const discountPct = getVariantDiscountPercent(product, variant);
     const isOnSale = discountPct > 0;
-    const displayUnit = product?.unit ? String(product.unit).trim() : '';
+    const displayUnit = !digital && product?.unit ? String(product.unit).trim() : '';
     const qty = getQty(item);
     const maxQty = variant ? getAvailableStock(variant, 'stockQty') : getAvailableStock(product, 'quantity');
     const isRemoving = removingIds.has(item.id);
@@ -140,7 +141,7 @@ const CartItem = React.memo(({ item, getQty, handleUpdate, handleRemove, removin
                     sx={{ display: 'block', flexShrink: 0, width: { xs: 100, sm: 120 }, bgcolor: 'action.hover', borderRight: '1px solid', borderColor: 'divider', overflow: 'hidden' }}>
                     <Box component="img" {...getProductImageProps(product, variant)}
                         onError={onImageError(PLACEHOLDER_PRODUCT)}
-                        sx={{ width: '100%', height: '100%', minHeight: 120, objectFit: 'cover', display: 'block', transition: 'transform 0.4s ease', '&:hover': { transform: 'scale(1.06)' } }} />
+                        sx={{ width: '100%', height: '100%', minHeight: 120, objectFit: digital ? 'contain' : 'cover', display: 'block', transition: 'transform 0.4s ease', '&:hover': { transform: 'scale(1.06)' } }} />
                 </Box>
                 {/* Body */}
                 <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', p: densityPadding }}>
@@ -155,6 +156,11 @@ const CartItem = React.memo(({ item, getQty, handleUpdate, handleRemove, removin
                                 <Box sx={{ display: 'inline-block', mt: 0.6, px: 1, py: 0.2, border: '1px solid', borderColor: 'divider', borderRadius: 0.75, fontSize: '0.68rem', fontWeight: 600, color: 'text.secondary' }}>
                                     {getVariantOptionLabel(variant)}
                                 </Box>
+                            )}
+                            {digital && (
+                                <Typography variant="body2" color={isUnavailableDownload(item) ? 'error' : 'text.primary'} sx={{ mt: 0.5 }}>
+                                    {isUnavailableDownload(item) ? 'Download unavailable. Remove this item to continue.' : 'Digital download after payment'}
+                                </Typography>
                             )}
                             {downloadFile && (
                                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
@@ -177,7 +183,7 @@ const CartItem = React.memo(({ item, getQty, handleUpdate, handleRemove, removin
                     {/* Bottom controls */}
                     <Box sx={{ ...row('center', 'space-between') }}>
                         <Box>
-                            {showPrices && (
+                            {showPrices && (!digital || isOnSale) && (
                                 <Typography sx={{ fontSize: '0.75rem', color: 'text.disabled', fontWeight: 500 }}>
                                     {isOnSale ? (
                                         <>
@@ -192,16 +198,16 @@ const CartItem = React.memo(({ item, getQty, handleUpdate, handleRemove, removin
                                 </Typography>
                             )}
 
-                            {maxQty > 0 && maxQty <= qty && (
+                            {!digital && maxQty > 0 && maxQty <= qty && (
                                 <Typography sx={{ fontSize: '0.68rem', color: 'warning.main', fontWeight: 600, mt: 0.25 }}>
                                     Only {maxQty} left in stock
                                 </Typography>
                             )}
                         </Box>
                         <Box sx={{ ...row('center'), gap: 0.75 }}>
-                            <QttyStepper qty={qty} isUpdating={isUpdating} atMax={qty >= maxQty}
+                            {!digital && <QttyStepper qty={qty} isUpdating={isUpdating} atMax={qty >= maxQty}
                                 onDecrement={() => handleUpdate(item.id, qty - 1)}
-                                onIncrement={() => handleUpdate(item.id, qty + 1)} />
+                                onIncrement={() => handleUpdate(item.id, qty + 1)} />}
                             <Tooltip title="Remove" placement="top" arrow>
                                 <IconButton size="small" onClick={() => handleRemove(item.id)} disabled={isRemoving}
                                     sx={{ width: 30, height: 30, border: '1px solid', borderColor: 'divider', borderRadius: 1, color: 'text.disabled', '&:hover': { color: 'error.main', borderColor: 'error.light', bgcolor: 'error.lighter' }, transition: 'all 0.15s' }}>
@@ -318,7 +324,7 @@ const OrderSummary = ({ visibleCount, subtotal, shippingCost, shippingPending, s
                             <Box sx={{ ...row('flex-end', 'space-between'), mb: 0.25 }}>
                                 <Box>
                                     <Typography sx={{ fontSize: '0.8rem', fontWeight: 700 }}>Estimated Total</Typography>
-                                    <Typography sx={{ fontSize: '0.68rem', color: 'text.disabled' }}>Final delivery fee and tax confirmed at checkout</Typography>
+                                    <Typography sx={{ fontSize: '0.68rem', color: 'text.disabled' }}>{showShipping ? 'Final delivery fee and tax confirmed at checkout' : 'Final tax confirmed at checkout'}</Typography>
                                 </Box>
                                 <Typography sx={{ fontSize: '1.55rem', fontWeight: 900, letterSpacing: -1, color: 'primary.main', lineHeight: 1.1 }}>
                                     {formatPrice(estimatedTotal)}
@@ -438,7 +444,8 @@ const CartPage = () => {
     const shippingMethod = settings?.shipping?.method || 'flat_rate';
     const flatRate = parseFloat(settings?.shipping?.flatRate || 0);
     const freeThreshold = parseFloat(settings?.shipping?.freeThreshold || 0);
-    const hasPhysicalItems = items.some((item) => item.product?.requiresShipping !== false);
+    const hasDownloads = items.some(isDownloadItem);
+    const hasPhysicalItems = items.some((item) => !isDownloadItem(item) && item.product?.requiresShipping !== false);
     const shippingPending = hasPhysicalItems && settings?.shipping?.pricingMode !== 'standard';
     let shippingCost = 0;
     if (hasPhysicalItems && !shippingPending) {
@@ -585,7 +592,7 @@ const CartPage = () => {
                     estimatedTotal={estimatedTotal} offerSummary={offerSummary}
                     formatPrice={formatPrice} onCheckout={handleCheckout}
                     setEnquiryOpen={setEnquiryOpen}
-                    checkoutEnabled={checkoutEnabled}
+                    checkoutEnabled={checkoutEnabled && !items.some(isUnavailableDownload)}
                     enquiryEnabled={enquiryEnabled}
                     showEnquiryButton={showEnquiryButton}
                     checkoutButtonLabel={cartPage.checkoutButtonLabel || 'Proceed to Checkout'}
@@ -595,10 +602,10 @@ const CartPage = () => {
                     summaryTitle={cartPage.summaryTitle || 'Order Summary'}
                     secureCheckoutLabel={cartPage.secureCheckoutLabel || '256-BIT SSL ENCRYPTED CHECKOUT'}
                     showSecureCheckout={showSecureCheckout}
-                    showTrustBadges={showCartTrustBadges}
+                    showTrustBadges={showCartTrustBadges && !hasDownloads}
                     checkoutBlockStyle={checkoutBlockStyle}
-                    showShipping={showShipping}
-                    showPayments={showPaymentMethods}
+                    showShipping={showShipping && hasPhysicalItems}
+                    showPayments={showPaymentMethods && !hasDownloads}
                     showPrices={showPrices}
                 />}
             </Box>

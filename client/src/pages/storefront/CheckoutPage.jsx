@@ -1,3 +1,5 @@
+import { isDownloadItem, isUnavailableDownload } from '../../storefront/features/product/availableStock';
+import { formatDownloadFile } from '../../utils/formatFileSize';
 import checkoutPackagingError from '../../../../shared/checkout-packaging-error.json';
 import shippingPhone from '../../../../shared/shipping-phone.json';
 import React, { useState, useEffect, useContext, useMemo, useRef } from 'react';
@@ -104,7 +106,7 @@ const normalizeBuyNowItem = (item) => {
         id: item.id || `${item.productId}-${item.variantId || variant?.id || 'base'}`,
         productId: item.productId,
         variantId: item.variantId ?? variant?.id ?? null,
-        quantity: normalizeBuyNowQuantity(item.quantity),
+        quantity: isDownloadItem(item) ? 1 : normalizeBuyNowQuantity(item.quantity),
         requiresShipping,
         product: {
             ...product,
@@ -117,7 +119,7 @@ const normalizeBuyNowItem = (item) => {
 };
 
 // Section wrapper — shows locked/completed state when not active
-const Section = ({ step, activeSection, completedSections, title, icon, summary, onEdit, children, radius }) => {
+const Section = ({ step, number = step, activeSection, completedSections, title, icon, summary, onEdit, children, radius }) => {
     const isActive = activeSection === step;
     const isCompleted = completedSections.includes(step);
     const isLocked = !isActive && !isCompleted;
@@ -151,7 +153,7 @@ const Section = ({ step, activeSection, completedSections, title, icon, summary,
                             color: 'background.paper', display: 'flex', alignItems: 'center',
                             justifyContent: 'center', fontSize: 12, fontWeight: 700,
                         }}>
-                            {step}
+                            {number}
                         </Box>
                     )}
                     <Typography variant="subtitle1" fontWeight={isActive ? 700 : 600} color={isLocked ? 'text.disabled' : 'text.primary'}>
@@ -182,7 +184,6 @@ const Section = ({ step, activeSection, completedSections, title, icon, summary,
     );
 };
 
-const isDownloadItem = (item) => Boolean(item?.variantId ? item.variant?.unlimitedStock : item?.product?.unlimitedStock);
 
 const CheckoutPage = () => {
     const navigate = useNavigate();
@@ -255,10 +256,12 @@ const CheckoutPage = () => {
 
     const items = useMemo(() => (isBuyNowFlow ? [buyNowItem] : (cart?.items || [])), [isBuyNowFlow, buyNowItem, cart?.items]);
     const hasDownloads = items.some(isDownloadItem);
+    const blockedDownload = items.some(isUnavailableDownload);
     const [billingState, setBillingState] = useState('');
     const hasPhysicalItems = useMemo(() => {
         if (!items.length) return true;
         return items.some((item) => {
+            if (isDownloadItem(item)) return false;
             const prod = item?.product || item;
             let req = prod?.requiresShipping;
             if (req === undefined) req = item?.requiresShipping;
@@ -281,7 +284,7 @@ const CheckoutPage = () => {
     const showAvailableCoupons = useFeature('showAvailableCoupons');
 
     // Sections: 1=address, 2=coupon (optional), 3=payment
-    const SECTIONS = couponsEnabled ? [1, 2, 3] : [1, 3];
+    const itemCount = items.reduce((sum, item) => sum + normalizeBuyNowQuantity(item?.quantity), 0);
     const [activeSection, setActiveSection] = useState(1);
     const [completedSections, setCompletedSections] = useState([]);
     const [checkoutSessionId] = useState(createCheckoutSessionId);
@@ -435,6 +438,8 @@ const CheckoutPage = () => {
     };
     const [preferredPaymentMethod, setPaymentMethod] = useState(defaultPaymentMethod || 'razorpay');
     const paymentMethod = giftCard ? 'razorpay' : preferredPaymentMethod;
+    const needsLogin = !user && guestCheckoutEnabled === false;
+    const noOnlinePayment = hasDownloads && !giftCard && enabledPaymentMethods.length === 0;
 
     useEffect(() => {
         if (!enabledPaymentMethods.some((method) => method.id === preferredPaymentMethod)) {
@@ -819,12 +824,15 @@ const CheckoutPage = () => {
                                     setGuestEmailError(false);
                                 }}
                                 error={guestEmailError}
-                                helperText={guestEmailError ? 'Enter a valid email address.' : 'Used for delivery updates.'}
+                                helperText={guestEmailError ? 'Enter a valid email address.' : hasDownloads ? 'Use this email to recover your downloads.' : 'Used for delivery updates.'}
                                 inputProps={{ maxLength: 255 }}
                             />
                         </Paper>
                     )}
 
+                    {blockedDownload && (
+                        <Alert severity="error" sx={{ mb: 2 }}>A download is unavailable. Return to your cart and remove it before checkout.</Alert>
+                    )}
                     {hasDownloads && (
                         <Paper variant="outlined" sx={{ mb: 1.5, p: 2.5, borderRadius: blockRadius }}>
                             <Autocomplete freeSolo options={INDIAN_STATES} inputValue={billingState}
@@ -848,7 +856,7 @@ const CheckoutPage = () => {
                                         No shipping required
                                     </Typography>
                                     <Typography variant="body2" color="text.secondary">
-                                        The items in your order do not require a shipping address.
+                                        {hasDownloads ? 'Your files will be available on the order confirmation page after payment.' : 'The items in your order do not require a shipping address.'}
                                     </Typography>
                                 </Box>
                             </Box>
@@ -1047,6 +1055,7 @@ const CheckoutPage = () => {
                     {couponsEnabled && (
                         <Section
                             step={2}
+                            number={hasPhysicalItems ? 2 : 1}
                             radius={blockRadius}
                             activeSection={activeSection}
                             completedSections={completedSections}
@@ -1177,6 +1186,7 @@ const CheckoutPage = () => {
                     {/* ── Section 3: Payment ── */}
                     <Section
                         step={3}
+                        number={1 + Number(hasPhysicalItems) + Number(couponsEnabled)}
                         radius={blockRadius}
                         activeSection={activeSection}
                         completedSections={completedSections}
@@ -1200,7 +1210,12 @@ const CheckoutPage = () => {
                             </Typography>
                         }
                     >
-                        {!paymentsVisible && (
+                        {noOnlinePayment && (
+                            <Alert severity="warning" sx={{ mb: 2 }}>
+                                Downloads require online payment. No online payment method is currently available.
+                            </Alert>
+                        )}
+                        {!paymentsVisible && !noOnlinePayment && (
                             <Alert severity="info" sx={{ mb: 2 }}>
                                 Payment options are hidden on the storefront. Your order will use the store's configured payment method.
                             </Alert>
@@ -1304,6 +1319,7 @@ const CheckoutPage = () => {
                         {items.map((item) => {
                             const itemPrice = item?.product ? getCartItemUnitPrice(item) : 0;
                             const quantity = normalizeBuyNowQuantity(item?.quantity);
+                            const file = item.variantId ? item.variant?.downloadFile : item.product?.downloadFile;
                             return (
                                 <Box key={item.id || `${item.productId}-${item.variantId || 'base'}`}
                                     sx={{ display: 'flex', justifyContent: 'space-between', mb: 1, alignItems: 'flex-start' }}>
@@ -1317,7 +1333,9 @@ const CheckoutPage = () => {
                                             </Typography>
                                         )}
                                         <Typography variant="caption" color="text.secondary" display="block">
-                                            Qty: {quantity}{item?.product?.unit ? ` ${String(item.product.unit).trim()}` : ''}
+                                            {isDownloadItem(item)
+                                                ? (file ? `Digital download · ${formatDownloadFile(file)}` : 'Digital download')
+                                                : `Qty: ${quantity}${item?.product?.unit ? ' ' + String(item.product.unit).trim() : ''}`}
                                         </Typography>
 
                                     </Box>
@@ -1346,18 +1364,16 @@ const CheckoutPage = () => {
                                 <>
                                     <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
                                         <Typography variant="body2" color="text.secondary">
-                                            Price ({items.reduce((s, i) => s + normalizeBuyNowQuantity(i?.quantity), 0)} items)
+                                            Price ({itemCount} {itemCount === 1 ? 'item' : 'items'})
                                         </Typography>
                                         <Typography variant="body2">{formatPrice(subtotal)}</Typography>
                                     </Box>
 
                                     {/* Shipping */}
-                                    {shippingVisible && (
+                                    {shippingVisible && hasPhysicalItems && (
                                     <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
                                         <Typography variant="body2" color="text.secondary">Delivery Charges</Typography>
-                                        {!hasPhysicalItems ? (
-                                            <Typography variant="body2" color="text.secondary">Not applicable</Typography>
-                                        ) : shippingLoading ? (
+                                        {shippingLoading ? (
                                             <CircularProgress size={16} />
                                         ) : shippingError || shippingQuote?.serviceable === false ? (
                                             <Typography variant="body2" color="warning.main" fontWeight={600}>Unavailable</Typography>
@@ -1470,7 +1486,9 @@ const CheckoutPage = () => {
                                 size="large"
                                 aria-describedby={hasShippingIssue ? 'checkout-shipping-error' : undefined}
                                 onClick={handlePlaceOrder}
-                                disabled={placing || (!user && guestCheckoutEnabled === false) || (hasPhysicalItems && (shippingPhoneError || shippingLoading || !shippingQuote?.quoteId || shippingQuote?.serviceable === false || !selectedAddressId)) || activeSection !== 3}
+                                disabled={placing || (!needsLogin && (blockedDownload || noOnlinePayment || activeSection !== 3 ||
+                                    (hasPhysicalItems && (shippingPhoneError || shippingLoading || !shippingQuote?.quoteId ||
+                                        shippingQuote.serviceable === false || !selectedAddressId))))}
                                 sx={{
                                     py: 1.5,
                                     fontSize: 16,

@@ -93,7 +93,7 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, fromCatalo
                                     component="img"
                                     {...getProductImageProps(product)}
                                     onError={onImageError(PLACEHOLDER_PRODUCT)}
-                                    sx={{ width: '100%', aspectRatio: '1 / 1', borderRadius: 1.5, objectFit: 'cover', bgcolor: 'action.hover' }}
+                                    sx={{ width: '100%', aspectRatio: '1 / 1', borderRadius: 1.5, objectFit: product.downloadEnabled ? 'contain' : 'cover', bgcolor: 'action.hover' }}
                                 />
                                 <CardContent sx={{ p: '0 !important', minWidth: 0 }}>
                                     {brandsEnabled && product.brand?.name && (
@@ -101,7 +101,7 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, fromCatalo
                                     )}
                                     <Typography variant="subtitle1" fontWeight={900} noWrap>{product.name}</Typography>
                                     <Typography variant="body2" color="text.secondary" noWrap>
-                                        {product.shortDescription || product.categories?.[0]?.name || 'Catalog item'}
+                                        {product.downloadEnabled ? 'Digital download' : product.shortDescription || product.categories?.[0]?.name || 'Catalog item'}
                                     </Typography>
                                     {hasSale && <Chip label="Sale" size="small" color="error" sx={{ mt: 1, fontWeight: 800 }} />}
                                 </CardContent>

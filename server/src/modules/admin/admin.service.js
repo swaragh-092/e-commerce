@@ -97,7 +97,7 @@ const assertDelegableRole = (role, actingUser) => {
 
 
 const loadInventoryProducts = async () => Product.findAll({
-  attributes: ['id', 'name', 'sku', 'type', 'quantity', 'reservedQty', 'status', 'isEnabled'],
+  attributes: ['id', 'name', 'sku', 'type', 'quantity', 'reservedQty', 'status', 'isEnabled', 'downloadEnabled'],
   where: { status: 'published', isEnabled: true },
   include: [{
     model: ProductVariant,

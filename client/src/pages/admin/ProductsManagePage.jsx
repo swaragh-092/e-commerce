@@ -312,7 +312,7 @@ const ProductsManagePage = () => {
       const payload = {
         name: editDialog.name.trim(),
         slug: editDialog.slug.trim(),
-        ...(cartEnabled && !hasVariants && { quantity: parseInt(editDialog.quantity, 10) || 0 }),
+        ...(cartEnabled && !editDialog.row.downloadEnabled && !hasVariants && { quantity: parseInt(editDialog.quantity, 10) || 0 }),
         ...(pricingCapability && { price: parseFloat(editDialog.price) }),
         ...getProductStorefrontFields(editDialog.storefrontState),
         ...(pricingEnabled ? (editDialog.saleEnabled && editDialog.salePrice !== ''
@@ -361,7 +361,7 @@ const ProductsManagePage = () => {
         csvCell(r.name),
         csvCell(r.sku),
         ...(pricingEnabled ? [r.price, r.salePrice ?? ''] : []),
-        ...(cartEnabled ? [available] : []),
+        ...(cartEnabled ? [r.downloadEnabled ? '' : available] : []),
         PRODUCT_STOREFRONT_STATE_LABELS[getProductStorefrontState(r)],
       ].join(','));
     });
@@ -603,7 +603,7 @@ const ProductsManagePage = () => {
   );
   const minSimpleStockQty = Math.max(0, Number(editDialog.row?.reservedQty || 0));
   const numSimpleQuantity = Number(editDialog.quantity);
-  const hasInvalidQuantity = cartEnabled && editDialog.open && !isVariableProduct && (
+  const hasInvalidQuantity = cartEnabled && !editDialog.row?.downloadEnabled && editDialog.open && !isVariableProduct && (
     editDialog.quantity === '' ||
     Number.isNaN(numSimpleQuantity) ||
     !Number.isInteger(numSimpleQuantity) ||
@@ -611,7 +611,7 @@ const ProductsManagePage = () => {
   );
   const allVariants = editDialog.row?.variants || [];
   const activeVariants = allVariants.filter((v) => v.isActive !== false);
-  const hasInvalidVariantQuantity = cartEnabled && editDialog.open && isVariableProduct && activeVariants.some((v) => {
+  const hasInvalidVariantQuantity = cartEnabled && !editDialog.row?.downloadEnabled && editDialog.open && isVariableProduct && activeVariants.some((v) => {
     const qty = editDialog.variantStocks[v.id] !== undefined ? editDialog.variantStocks[v.id] : v.stockQty;
     if (qty === '' || qty === undefined || qty === null) return true;
     const num = Number(qty);
@@ -859,6 +859,7 @@ const ProductsManagePage = () => {
       width: 120,
       sortable: true,
       renderCell: ({ row }) => {
+        if (row.downloadEnabled) return <Chip label="Digital file" size="small" variant="outlined" />;
         const total = Number(row?.quantity || 0);
         const reserved = Number(row?.reservedQty || 0);
         const available = Math.max(0, total - reserved);
@@ -1294,7 +1295,7 @@ const ProductsManagePage = () => {
               helperText="URL-friendly name (e.g. apple-iphone-15)"
             />
             {/* ── Stock Stepper — only in ecommerce mode (cart Tier-1 feature) ── */}
-            {cartEnabled && (
+            {cartEnabled && !editDialog.row?.downloadEnabled && (
             <Box>
               {isVariableProduct ? (
                 /* ── Variant-managed stock: interactive quick edit ── */

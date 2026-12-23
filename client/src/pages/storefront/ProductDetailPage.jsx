@@ -13,6 +13,7 @@ import {
     Alert, Box, Breadcrumbs, Button, Chip, Container, Divider, Grid, IconButton, Link, Skeleton, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import RemoveIcon from '@mui/icons-material/Remove';
 import CartIcon from '@mui/icons-material/ShoppingCart';
 import FlashOnIcon from '@mui/icons-material/FlashOn';
@@ -315,7 +316,7 @@ const ProductDetailPage = () => {
     const endingSoon = hasSale && sales.showCountdown !== false && isEndingSoon(product.saleEndAt, sales.endingSoonHours);
     const selectedVariantLabel = selectedVariant ? getVariantOptionLabel(selectedVariant) : '';
     const displaySku = selectedVariant?.sku || product.sku;
-    const displayUnit = product.unit ? String(product.unit).trim() : '';
+    const displayUnit = !product.downloadEnabled && product.unit ? String(product.unit).trim() : '';
     const canonicalBaseUrl = settings?.seo?.canonicalBaseUrl;
     const canonicalPath = `/products/${encodeURIComponent(product.slug || slug)}`;
     const resolvedPageUrl = seoMetadata?.canonicalUrl || resolveCanonicalUrl({ pathname: canonicalPath, settings });
@@ -348,12 +349,23 @@ const ProductDetailPage = () => {
 
     const hasVariants = product.type === 'variable';
     const isDigitalDownload = product.downloadEnabled === true;
-    const downloadFulfillmentLabel = 'Digital download available after payment';
     const downloadFile = hasVariants ? selectedVariant?.downloadFile : product.downloadFile;
-    const downloadFileInfo = isDigitalDownload && downloadFile && (
-        <Typography variant="body2" color="text.secondary" aria-live="polite" sx={{ mb: 1.5 }}>
-            {formatDownloadFile(downloadFile)}
-        </Typography>
+    const downloadFileInfo = isDigitalDownload && (
+        <Box aria-live="polite" sx={{
+            display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5, p: 1.5, borderRadius: 2,
+            bgcolor: 'action.hover', border: '1px solid', borderColor: 'divider',
+        }}>
+            <FileDownloadOutlinedIcon sx={{ fontSize: 28, color: 'text.primary' }} />
+            <Box>
+                <Box sx={{ display: 'flex', columnGap: 1.5, flexWrap: 'wrap', alignItems: 'baseline' }}>
+                    <Typography variant="subtitle2" fontWeight={700}>Digital download</Typography>
+                    {downloadFile && <Typography variant="body2">{formatDownloadFile(downloadFile)}</Typography>}
+                </Box>
+                <Typography variant="body2" color="text.secondary">
+                    {stockAvailable ? 'Download after payment. No shipping required.' : 'This download is currently unavailable.'}
+                </Typography>
+            </Box>
+        </Box>
     );
     const enquiryButton = enquiryEnabled && (
         <Button
@@ -382,7 +394,7 @@ const ProductDetailPage = () => {
         <Divider sx={{ my: 2 }} />
         <Box sx={{ display: 'grid', gap: 1 }}>
             {[
-                ['Delivery', isDigitalDownload ? downloadFulfillmentLabel : 'Fast dispatch after confirmation'],
+                ...(!isDigitalDownload ? [['Delivery', 'Fast dispatch after confirmation']] : []),
                 ['Payment', 'Secure transaction'],
                 ['Support', 'Order updates available'],
             ].map(([label, value]) => (
@@ -445,10 +457,10 @@ const ProductDetailPage = () => {
                      {product.categories.at(-1).name}
                  </Typography>
              )}
-             {pp.showStockBadge !== false && (
+             {!isDigitalDownload && pp.showStockBadge !== false && (
                  <Chip
                      {...themedChipProps({
-                         label: isDigitalDownload ? 'Digital download' : (stockAvailable ? 'In Stock' : 'Out of Stock'),
+                         label: stockAvailable ? 'In Stock' : 'Out of Stock',
                          color: stockAvailable ? 'success' : 'default',
                          sx: { fontWeight: 800 },
                      })}
@@ -532,9 +544,6 @@ const ProductDetailPage = () => {
 
         purchase: <Box sx={{ mb: 1, '&:empty': { display: 'none' } }}>
              {trustFirst && purchaseTrustBadges}
-             {isDigitalDownload && !showProductTrustBadges && (
-                 <Typography variant="body2" color="text.secondary">{downloadFulfillmentLabel}</Typography>
-             )}
              {downloadFileInfo}
              {cartMsg && (
                  <Alert severity={cartMsg.type} sx={{ mb: 1 }}>
@@ -543,8 +552,7 @@ const ProductDetailPage = () => {
              )}
              {cartEnabled && (
                  <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
-                     {/* Quantity stepper — only show when in stock */}
-                     {stockAvailable && (
+                     {stockAvailable && !isDigitalDownload && (
                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                              <Typography variant="body2" color="text.secondary">Qty:</Typography>
                              <Box
@@ -602,7 +610,7 @@ const ProductDetailPage = () => {
                              onClick={handleAddToCart}
                              sx={purchaseButtonSx}
                          >
-                             {pendingAction === 'cart' ? 'Adding...' : stockAvailable ? addToCartLabel : 'Out of Stock'}
+                             {pendingAction === 'cart' ? 'Adding...' : stockAvailable ? addToCartLabel : isDigitalDownload ? 'Download unavailable' : 'Out of Stock'}
                          </Button>
                          {showBuyNowButton && (
                              <StorefrontButton
@@ -739,7 +747,8 @@ const ProductDetailPage = () => {
             selectedVariantId={selectedVariant?.id}
             thumbnailAlignment={imageAlignment}
             productName={product.name}
-            mediaFit={findBlock(designedTemplate?.blocks, 'product-media', design)?.props?.mediaFit}
+            thumbnailFit={isDigitalDownload ? 'contain' : 'cover'}
+            mediaFit={isDigitalDownload ? 'contain' : findBlock(designedTemplate?.blocks, 'product-media', design)?.props?.mediaFit}
             wideGallery={isGalleryTopLayout}
         />
     );
