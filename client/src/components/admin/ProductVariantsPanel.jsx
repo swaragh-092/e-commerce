@@ -47,6 +47,7 @@ const VariantsPanel = ({
   flatCatFiles = EMPTY_LIST,
   canManageVariants = false,
   pricingEnabled = true,
+  downloadEnabled = false,
   onStockTotalChange,
   globalPrimaryVersion = 0,
   onVariantPrimarySelected,
@@ -215,7 +216,7 @@ const VariantsPanel = ({
   const duplicateSku = (variant) => (skuCounts.get(variant.sku?.trim()) || 0) > 1;
   const validCost = (value) => value == null || value === "" || validPrice(value);
   const validDiscount = (value) => value == null || value === '' || (Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 99);
-  const hasInvalidChanges = variants.some((variant) => variant._dirty && ((pricingEnabled && (!validPrice(variant.price) || !validCost(variant.costPrice) || !validDiscount(variant.variantDiscountPercent))) || !validStock(variant) || duplicateSku(variant)));
+  const hasInvalidChanges = variants.some((variant) => variant._dirty && ((pricingEnabled && (!validPrice(variant.price) || !validCost(variant.costPrice) || !validDiscount(variant.variantDiscountPercent))) || (!downloadEnabled && !validStock(variant)) || duplicateSku(variant)));
   const variantBusy = saving || generating || cloning || deleting;
   const canEditVariants = canManageVariants && !variantBusy && !loading && !loadError;
 
@@ -242,11 +243,13 @@ const VariantsPanel = ({
           ...(pricingEnabled && variant.variantDiscountPercent !== undefined ? {
             variantDiscountPercent: variant.variantDiscountPercent ? Number(variant.variantDiscountPercent) : null,
           } : {}),
-          stockQty: Number(variant.stockQty || 0),
-          weightGrams: variant.weightGrams !== '' && variant.weightGrams != null ? Number(variant.weightGrams) : null,
-          lengthCm: variant.lengthCm !== '' && variant.lengthCm != null ? Number(variant.lengthCm) : null,
-          breadthCm: variant.breadthCm !== '' && variant.breadthCm != null ? Number(variant.breadthCm) : null,
-          heightCm: variant.heightCm !== '' && variant.heightCm != null ? Number(variant.heightCm) : null,
+          ...(!downloadEnabled && {
+            stockQty: Number(variant.stockQty || 0),
+            weightGrams: variant.weightGrams !== '' && variant.weightGrams != null ? Number(variant.weightGrams) : null,
+            lengthCm: variant.lengthCm !== '' && variant.lengthCm != null ? Number(variant.lengthCm) : null,
+            breadthCm: variant.breadthCm !== '' && variant.breadthCm != null ? Number(variant.breadthCm) : null,
+            heightCm: variant.heightCm !== '' && variant.heightCm != null ? Number(variant.heightCm) : null,
+          }),
           isActive: variant.isActive !== false,
           sortOrder: Number(variant.sortOrder || 0),
           mediaId: variant.mediaId || null,
@@ -380,7 +383,7 @@ const VariantsPanel = ({
         Attributes and Variants
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Add product details and choose the available options. Create variants, then set their stock{pricingEnabled ? ' and prices' : ''}.
+        {downloadEnabled ? 'Create the options and upload a file for each active variant.' : <>Add product details and choose the available options. Create variants, then set their stock{pricingEnabled ? ' and prices' : ''}.</>}
         Manage reusable templates in <Link to="/admin/attributes" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 600 }}>Attributes {'->'}</Link>
       </Typography>
 
@@ -399,7 +402,7 @@ const VariantsPanel = ({
                 Copy from product
               </Button>
             </Box>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Manage stock quantity and SKU{pricingEnabled ? ', plus a price,' : ''} for each option combination.</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Set the SKU{pricingEnabled ? ' and price' : ''} for each combination{downloadEnabled ? '.' : ' and update its stock quantity.'}</Typography>
             {!loading && !loadError && <VariantSetup productId={productId} rows={productAttributes} variants={variants} basePrice={productBasePrice} pricingEnabled={pricingEnabled}
               disabled={saving || cloning || deleting || attributesBusy} canManage={canManageVariants} hasUnsavedChanges={hasVariantChanges}
               onBusyChange={setGenerating} onCreated={loadAll} />}
@@ -454,7 +457,7 @@ const VariantsPanel = ({
                     >
                       <Box sx={{ minWidth: 0, flex: 1, py: 0.5 }}>
                         <Typography variant="body2" fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>{getVariantOptionLabel(variant) || 'Variant SKU'}</Typography>
-                        <Typography variant="caption" color="text.secondary">{pricingEnabled ? `MRP: ${Number(variant.price || 0).toLocaleString()} · ` : ''}On hand: {variant.stockQty || 0} · Reserved: {variant.reservedQty || 0} · Available: {variant.isActive === false ? 0 : Math.max(Number(variant.stockQty || 0) - Number(variant.reservedQty || 0), 0)} · {variant.isActive === false ? 'Disabled' : 'Active'}{variant._dirty ? ' · Unsaved' : ''}</Typography>
+                        <Typography variant="caption" color="text.secondary">{pricingEnabled ? `MRP: ${Number(variant.price || 0).toLocaleString()} · ` : ''}{downloadEnabled ? 'Digital download · ' : <>On hand: {variant.stockQty || 0} · Reserved: {variant.reservedQty || 0} · Available: {variant.isActive === false ? 0 : Math.max(Number(variant.stockQty || 0) - Number(variant.reservedQty || 0), 0)} · </>}{variant.isActive === false ? 'Disabled' : 'Active'}{variant._dirty ? ' · Unsaved' : ''}</Typography>
                       </Box>
                       <IconButton
                         size="small"
@@ -592,7 +595,7 @@ const VariantsPanel = ({
                             helperText={variant._dirty && !validPrice(variant.price) ? 'Enter a price with up to 2 decimals.' : undefined}
                           />
                         </Grid>}
-                        <Grid item xs={12} sm={6}>
+                        {!downloadEnabled && <Grid item xs={12} sm={6}>
                           <TextField
                             fullWidth
                             size="small"
@@ -605,7 +608,7 @@ const VariantsPanel = ({
                             error={variant._dirty && !validStock(variant)}
                             helperText={variant._dirty && !validStock(variant) ? `Enter a whole number, at least ${variant.reservedQty || 0}.` : `${variant.reservedQty || 0} reserved · ${variant.isActive === false ? 0 : Math.max(Number(variant.stockQty || 0) - Number(variant.reservedQty || 0), 0)} available${variant.isActive === false ? ' · Disabled; stock and reservations retained' : ''}`}
                           />
-                        </Grid>
+                        </Grid>}
                         <Grid item xs={12} sm={8}>
                           <TextField
                             fullWidth
@@ -655,7 +658,7 @@ const VariantsPanel = ({
                             }
                           />
                         </Grid>
-                        <Grid item xs={12}>
+                        {!downloadEnabled && <Grid item xs={12}>
                           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
                             Shipping measurements (optional — leave blank to inherit from product):
                           </Typography>
@@ -713,7 +716,7 @@ const VariantsPanel = ({
                               />
                             </Grid>
                           </Grid>
-                        </Grid>
+                        </Grid>}
                       </Grid>
                     </AccordionDetails>
                   </Accordion>
@@ -722,7 +725,7 @@ const VariantsPanel = ({
             )}
             {variants.length > 0 && <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2, borderTop: 1, borderColor: 'divider', pt: 2, mt: 2 }}>
               <Box>
-                <Typography variant="body2" fontWeight={600}>{variants.length} {variants.length === 1 ? 'variant' : 'variants'} · Total stock: {variants.filter((variant) => variant.isActive !== false).reduce((sum, variant) => sum + Number(variant.stockQty || 0), 0)}</Typography>
+                <Typography variant="body2" fontWeight={600}>{variants.length} {variants.length === 1 ? 'variant' : 'variants'}{!downloadEnabled && <> · Total stock: {variants.filter((variant) => variant.isActive !== false).reduce((sum, variant) => sum + Number(variant.stockQty || 0), 0)}</>}</Typography>
                 <Typography variant="caption" color={hasInvalidChanges ? 'error' : 'text.secondary'}>{hasInvalidChanges ? 'Fix the highlighted prices, stock quantities, or duplicate SKUs before saving.' : hasVariantChanges ? 'You have unsaved variant changes.' : 'All variant changes saved.'}</Typography>
               </Box>
               <Button variant="contained" onClick={handleSaveVariants} disabled={!canEditVariants || !hasVariantChanges || hasInvalidChanges || attributesBusy} sx={{ minHeight: 44 }}>

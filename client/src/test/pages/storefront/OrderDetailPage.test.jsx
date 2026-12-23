@@ -17,6 +17,7 @@ vi.mock('../../../services/orderService', () => ({
   orderService: {
     getMyOrderById: vi.fn(),
     getMyOrderTracking: vi.fn(),
+    getConfirmationDownloads: vi.fn(),
     cancelOrder: vi.fn(),
   },
 }));
@@ -51,6 +52,41 @@ const mount = (user, orderData = order) => {
 beforeEach(() => {
   vi.clearAllMocks();
   orderService.getMyOrderTracking.mockResolvedValue(null);
+});
+
+describe('Purchased downloads', () => {
+  const purchase = {
+    ...order, userId: customer.id, status: 'closed', paymentMethod: 'razorpay',
+    Payment: { status: 'paid_online' }, shippingAddressSnapshot: { digital: true, downloadOnly: true },
+    items: [{ id: 'file', snapshotName: 'Workbook', unlimitedStock: true, quantity: 1, total: 100 }],
+  };
+  beforeEach(() => {
+    orderService.getConfirmationDownloads.mockResolvedValue([{ orderItemId: 'file', filename: 'workbook.pdf' }]);
+  });
+
+  it('opens paid files without shipment panels or returns', async () => {
+    mount(customer, purchase);
+    expect(await screen.findByRole('button', { name: 'Download workbook.pdf' })).toBeEnabled();
+    expect(screen.getByText('Workbook')).toBeInTheDocument();
+    expect(screen.queryByText(/shipping address|product tracking|return or replacement|delivery summary/i)).not.toBeInTheDocument();
+  });
+
+  it('keeps tracking for the physical part of a mixed order', async () => {
+    mount(customer, {
+      ...purchase, status: 'processing', shippingAddressSnapshot: { fullName: 'Buyer' },
+      items: [...purchase.items, { id: 'paper', snapshotName: 'Printed copy', quantity: 2, total: 150 }],
+    });
+    expect(await screen.findByRole('button', { name: 'Download workbook.pdf' })).toBeEnabled();
+    expect(screen.getByText('0 of 1 delivered')).toBeInTheDocument();
+    expect(screen.getByText('Shipping address')).toBeInTheDocument();
+    expect(screen.getAllByText('Workbook')).toHaveLength(1);
+  });
+
+  it('does not request access after a full refund', async () => {
+    mount(customer, { ...purchase, Payment: { status: 'refunded' } });
+    expect(await screen.findByText('Downloads are unavailable for this order.')).toBeInTheDocument();
+    expect(orderService.getConfirmationDownloads).not.toHaveBeenCalled();
+  });
 });
 
 describe('Storefront order cancellation', () => {

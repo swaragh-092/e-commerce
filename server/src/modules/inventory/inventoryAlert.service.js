@@ -242,7 +242,7 @@ const buildInventoryTargets = (products, threshold, now = new Date()) => {
   const targets = [];
 
   for (const product of products || []) {
-    if (product.status !== 'published' || product.isEnabled === false) continue;
+    if (product.downloadEnabled || product.status !== 'published' || product.isEnabled === false) continue;
     const variants = Array.isArray(product.variants) ? product.variants : [];
     const tracksVariants = product.type === 'variable';
 
@@ -296,7 +296,7 @@ const buildInventoryTargets = (products, threshold, now = new Date()) => {
 
 const getCurrentTargets = async (threshold) => {
   const products = await Product.findAll({
-    attributes: ['id', 'name', 'sku', 'type', 'quantity', 'reservedQty', 'status', 'isEnabled'],
+    attributes: ['id', 'name', 'sku', 'type', 'quantity', 'reservedQty', 'status', 'isEnabled', 'downloadEnabled'],
     where: { status: 'published', isEnabled: true },
     include: [{
       model: ProductVariant,

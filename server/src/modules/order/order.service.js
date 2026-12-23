@@ -1381,6 +1381,7 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
         }
         let subtotal = 0;
 
+        const downloadAssets = new Set();
         for (const item of checkoutItems) {
             const product = item.product;
             if (!product) {
@@ -1397,6 +1398,11 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
                     400,
                     `"${product.name}" is no longer available. Please remove it from your cart before checkout.`
                 );
+            }
+
+            if (Boolean(product.downloadEnabled) !== Boolean(currentProduct.downloadEnabled)
+                || (product.requiresShipping === false) !== (currentProduct.requiresShipping === false)) {
+                throw new AppError('CONFLICT', 409, 'Delivery options changed. Refresh your cart before checkout.');
             }
 
             const plainCurrentProduct = typeof currentProduct.toJSON === 'function' ? currentProduct.toJSON() : { ...currentProduct };
@@ -1439,7 +1445,13 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
             subtotal += pricing.unitPrice * item.quantity;
             item.currentPrice = pricing.unitPrice;
             item.isSaleItem = pricing.savingsAmount > 0 || isSaleActive(plainCurrentProduct, pricingTime);
-            item.digitalAssetId = await DigitalDownloadService.findCheckoutAsset(currentProduct, item.variantId, t, { sandboxDownload });
+            item.digitalAssetId = await DigitalDownloadService.findCheckoutAsset(currentProduct, item.variantId, t, { sandboxDownload, quantity: item.quantity });
+            if (item.digitalAssetId) {
+                if (downloadAssets.has(item.digitalAssetId)) {
+                    throw new AppError('DIGITAL_QUANTITY_INVALID', 400, 'Remove duplicate downloads before checkout.');
+                }
+                downloadAssets.add(item.digitalAssetId);
+            }
             if (sandboxDownload && !item.digitalAssetId) {
                 throw new AppError('DIGITAL_FILE_REQUIRED', 422, 'Choose a draft download with a scanned file.');
             }
@@ -1780,7 +1792,7 @@ const placeOrder = async (userId, payload, { sandboxDownload = false } = {}) => 
                 variantInfo: {
                     ...Object.fromEntries(Object.entries(item.variant?.toJSON?.() ?? item.variant ?? {})
                         .filter(([key]) => key !== 'costPrice')),
-                    ...(item.currentProduct?.unit ? { unit: item.currentProduct.unit } : {}),
+                    ...(!item.digitalAssetId && item.currentProduct?.unit ? { unit: item.currentProduct.unit } : {}),
                     isSaleItem: item.isSaleItem,
                 },
                 quantity: item.quantity,

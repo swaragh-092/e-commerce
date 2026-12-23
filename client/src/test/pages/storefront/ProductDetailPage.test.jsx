@@ -128,16 +128,19 @@ describe('product profile details', () => {
     });
     getProduct.mockResolvedValue({ data: { product: {
       id: 'worksheet', slug: 'worksheet', name: 'Worksheet', type: 'variable',
-      downloadEnabled: true, requiresShipping: false,
+      downloadEnabled: true, requiresShipping: false, unit: 'pc',
       variants: [variant('standard', 'Standard', 'PDF', 512), variant('deluxe', 'Deluxe', 'ZIP', 2048)],
     } } });
-    renderProductPage('worksheet');
+    renderProductPage('worksheet', {}, { cart: true, checkout: true, pricing: true, showPrice: true });
 
     fireEvent.click(await screen.findByRole('button', { name: /Standard/ }));
     expect(await screen.findAllByText('PDF file · 512 B')).not.toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: /Deluxe/ }));
     expect(await screen.findAllByText('ZIP file · 2.0 KB')).not.toHaveLength(0);
     expect(screen.queryByText('PDF file · 512 B')).not.toBeInTheDocument();
+    expect(screen.getByText('Digital download')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Increase quantity' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Price per pc|Unit: pc/i)).not.toBeInTheDocument();
   });
 });
 
@@ -149,6 +152,24 @@ describe('product layout settings', () => {
   };
   const features = { pricing: true, showPrice: true, cart: true, checkout: true };
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each([true, false])('uses file readiness even with leftover stock and hidden badges (ready = %s)', async (ready) => {
+    getProduct.mockResolvedValue({ data: { product: {
+      ...item, unit: 'pc', downloadEnabled: true, requiresShipping: false, unlimitedStock: ready,
+      downloadFile: ready ? { format: 'PDF', sizeBytes: 8090 } : undefined,
+    } } });
+    renderProductPage('sample', { productPage: { showTrustBadges: false, showStockBadge: false } }, features);
+    expect(await screen.findByText('Digital download')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Increase quantity' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Price per pc|Unit: pc|Out of Stock|Fast dispatch/i)).not.toBeInTheDocument();
+    if (ready) {
+      expect(screen.getByText('PDF file · 7.9 KB')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Buy Now' })).toBeEnabled();
+    } else {
+      expect(screen.getByRole('button', { name: 'Download unavailable' })).toBeDisabled();
+      expect(screen.queryByText(/after payment/i)).not.toBeInTheDocument();
+    }
+  });
 
   it.each([
     ['media-left-details-right', true, true], ['sticky-purchase-panel', true, true],

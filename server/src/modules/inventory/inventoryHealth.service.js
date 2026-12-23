@@ -39,7 +39,7 @@ const buildInventorySummary = (products, threshold = 10) => {
   const normalizedThreshold = normalizeInventoryThreshold(threshold);
   const rows = [];
   for (const product of Array.isArray(products) ? products : []) {
-    if (product?.status !== 'published' || product?.isEnabled === false) continue;
+    if (product?.downloadEnabled || product?.status !== 'published' || product?.isEnabled === false) continue;
     const variants = Array.isArray(product.variants) ? product.variants : [];
     const hasVariantInventory = product.type === 'variable';
 

@@ -1,5 +1,5 @@
 import { getProductById } from '../../services/productService';
-import { getFulfillmentProgress, getOrderDataWarnings, isOrderShippingRequired } from '../../utils/orderFulfillment';
+import { getFulfillmentProgress, getOrderDataWarnings, isOrderShippingRequired, isShippingItem } from '../../utils/orderFulfillment';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DownloadRefundReview from '../../components/admin/DownloadRefundReview';
 import DownloadDelivery from '../../components/admin/DownloadDelivery';
@@ -1283,6 +1283,7 @@ const OrderDetailPage = () => {
   }, [id]);
 
   const orderItems = useMemo(() => (order?.items || order?.OrderItems || []).filter(Boolean), [order]);
+  const shippingItems = useMemo(() => orderItems.filter(isShippingItem), [orderItems]);
   const taxRows = useMemo(() => getTaxRows(order || {}), [order]);
   const fulfillmentProgress = useMemo(
     () => getFulfillmentProgress(orderItems, order?.fulfillments || []),
@@ -1971,24 +1972,26 @@ const OrderDetailPage = () => {
               </Stack>
             </DetailCard>
 
-            <DetailCard title="Shipping Address" sx={{ flex: 1 }}>
-              {address ? (
-                <Stack spacing={0.5}>
-                  <Typography variant="body2">{address.fullName}</Typography>
-                  <Typography variant="body2">{address.addressLine1}</Typography>
-                  {address.addressLine2 && <Typography variant="body2">{address.addressLine2}</Typography>}
-                  <Typography variant="body2">
-                    {address.city}, {address.state} {address.postalCode}
+            {isOrderShippingRequired(order) && (
+              <DetailCard title="Shipping Address" sx={{ flex: 1 }}>
+                {address ? (
+                  <Stack spacing={0.5}>
+                    <Typography variant="body2">{address.fullName}</Typography>
+                    <Typography variant="body2">{address.addressLine1}</Typography>
+                    {address.addressLine2 && <Typography variant="body2">{address.addressLine2}</Typography>}
+                    <Typography variant="body2">
+                      {address.city}, {address.state} {address.postalCode}
+                    </Typography>
+                    <Typography variant="body2">{address.country}</Typography>
+                    {address.phone && <Typography variant="body2">{address.phone}</Typography>}
+                  </Stack>
+                ) : (
+                  <Typography variant="body2" color="text.secondary">
+                    No shipping snapshot was saved for this order.
                   </Typography>
-                  <Typography variant="body2">{address.country}</Typography>
-                  {address.phone && <Typography variant="body2">{address.phone}</Typography>}
-                </Stack>
-              ) : (
-                <Typography variant="body2" color="text.secondary">
-                  No shipping snapshot was saved for this order.
-                </Typography>
-              )}
-            </DetailCard>
+                )}
+              </DetailCard>
+            )}
           </Box>
 
           {order.fulfillments && order.fulfillments.length > 0 && (
@@ -2544,7 +2547,7 @@ const OrderDetailPage = () => {
       <FulfillmentDialog
         open={fulfillmentDialogOpen}
         onClose={() => { setFulfillmentDialogOpen(false); setShipmentAddressError(''); }}
-        orderItems={orderItems}
+        orderItems={shippingItems}
         orderDate={order?.createdAt}
         order={order}
         onSave={handleCreateFulfillment}

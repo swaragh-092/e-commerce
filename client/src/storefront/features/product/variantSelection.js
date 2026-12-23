@@ -7,7 +7,7 @@ export const getActiveVariants = (product) => (
 );
 
 export const getDefaultVariant = (product, variants = getActiveVariants(product)) => (
-    variants.find(({ id }) => id === product?.defaultVariantId)
+    variants.find((variant) => variant.id === product?.defaultVariantId && (!product.downloadEnabled || variant.unlimitedStock))
     || variants.find((variant) => getAvailableStock(variant, 'stockQty') > 0)
     || variants[0]
     || null

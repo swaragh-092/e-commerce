@@ -18,6 +18,7 @@ const rawVariant = { mediaId: null, heightCm: null, reservedQty: 0, weightGrams:
 const order = {
   id: 'order', status: 'confirmed', subtotal: 300, total: 300,
   items: [
+    { id: 'file', snapshotName: 'E-book', quantity: 1, unlimitedStock: true, snapshotPrice: 0, total: 0, variantInfo: { unit: 'pc' } },
     { id: 'snapshot', snapshotName: 'Seeds', snapshotSku: 'SEEDS-25', quantity: 1, snapshotPrice: 100, total: 100,
       variantInfo: { ...rawVariant, options: [packSize('25')] }, variantOptions: [packSize('50')] },
     { id: 'legacy', snapshotName: 'Legacy seeds', snapshotSku: 'SEEDS-100', quantity: 1, snapshotPrice: 100, total: 100,
@@ -44,6 +45,9 @@ it.each([
   await screen.findByText('Payment method');
   const invoice = within(container.querySelector('#printable-invoice'));
   expect(invoice.getByText(payment)).toBeVisible();
+  expect(invoice.getByText('Digital download')).toBeVisible();
+  expect(invoice.getByText('Shipped To')).toBeVisible();
+  expect(invoice.queryByText(/1 pc|\/ pc/)).not.toBeInTheDocument();
   expect(invoice.getByText('Pack size: 25g')).toBeVisible();
   expect(invoice.getByText('Pack size: 100g')).toBeVisible();
   expect(invoice.getByText('SKU: SEEDS-OLD')).toBeVisible();

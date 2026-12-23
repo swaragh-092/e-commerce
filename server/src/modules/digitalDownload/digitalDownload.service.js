@@ -78,11 +78,16 @@ async function listCurrentAssets(productId) {
   return rows;
 }
 
-async function findCheckoutAsset(product, variantId, transaction, { sandboxDownload = false } = {}) {
+async function findCheckoutAsset(product, variantId, transaction, { sandboxDownload = false, quantity = 1 } = {}) {
   if (!product.downloadEnabled) return null;
+  // A purchase grants one file per order line, regardless of warehouse stock.
+  if (quantity !== 1) {
+    throw new AppError('DIGITAL_QUANTITY_INVALID', 400, 'Each download can only be purchased once per order.');
+  }
   const policy = await getPolicy(transaction);
   const available = policy.buyerAccess && (sandboxDownload ? !policy.checkout : policy.checkout);
-  if (!available || product.requiresShipping !== false || product.type === 'combo') {
+  if (!available || product.requiresShipping !== false || product.type === 'combo'
+      || (product.type === 'variable' && !variantId) || (product.type === 'simple' && variantId)) {
     throw new AppError('DIGITAL_DOWNLOAD_UNAVAILABLE', 409, 'This download is unavailable for purchase.');
   }
   const [[asset]] = await sequelize.query(`

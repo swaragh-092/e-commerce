@@ -1,11 +1,13 @@
+export const isShippingItem = (item) => !item.unlimitedStock && item.requiresShipping !== false && item.product?.requiresShipping !== false;
+
 export const isOrderShippingRequired = (order = {}) => {
   if (order.shippingAddressSnapshot?.digital === true) return false;
   const items = order.items || order.OrderItems || [];
-  return items.length === 0 || items.some((item) => !item.unlimitedStock && item.requiresShipping !== false && item.product?.requiresShipping !== false);
+  return items.length === 0 || items.some(isShippingItem);
 };
 
 export const getFulfillmentProgress = (items = [], fulfillments = []) => {
-  const shippingItems = items.filter((item) => !item.unlimitedStock && item.requiresShipping !== false && item.product?.requiresShipping !== false);
+  const shippingItems = items.filter(isShippingItem);
   const total = shippingItems.reduce((sum, item) => sum + Math.max(Number(item.quantity) || 0, 0), 0);
   const deliveredByItem = fulfillments.filter((row) => row.status === 'delivered')
     .flatMap((row) => row.items || []).reduce((result, item) => {

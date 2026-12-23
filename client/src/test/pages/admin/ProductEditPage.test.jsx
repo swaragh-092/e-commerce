@@ -62,6 +62,8 @@ describe('product editor section navigation', () => {
     expect(screen.queryByRole('region', { name: 'Digital file setup' })).not.toBeInTheDocument();
 
     await type('Digital Download');
+    expect(screen.queryByLabelText(/Stock Quantity/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Shipping & Dimensions' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save Product' }));
     await waitFor(() => expect(updateProduct).toHaveBeenCalledWith('product', expect.objectContaining({
       type: 'simple',
@@ -69,6 +71,9 @@ describe('product editor section navigation', () => {
       requiresShipping: false,
       status: 'draft',
     })));
+    for (const field of ['quantity', 'unit', 'weightGrams', 'lengthCm', 'breadthCm', 'heightCm', 'packingMode']) {
+      expect(updateProduct.mock.calls[0][1]).not.toHaveProperty(field);
+    }
     const files = await screen.findByRole('region', { name: 'Digital file setup' });
     files.scrollIntoView = vi.fn();
     fireEvent.click(screen.getByRole('button', { name: 'Publish checklist' }));

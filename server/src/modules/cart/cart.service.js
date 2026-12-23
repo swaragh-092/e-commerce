@@ -104,13 +104,22 @@ const fetchCartWithItems = async (cartId, transaction) => {
         variants: variant ? [variant] : [],
     }));
     await markUnlimitedStock(stockProducts, transaction, { includeFileDetails: true });
+    const legacyDownloads = [];
     stockProducts.forEach((product, index) => {
         if (product.downloadEnabled) {
+            if (items[index].quantity !== 1) {
+                legacyDownloads.push(items[index].id);
+                items[index].quantity = 1;
+            }
             items[index].product.quantity = product.quantity;
             items[index].product.unlimitedStock = product.unlimitedStock;
             if (product.downloadFile) items[index].product.downloadFile = product.downloadFile;
         }
     });
+    // Reconcile carts saved before the single-copy rule, including merged guest carts.
+    if (legacyDownloads.length) {
+        await CartItem.update({ quantity: 1 }, { where: { cartId, id: legacyDownloads }, transaction });
+    }
 
     return {
         id: cartWithItems.id,
@@ -159,7 +168,8 @@ const addItem = async (userId, sessionId, payload) => {
             availableStock = Number(product.quantity || 0) - Number(product.reservedQty || 0);
         }
 
-        if (await findCheckoutAsset(product, variantId, t)) availableStock = 2147483647;
+        const download = await findCheckoutAsset(product, variantId, t, { quantity });
+        if (download) availableStock = 1;
 
         let item = await CartItem.findOne({
             where: { cartId: cart.id, productId, variantId: variantId || null },
@@ -167,7 +177,7 @@ const addItem = async (userId, sessionId, payload) => {
         });
 
         if (item) {
-            const newQty = item.quantity + quantity;
+            const newQty = download ? 1 : item.quantity + quantity;
             if (newQty > availableStock) {
                 throw new AppError('CONFLICT', 409, 'Insufficient stock');
             }
@@ -239,8 +249,8 @@ const updateItem = async (userId, sessionId, itemId, quantity) => {
         const availableStock = item.variantId
             ? Number(variant.stockQty || 0) - Number(variant.reservedQty || 0)
             : Number(product.quantity || 0) - Number(product.reservedQty || 0);
-        const unlimited = await findCheckoutAsset(product, item.variantId, t);
-        if (quantity > (unlimited ? 2147483647 : availableStock)) {
+        const download = await findCheckoutAsset(product, item.variantId, t, { quantity });
+        if (!download && quantity > availableStock) {
              throw new AppError('CONFLICT', 409, 'Insufficient stock');
         }
 
@@ -296,6 +306,11 @@ const mergeGuestCart = async (guestSessionId, userId) => {
 
         const userCart = await getActiveCartByOwner(userId, null, t);
 
+        await Cart.findByPk(userCart.id, { transaction: t, lock: Transaction.LOCK.UPDATE });
+        const downloads = await Product.findAll({
+            attributes: ['id'], where: { id: guestItems.map(item => item.productId), downloadEnabled: true }, transaction: t,
+        });
+        const downloadIds = new Set(downloads.map(product => product.id));
         for (const guestItem of guestItems) {
             const existingItem = await CartItem.findOne({
                 where: { 
@@ -308,14 +323,14 @@ const mergeGuestCart = async (guestSessionId, userId) => {
 
             if (existingItem) {
                 await existingItem.update({
-                    quantity: existingItem.quantity + guestItem.quantity
+                    quantity: downloadIds.has(guestItem.productId) ? 1 : existingItem.quantity + guestItem.quantity
                 }, { transaction: t });
             } else {
                 await CartItem.create({
                     cartId: userCart.id,
                     productId: guestItem.productId,
                     variantId: guestItem.variantId,
-                    quantity: guestItem.quantity
+                    quantity: downloadIds.has(guestItem.productId) ? 1 : guestItem.quantity
                 }, { transaction: t });
             }
         }

@@ -5,6 +5,15 @@ const require = createRequire(import.meta.url);
 const { buildInventorySummary } = require('../../src/modules/inventory/inventoryHealth.service');
 
 describe('inventory product counts', () => {
+  it('ignores downloads but still tracks stock for other non-shipping items', () => {
+    const product = { status: 'published', type: 'simple', quantity: 0, requiresShipping: false };
+    const summary = buildInventorySummary([
+      { ...product, id: 'file', downloadEnabled: true },
+      { ...product, id: 'service' },
+    ]);
+    expect(summary.rows.map(row => row.id)).toEqual(['service']);
+  });
+
   it('counts each inventory record once and does not report the parent SKU for a variant', () => {
     const variant = { id: 'variant-with-sku', sku: 'YQ112', stockQty: 4 };
     const summary = buildInventorySummary([{

@@ -56,6 +56,20 @@ it('uses the selected variant photo and its library text in the cart', async () 
   expect(photo).toHaveAttribute('title', 'Side view');
 });
 
+it.each([false, true])('only shows quantity and shipping for the physical part of a cart (mixed = %s)', async (mixed) => {
+  const download = {
+    id: 'file', quantity: 1, variantId: 'pdf',
+    product: { name: 'Workbook', price: 25, unit: 'pc', downloadEnabled: true, requiresShipping: false },
+    variant: { id: 'pdf', price: 25, unlimitedStock: true, downloadFile: { format: 'PDF', sizeBytes: 8090 } },
+  };
+  cartService.getCart.mockResolvedValue(response(mixed ? [download, item] : [download]));
+  mount();
+  expect(await screen.findByText('PDF file · 7.9 KB')).toBeVisible();
+  expect(screen.queryAllByRole('button', { name: 'Increase quantity' })).toHaveLength(mixed ? 1 : 0);
+  expect(screen.queryAllByText('Shipping')).toHaveLength(mixed ? 1 : 0);
+  expect(screen.queryByText(/Tracked & insured|COD|\/ pc/)).not.toBeInTheDocument();
+});
+
 describe('cart failure recovery', () => {
   it('clears a previous load error when adding a product succeeds', async () => {
     cartService.getCart.mockRejectedValueOnce(new Error('Offline'));

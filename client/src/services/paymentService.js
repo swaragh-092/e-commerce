@@ -35,4 +35,18 @@ const paymentService = {
   configureGateway: configurePaymentGateway,
 };
 
+const guestDownloadPayments = {
+  createOrder: (id) => api.post(`/digital-downloads/guest/orders/${id}/payment`),
+  verifyPayment: (id, data) => api.post(`/digital-downloads/guest/orders/${id}/verify`, data),
+};
+
+export const checkoutPayments = ({ guest, giftCard, hasDownloads }) => {
+  if (!guest) return paymentService;
+  if (giftCard) return {
+    createOrder: paymentService.createGuestGiftPayment,
+    verifyPayment: paymentService.verifyGuestGiftPayment,
+  };
+  return hasDownloads ? guestDownloadPayments : paymentService;
+};
+
 export default paymentService;

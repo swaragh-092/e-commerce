@@ -5,7 +5,7 @@ import { useCart } from '../../../hooks/useCart';
 import { useNotification } from '../../../context/NotificationContext';
 import { getSessionId } from '../../../services/cartService';
 import { orderService } from '../../../services/orderService';
-import paymentService from '../../../services/paymentService';
+import { checkoutPayments } from '../../../services/paymentService';
 import { getApiErrorMessage } from '../../../utils/apiErrors';
 import { getCampaignAttribution } from '../../../utils/campaignAttribution';
 import loadScript from '../../../utils/loadPaymentScript';
@@ -58,6 +58,7 @@ export function useCheckoutOrder({
     const { notify } = useNotification();
     const [placing, setPlacing] = useState(false);
     const isBuyNowFlow = Boolean(buyNowItem);
+    const paymentService = checkoutPayments({ guest: !user, giftCard, hasDownloads });
 
     const openRazorpayPayment = async (orderId, paymentOrder, orderNumber) => {
         await loadScript('https://checkout.razorpay.com/v1/checkout.js', 'Razorpay');
@@ -80,10 +81,7 @@ export function useCheckoutOrder({
             order_id: paymentOrder.id,
             handler: async (response) => {
                 try {
-                    const verify = !user && giftCard
-                        ? paymentService.verifyGuestGiftPayment
-                        : paymentService.verifyPayment;
-                    const verified = await verify(orderId, {
+                    const verified = await paymentService.verifyPayment(orderId, {
                         razorpay_order_id: response.razorpay_order_id,
                         razorpay_payment_id: response.razorpay_payment_id,
                         razorpay_signature: response.razorpay_signature,
@@ -113,7 +111,7 @@ export function useCheckoutOrder({
             },
             modal: {
                 ondismiss: async () => {
-                    if (user || !giftCard) {
+                    if (paymentService.markFailed) {
                         try { await paymentService.markFailed(orderId, { reason: 'checkout modal dismissed' }); } catch { /* keep order retryable */ }
                     }
                     setPlacing(false);
@@ -126,9 +124,7 @@ export function useCheckoutOrder({
     };
 
     const startOnlinePayment = async (orderId, orderNumber) => {
-        const paymentResponse = !user && giftCard
-            ? await paymentService.createGuestGiftPayment(orderId)
-            : await paymentService.createOrder(orderId);
+        const paymentResponse = await paymentService.createOrder(orderId);
         const paymentOrder = paymentResponse.data?.data || paymentResponse.data;
         if (paymentOrder?.freeOrder) {
             if (!isBuyNowFlow) await clearCart();

@@ -13,6 +13,7 @@ const {
 } = require('../index');
 const AppError = require('../../utils/AppError');
 const { getActiveCartByOwner } = require('../cart/cart.service');
+const { findCheckoutAsset, markUnlimitedStock } = require('../digitalDownload/digitalDownload.service');
 const { getDefaultVariant } = require('../product/defaultVariant');
 const { imageMedia, variantImages, productImages } = require('../product/lineItemImages');
 const { attachProductImageText } = require('../media/storefrontImages');
@@ -100,7 +101,8 @@ const addWishlistItemToCart = async (userId, sessionId, item, transaction) => {
     availableStock = Math.max(0, Number(variant.stockQty || 0) - Number(variant.reservedQty || 0));
   }
 
-  if (availableStock <= 0) {
+  const download = await findCheckoutAsset(product, variant?.id, transaction);
+  if (!download && availableStock <= 0) {
     throw new AppError('INSUFFICIENT_STOCK', 409, 'Product is out of stock');
   }
 
@@ -113,7 +115,7 @@ const addWishlistItemToCart = async (userId, sessionId, item, transaction) => {
     transaction,
   });
 
-  if (!created) {
+  if (!created && !download) {
     const nextQuantity = cartItem.quantity + 1;
     if (nextQuantity > availableStock) {
       throw new AppError('CONFLICT', 409, 'Insufficient stock');
@@ -187,6 +189,17 @@ const getWishlist = async (userId, sessionId) => {
         };
       });
 
+    const downloads = activeItems.filter(item => item.Product.downloadEnabled);
+    const stockProducts = downloads.map(({ Product, variant }) => ({
+      ...Product, variants: variant ? [variant] : [],
+    }));
+    await markUnlimitedStock(stockProducts, t);
+    downloads.forEach((item, index) => {
+      item.Product.quantity = 0;
+      item.Product.unlimitedStock = stockProducts[index].unlimitedStock;
+      const ready = item.variant ? item.variant.unlimitedStock : item.Product.unlimitedStock;
+      item.availability = { inStock: Boolean(ready), availableStock: ready ? 1 : 0 };
+    });
     await attachProductImageText(activeItems.flatMap(({ Product, variant }) => variant ? [Product, variant] : [Product]), t);
     const brandVisible = isBrandVisible(features);
     return {

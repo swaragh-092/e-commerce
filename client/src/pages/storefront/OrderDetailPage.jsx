@@ -27,6 +27,8 @@ import CreditCardOutlinedIcon from '@mui/icons-material/CreditCardOutlined';
 import PrintIcon from '@mui/icons-material/Print';
 import PageSEO from '../../components/common/PageSEO';
 import { AuthContext } from '../../context/AuthContext';
+import OrderDownloads from '../../components/orders/OrderDownloads';
+import { sxCard } from '../../components/orders/order-detail/styles';
 import DeliverySummaryCard from '../../components/orders/order-detail/DeliverySummaryCard';
 import OrderMetaStrip from '../../components/orders/order-detail/OrderMetaStrip';
 import OrderNotesCard from '../../components/orders/order-detail/OrderNotesCard';
@@ -123,15 +125,20 @@ const OrderDetailPage = () => {
     ? new Date(new Date(order.createdAt).getTime() + 15 * 60 * 1000)
     : null;
   const pendingPaymentExpired = pendingPaymentExpiresAt ? pendingPaymentExpiresAt.getTime() <= Date.now() : false;
-  const trackingProgress = tracking?.progress;
+  const downloadOnly = address?.downloadOnly === true;
+  const downloadItems = orderItems.filter((item) => downloadOnly || item.unlimitedStock);
+  const onlyDownloads = downloadOnly || (orderItems.length > 0 && downloadItems.length === orderItems.length);
+  const canAccessDownloads = isOrderOwner && !['pending_payment', 'cancelled'].includes(order?.status)
+    && ['paid_online', 'partially_refunded'].includes(payment?.status);
+  const trackingProgress = onlyDownloads ? null : tracking?.progress;
   const productTrackingItems = useMemo(
     () => buildProductTrackingItems({
       orderItems,
       fulfillments: order?.fulfillments || [],
       order: order || {},
       payment,
-    }),
-    [orderItems, order, payment]
+    }).filter(({ item }) => !downloadOnly && !item.unlimitedStock),
+    [orderItems, order, payment, downloadOnly]
   );
   const requestedPutBackQty = useMemo(() => {
     const requests = order?.returns || order?.Returns || [];
@@ -376,11 +383,35 @@ const OrderDetailPage = () => {
 
         <Grid container spacing={2.5}>
           <Grid item xs={12} lg={8}>
-            <ProductTrackingSection
-              products={productTrackingItems}
-              deliveredProducts={deliveredProducts}
-              formatPrice={formatPrice}
-            />
+            {downloadItems.length > 0 && (
+              <Paper elevation={0} sx={{ ...sxCard, mb: 2.5 }}>
+                <Stack spacing={1.5}>
+                  <Typography component="h2" variant="subtitle1" fontWeight={700}>Digital purchases</Typography>
+                  {downloadItems.map((item) => (
+                    <Stack key={item.id} direction="row" justifyContent="space-between" spacing={2}>
+                      <Typography sx={{ overflowWrap: 'anywhere' }}>
+                        {item.snapshotName}{item.snapshotSku ? ' · ' + item.snapshotSku : ''}
+                      </Typography>
+                      <Typography fontWeight={700}>{formatPrice(item.total ?? item.snapshotPrice)}</Typography>
+                    </Stack>
+                  ))}
+                  {canAccessDownloads ? (
+                    <OrderDownloads key={order.id} orderId={order.id} />
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      {isPendingOnlinePayment ? 'Your files will be available after payment.' : 'Downloads are unavailable for this order.'}
+                    </Typography>
+                  )}
+                </Stack>
+              </Paper>
+            )}
+            {!onlyDownloads && (
+              <ProductTrackingSection
+                products={productTrackingItems}
+                deliveredProducts={deliveredProducts}
+                formatPrice={formatPrice}
+              />
+            )}
             {returnableProducts.length > 0 && (
               <Paper
                 elevation={0}
@@ -464,17 +495,21 @@ const OrderDetailPage = () => {
 
           <Grid item xs={12} lg={4}>
             <Stack spacing={2.5}>
-              <ShippingAddressCard address={address} />
-              <DeliverySummaryCard
-                order={order}
-                displayStatus={customerDisplayStatus}
-                trackingProgress={trackingProgress}
-                deliveredProducts={deliveredProducts}
-                productCount={productTrackingItems.length}
-                dispatchedShipments={dispatchedShipments}
-                shipmentCount={shipmentRecords.length}
-                expectedDeliveryDate={expectedDeliveryDate}
-              />
+              {!onlyDownloads && (
+                <>
+                  <ShippingAddressCard address={address} />
+                  <DeliverySummaryCard
+                    order={order}
+                    displayStatus={customerDisplayStatus}
+                    trackingProgress={trackingProgress}
+                    deliveredProducts={deliveredProducts}
+                    productCount={productTrackingItems.length}
+                    dispatchedShipments={dispatchedShipments}
+                    shipmentCount={shipmentRecords.length}
+                    expectedDeliveryDate={expectedDeliveryDate}
+                  />
+                </>
+              )}
               <PaymentSummaryCard
                 order={order}
                 payment={payment}

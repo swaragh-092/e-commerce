@@ -4,6 +4,7 @@ const { Op } = require('sequelize');
 const { sequelize, Payment, Order, OrderItem, WebhookEvent, Setting, User, UserProfile, Cart, Coupon, CouponUsage, OrderHistory, OrderStatusHistory, Shipment, ShipmentItem } = require('../index');
 const { encrypt, decrypt } = require('../../utils/crypto');
 const AppError = require('../../utils/AppError');
+const { isGuestSessionId } = require('../../utils/guestSession');
 const AuditService = require('../audit/audit.service');
 const { ACTIONS, ENTITIES } = require('../../config/constants');
 const logger = require('../../utils/logger');
@@ -440,9 +441,9 @@ const createCashfreeOrder = async (userId, order) => {
             order_amount: Number(Number(order.total).toFixed(2)),
             order_currency: currency,
             customer_details: {
-                customer_id: String(userId),
+                customer_id: userId || order.id,
                 customer_name: customerName,
-                customer_email: customer?.email || undefined,
+                customer_email: customer?.email || order.guestEmail || undefined,
                 customer_phone: customerPhone,
             },
             order_meta: {
@@ -519,7 +520,7 @@ const createStripeOrder = async (userId, order) => {
             success_url: `${appUrl}/payment/${order.id}?provider=stripe&session_id={CHECKOUT_SESSION_ID}`,
             cancel_url: `${appUrl}/payment/failure?orderId=${order.id}`,
             client_reference_id: order.id,
-            metadata: { orderId: order.id, userId: userId }
+            metadata: { orderId: order.id, ...(userId ? { userId } : {}) }
         });
 
         const existingStripePayment = await Payment.findOne({ where: { orderId: order.id } });
@@ -541,13 +542,13 @@ const createStripeOrder = async (userId, order) => {
     }
 };
 
-const verifyStripePayment = async (userId, orderId, sessionId) => {
+const verifyStripePayment = async (owner, orderId, sessionId) => {
     const { secret } = await ensureStripeConfig();
     const stripe = require('stripe')(secret);
 
     if (!sessionId) throw new AppError('VALIDATION_ERROR', 400, 'Missing Stripe session id');
 
-    const order = await Order.findOne({ where: { id: orderId, userId } });
+    const order = await Order.findOne({ where: { id: orderId, ...owner } });
     if (!order) throw new AppError('NOT_FOUND', 404, 'Order not found');
 
     const session = await stripe.checkout.sessions.retrieve(sessionId);
@@ -654,7 +655,7 @@ const createPayUOrder = async (userId, order) => {
     const customerName = [customer?.firstName, customer?.lastName].filter(Boolean).join(' ') || address.fullName || 'Customer';
     const digitsOnly = (address.phone || '').replace(/\D/g, '');
     const phone = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : '9999999999';
-    const email = customer?.email || 'customer@example.com';
+    const email = customer?.email || order.guestEmail || 'customer@example.com';
     const txnid = `pu_${order.id}_${Date.now()}`;
     const amount = Number(order.total).toFixed(2);
     const productinfo = `Order ${order.id}`;
@@ -733,8 +734,27 @@ const checkoutOwner = (userId, guestSessionId) => guestSessionId
     ? { userId: null, guestSessionId, giftCardAmountPaise: { [Op.gt]: 0 } }
     : { userId };
 
-const createOrder = async (userId, orderId, guestSessionId = null) => {
-    const owner = checkoutOwner(userId, guestSessionId);
+// Keep guest download checkout separate from gift-card and signed-in payments.
+// Bind each provider lookup (including the locked retry) to this guest session.
+const guestDownloadPayment = async (orderId, guestSessionId, verification = null) => {
+    if (!isGuestSessionId(guestSessionId)) throw new AppError('NOT_FOUND', 404, 'Order not found');
+    const owner = { userId: null, guestSessionId };
+    const order = await Order.findOne({
+        attributes: ['id'],
+        where: { id: orderId, ...owner },
+        include: [{ model: OrderItem, as: 'items', attributes: [], required: true, where: { unlimitedStock: true } }],
+    });
+    if (!order) throw new AppError('NOT_FOUND', 404, 'Order not found');
+    return verification === null
+        ? createOrderForOwner(owner, orderId)
+        : verifyPaymentForOwner(owner, orderId, verification);
+};
+
+const createOrder = (userId, orderId, guestSessionId = null) =>
+    createOrderForOwner(checkoutOwner(userId, guestSessionId), orderId);
+
+const createOrderForOwner = async (owner, orderId) => {
+    const { userId } = owner;
     const order = await Order.findOne({ where: { id: orderId, ...owner } });
     if (!order) throw new AppError('NOT_FOUND', 404, 'Order not found');
     // Zero-total (100% coupon) online orders never touch a provider.
@@ -838,7 +858,10 @@ const createOrder = async (userId, orderId, guestSessionId = null) => {
 /**
  * Verifies Razorpay Signature
  */
-const verifyRazorpayPayment = async (userId, orderId, paymentData, guestSessionId = null) => {
+const verifyRazorpayPayment = (userId, orderId, paymentData, guestSessionId = null) =>
+    verifyRazorpayForOwner(checkoutOwner(userId, guestSessionId), orderId, paymentData);
+
+const verifyRazorpayForOwner = async (owner, orderId, paymentData) => {
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = paymentData || {};
 
     const keySecret = await getCredential('razorpay.keySecret', 'RAZORPAY_KEY_SECRET');
@@ -850,7 +873,7 @@ const verifyRazorpayPayment = async (userId, orderId, paymentData, guestSessionI
         throw new AppError('VALIDATION_ERROR', 400, 'Missing payment verification data');
     }
 
-    const order = await Order.findOne({ where: { id: orderId, ...checkoutOwner(userId, guestSessionId) } });
+    const order = await Order.findOne({ where: { id: orderId, ...owner } });
     if (!order) throw new AppError('NOT_FOUND', 404, 'Order not found');
     if (order.paymentMethod !== 'razorpay') {
         throw new AppError('VALIDATION_ERROR', 400, 'This order is not a Razorpay order');
@@ -1267,8 +1290,8 @@ const markOrderPaid = async ({ orderId, provider, transactionId, metadata = {}, 
     return { lateSettlement };
 };
 
-const verifyCashfreePayment = async (userId, orderId) => {
-    const order = await Order.findOne({ where: { id: orderId, userId } });
+const verifyCashfreePayment = async (owner, orderId) => {
+    const order = await Order.findOne({ where: { id: orderId, ...owner } });
     if (!order) throw new AppError('NOT_FOUND', 404, 'Order not found');
     if (order.paymentMethod !== 'cashfree') {
         throw new AppError('VALIDATION_ERROR', 400, 'This order is not a Cashfree order');
@@ -1445,19 +1468,22 @@ const handleCashfreeWebhook = async (rawBody, headers = {}) => {
     });
 };
 
-const verifyPayment = async (userId, orderId, paymentData) => {
-    const order = await Order.findOne({ where: { id: orderId, userId } });
+const verifyPayment = (userId, orderId, paymentData) =>
+    verifyPaymentForOwner({ userId }, orderId, paymentData);
+
+const verifyPaymentForOwner = async (owner, orderId, paymentData) => {
+    const order = await Order.findOne({ where: { id: orderId, ...owner } });
     if (!order) throw new AppError('NOT_FOUND', 404, 'Order not found');
 
     if (order.paymentMethod === 'cashfree') {
-        return verifyCashfreePayment(userId, orderId);
+        return verifyCashfreePayment(owner, orderId);
     }
     if (order.paymentMethod === 'stripe') {
-        return verifyStripePayment(userId, orderId, paymentData?.session_id);
+        return verifyStripePayment(owner, orderId, paymentData?.session_id);
     }
 
     // Default to Razorpay
-    return verifyRazorpayPayment(userId, orderId, paymentData || {});
+    return verifyRazorpayForOwner(owner, orderId, paymentData || {});
 };
 
 const handleWebhook = async (rawOrParsedBody, signature) => {
@@ -2024,4 +2050,4 @@ const saveGatewayCredentials = async (gatewayId, credentials, actingUserId) => {
     return { success: true, gateway: gatewayId };
 };
 
-module.exports = { verifyRazorpayPayment, getCredential, getRazorpayClient, createOrder, verifyPayment, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, markPaymentFailed, markOrderPaid, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials, initiateProviderRefund, fetchProviderRefundStatus, resolveBankOfferReview };
+module.exports = { guestDownloadPayment, verifyRazorpayPayment, getCredential, getRazorpayClient, createOrder, verifyPayment, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, markPaymentFailed, markOrderPaid, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials, initiateProviderRefund, fetchProviderRefundStatus, resolveBankOfferReview };

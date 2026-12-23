@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Container, Typography, CircularProgress, Alert, Button } from '@mui/material';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
-import paymentService from '../../services/paymentService';
+import { checkoutPayments } from '../../services/paymentService';
 import { orderService } from '../../services/orderService';
 import PageSEO from '../../components/common/PageSEO';
 import CenteredLoader from '../../components/common/CenteredLoader';
@@ -12,6 +12,12 @@ import { useSettings } from '../../hooks/useSettings';
 import { getStoreName } from '../../utils/store';
 
 import loadScript from '../../utils/loadPaymentScript';
+
+const paymentsForOrder = (order) => checkoutPayments({
+    guest: !order.userId,
+    giftCard: order.giftCardAmountPaise,
+    hasDownloads: order.shippingAddressSnapshot?.downloadOnly || order.items?.some((item) => item.unlimitedStock),
+});
 
 const PaymentPage = () => {
     const { orderId } = useParams();
@@ -32,38 +38,6 @@ const PaymentPage = () => {
         const query = new URLSearchParams(location.search);
         const returnedProvider = query.get('provider');
 
-        if (returnedProvider === 'stripe') {
-            paymentService.verifyPayment(orderId, { provider: 'stripe', session_id: query.get('session_id') })
-                .then((res) => {
-                    const result = res.data?.data || res.data;
-                    if (result?.success) {
-                        fetchCart();
-                        navigate('/payment/success', { replace: true, state: { orderId } });
-                    } else {
-                        navigate('/payment/failure', { replace: true, state: { orderId, status: result?.status } });
-                    }
-                })
-                .catch((err) => setError(getApiErrorMessage(err, 'Payment verification failed.')))
-                .finally(() => setLoading(false));
-            return;
-        }
-
-        if (returnedProvider === 'cashfree') {
-            paymentService.verifyPayment(orderId, { provider: 'cashfree' })
-                .then((res) => {
-                    const result = res.data?.data || res.data;
-                    if (result?.success) {
-                        fetchCart();
-                        navigate('/payment/success', { replace: true, state: { orderId } });
-                    } else {
-                        navigate('/payment/failure', { replace: true, state: { orderId, status: result?.status } });
-                    }
-                })
-                .catch((err) => setError(getApiErrorMessage(err, 'Payment verification failed.')))
-                .finally(() => setLoading(false));
-            return;
-        }
-
         // First fetch the order to detect COD orders before touching Razorpay
         orderService.getMyOrderById(orderId)
             .then((order) => {
@@ -83,9 +57,21 @@ const PaymentPage = () => {
                     return;
                 }
 
-                const create = order?.giftCardAmountPaise && !order.userId
-                    ? paymentService.createGuestGiftPayment : paymentService.createOrder;
-                return create(orderId)
+                const payments = paymentsForOrder(order);
+                if (returnedProvider === 'stripe' || returnedProvider === 'cashfree') {
+                    const data = { provider: returnedProvider };
+                    if (returnedProvider === 'stripe') data.session_id = query.get('session_id');
+                    return payments.verifyPayment(orderId, data).then((res) => {
+                        const result = res.data?.data || res.data;
+                        if (result?.success && !result.orderCancelled) {
+                            fetchCart();
+                            navigate('/payment/success', { replace: true, state: { orderId } });
+                        } else {
+                            navigate('/payment/failure', { replace: true, state: { orderId, status: result?.status } });
+                        }
+                    });
+                }
+                return payments.createOrder(orderId)
                     .then((r) => {
                         const data = r.data?.data || r.data;
                         if (data?.freeOrder) {
@@ -122,9 +108,7 @@ const PaymentPage = () => {
                 order_id: orderData.id,
                 handler: async (response) => {
                     try {
-                        const verify = order?.giftCardAmountPaise && !order.userId
-                            ? paymentService.verifyGuestGiftPayment : paymentService.verifyPayment;
-                        const result = await verify(orderId, {
+                        const result = await paymentsForOrder(order).verifyPayment(orderId, {
                             razorpay_order_id: response.razorpay_order_id,
                             razorpay_payment_id: response.razorpay_payment_id,
                             razorpay_signature: response.razorpay_signature
@@ -154,7 +138,7 @@ const PaymentPage = () => {
                 },
                 modal: {
                     ondismiss: async () => {
-                        try { await paymentService.markFailed(orderId, { reason: 'payment modal dismissed' }); } catch { /* retry stays available */ }
+                        try { await paymentsForOrder(order).markFailed?.(orderId, { reason: 'payment modal dismissed' }); } catch { /* retry stays available */ }
                         setProcessing(false);
                     }
                 }
@@ -196,7 +180,7 @@ const PaymentPage = () => {
                 redirectTarget: '_modal',
             });
 
-            const res = await paymentService.verifyPayment(orderId, { provider: 'cashfree' });
+            const res = await paymentsForOrder(order).verifyPayment(orderId, { provider: 'cashfree' });
             const result = res.data?.data || res.data;
             if (result?.success) {
                 fetchCart();
