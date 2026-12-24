@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Box, Button, Dialog, DialogContent, DialogTitle, TextField, Typography, useMediaQuery } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogContent, DialogTitle, TextField, Typography } from '@mui/material';
 import ReplayIcon from '@mui/icons-material/Replay';
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
 import LocalShippingOutlinedIcon from '@mui/icons-material/LocalShippingOutlined';
@@ -22,7 +22,6 @@ export default function ProductTrustCards({ productId, variantId, quantity, show
     const [pin, setPin] = useState('');
     const [request, setRequest] = useState(null);
     const [result, setResult] = useState(null);
-    const mobile = useMediaQuery((theme) => theme.breakpoints.down('sm'));
     const key = JSON.stringify([productId, variantId, quantity, pin]);
 
     useEffect(() => {
@@ -63,7 +62,15 @@ export default function ProductTrustCards({ productId, variantId, quantity, show
             })}
         </Box>
         <Dialog open={Boolean(selected)} onClose={() => setOpen(null)} aria-labelledby="trust-card-title" fullWidth
-            sx={mobile ? { '& .MuiDialog-container': { alignItems: 'flex-end' }, '& .MuiDialog-paper': { m: 0, width: '100%', maxWidth: 'none', borderRadius: '16px 16px 0 0' } } : undefined}>
+            sx={{
+                '& .MuiDialog-container': { alignItems: { xs: 'flex-end', sm: 'center' } },
+                '& .MuiDialog-paper': {
+                    m: { xs: 0, sm: 4 },
+                    width: { xs: '100%', sm: 'calc(100% - 64px)' },
+                    maxWidth: { xs: 'none', sm: 600 },
+                    borderRadius: { xs: '16px 16px 0 0', sm: 1 },
+                },
+            }}>
             <DialogTitle id="trust-card-title">{selected?.title}</DialogTitle>
             <DialogContent>
                 {open === 'cod' ? (
