@@ -540,7 +540,7 @@ const buildCartSnapshot = (items) => items.map((item) => ({
     requiresShipping: item.requiresShipping ?? item.product?.requiresShipping ?? true,
 })).sort((a, b) => `${a.productId}:${a.variantId || ''}`.localeCompare(`${b.productId}:${b.variantId || ''}`));
 
-const buildCheckoutContext = async (userId, payload) => {
+const buildCheckoutContext = async (userId, payload, previewPin) => {
     let checkoutItems = [];
 
     if (payload.buyNowItem?.productId) {
@@ -550,8 +550,11 @@ const buildCheckoutContext = async (userId, payload) => {
                 { model: Brand, as: 'brand' },
             ],
         });
-        if (!product) throw new AppError('NOT_FOUND', 404, 'Buy Now product not found');
+        if (!product || (previewPin && product.status !== 'published')) throw new AppError('NOT_FOUND', 404, 'Buy Now product not found');
 
+        if (previewPin && product.type === 'variable' && !payload.buyNowItem.variantId) {
+            throw new AppError('VALIDATION_ERROR', 400, 'Select a product variant to check delivery.');
+        }
         let variant = null;
         if (payload.buyNowItem.variantId) {
             variant = await ProductVariant.findOne({
@@ -635,7 +638,9 @@ const buildCheckoutContext = async (userId, payload) => {
 
     let address = null;
     let addressSnapshot = { id: null, fullName: '', postalCode: '', country: 'India', state: '' };
-    if (payload.shippingAddressId) {
+    if (previewPin) {
+        addressSnapshot = { postalCode: previewPin, country: 'India' };
+    } else if (payload.shippingAddressId) {
         const addressWhere = { id: payload.shippingAddressId };
         if (userId) {
             addressWhere.userId = userId;
@@ -1119,13 +1124,27 @@ const serializeQuote = (quote) => {
     };
 };
 
-const createQuote = async (userId, payload) => {
+const createQuote = async (userId, payload, previewPin) => {
     const checkoutSessionId = payload.checkoutSessionId || uuidv4();
     const paymentMethod = payload.paymentMethod || 'razorpay';
-    const context = await buildCheckoutContext(userId, payload);
+    const context = await buildCheckoutContext(userId, payload, previewPin);
 
     // ── Single warehouse origin for pricing and serviceability (Edge Case 2) ──
-    const settings = await getSettingMap(['shipping', 'general', 'tax']);
+    const settings = await getSettingMap(['shipping', 'general', 'tax', ...(previewPin ? ['payments'] : [])]);
+    if (previewPin) {
+        const enabled = settings['payments.codEnabled'];
+        if (context.isAllDigital || enabled === false || enabled === 'false') return { status: 'disabled' };
+        if (paymentMethod !== 'cod') {
+            const configured = settings[`payments.${paymentMethod}Enabled`];
+            if (configured === false || configured === 'false' || (configured === undefined && paymentMethod !== 'razorpay')) {
+                return { status: 'disabled' };
+            }
+        }
+        const [rules, zones] = await Promise.all([ShippingRule.findAll(), ShippingZone.findAll()]);
+        if (zones.some(zone => zone.state) || rules.some(rule => rule.conditions?.state || rule.conditions?.city)) {
+            return { status: 'unknown' };
+        }
+    }
     const fallbackProvider = await getDefaultProvider();
     const initialOrigin = await resolveDispatchOrigin(fallbackProvider, settings);
     const deliveryPincode  = String(context.addressSnapshot.postalCode || '').trim();
@@ -1177,7 +1196,7 @@ const createQuote = async (userId, payload) => {
         }
     }
 
-    const existing = await ShippingQuote.findOne({
+    const existing = previewPin ? null : await ShippingQuote.findOne({
         where: quoteWhere,
         order: [['createdAt', 'DESC']],
     });
@@ -1348,6 +1367,12 @@ const createQuote = async (userId, payload) => {
             // Edge Case 1 & 3: Tell customers delivery checking is temporarily unavailable, do not leak internal errors
             throw new AppError('SHIPPING_UNAVAILABLE', 503, 'Delivery checking is temporarily unavailable. Please retry shortly.');
         }
+    }
+
+    if (previewPin) {
+        if (!decision.serviceable) return { status: 'unavailable' };
+        if (paymentMethod !== 'cod') return { status: 'prepaid' };
+        return { status: decision.codAvailable ? 'available' : 'unknown' };
     }
 
     if (decision.serviceable && decision.shippingCost > 0) {
@@ -1770,6 +1795,16 @@ const validateQuoteForOrder = async (userId, payload) => {
 };
 
 module.exports = {
+    async previewCod({ pincode, ...buyNowItem }) {
+        const check = (paymentMethod) => createQuote(null, { buyNowItem, paymentMethod }, pincode);
+        const cod = await check('cod');
+        if (cod.status === 'available' || cod.status === 'disabled') return cod;
+        for (const method of ['razorpay', 'stripe', 'payu', 'cashfree']) {
+            const prepaid = await check(method);
+            if (prepaid.status === 'prepaid' || prepaid.status === 'unknown') return prepaid;
+        }
+        return cod;
+    },
     applyStorewidePincodeCoverage,
     computePackageDimensions,
     computeChargeableWeight,

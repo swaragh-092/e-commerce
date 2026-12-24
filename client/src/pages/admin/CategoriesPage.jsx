@@ -265,7 +265,7 @@ const CategoryProductsLink = ({ categoryId, showCount = false }) => {
     );
 };
 
-const CategoryDetailsPanel = ({ categoryId, categories, onEdit, onDelete, onAddChild, onNavigateNode, onManageAttributes, canManageCategories, canManageAttributes }) => {
+const CategoryDetailsPanel = ({ categoryId, categories, onEdit, onDelete, onAddChild, onNavigateNode, onManageAttributes, canManageCategories, canManageAttributes, canManageTrustCards }) => {
     const selectedPath = useMemo(() => getBreadcrumbPath(categories, categoryId) || [], [categories, categoryId]);
     const selectedCatNode = useMemo(() => {
         let found = null;
@@ -339,6 +339,7 @@ const CategoryDetailsPanel = ({ categoryId, categories, onEdit, onDelete, onAddC
                     <Button variant="outlined" startIcon={<SettingsIcon />} onClick={() => onManageAttributes(selectedCatNode)} disabled={!canManageAttributes}>Attributes</Button>
                     <CategoryProductsLink key={selectedCatNode.id} categoryId={selectedCatNode.id} showCount />
                     <Button variant="outlined" startIcon={<EditIcon />} onClick={() => onEdit(selectedCatNode)} disabled={!canManageCategories}>Edit</Button>
+                    {canManageTrustCards && <Button component={RouterLink} to={`/admin/trust-cards?category=${selectedCatNode.id}`}>Trust cards</Button>}
                     <Button variant="outlined" color="error" startIcon={<DeleteIcon />} onClick={() => onDelete(selectedCatNode.id)} disabled={!canManageCategories}>Delete</Button>
                 </Stack>
             </Box>
@@ -916,6 +917,7 @@ const CategoriesPage = () => {
                                 onManageAttributes={handleOpenAttributes}
                                 canManageCategories={canManageCategories}
                                 canManageAttributes={canManageCategoryAttributes}
+                                canManageTrustCards={canManageCategories && hasPermission(PERMISSIONS.PRODUCTS_UPDATE)}
                             />
                         </Paper>
                         

@@ -935,6 +935,7 @@ const ProductEditPage = () => {
                 <Typography variant="h5" component="h1" fontWeight={700} sx={{ fontSize: { xs: '1.125rem', sm: '1.375rem' }, lineHeight: 1.25, overflowWrap: 'anywhere' }}>
                   {isNew ? 'Create Product' : (formData.name || 'Untitled Product')}
                 </Typography>
+                {!isNew && <Button component={Link} to={`/admin/trust-cards?product=${id}`}>Trust cards</Button>}
                 <Chip
                   size="small"
                   label={PRODUCT_STOREFRONT_STATE_LABELS[storefrontState].toUpperCase()}

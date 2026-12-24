@@ -1,3 +1,4 @@
+import ProductTrustCards from '../../components/storefront/ProductTrustCards';
 import ReactThemeView, { getThemeConfig } from '../../storefront/themes/ReactThemeView';
 import { getReactTheme } from '../../storefront/themes/registry';
 import { StorefrontTemplate } from '../../components/storefront/TemplateBlocks';
@@ -70,6 +71,7 @@ const ProductDetailPage = () => {
     const { settings } = useSettings();
     const storeName = getStoreName(settings);
     const checkoutEnabled = useFeatureVisible('checkout', 'storefront');
+    const shippingEnabled = useFeatureVisible('shipping', 'storefront');
     const cartEnabled = useFeatureVisible('cart', 'storefront');
     const pricingEnabled = useFeatureVisible('pricing', 'storefront');
     const showPricePreference = useFeature('showPrice');
@@ -390,21 +392,11 @@ const ProductDetailPage = () => {
         </Box>
     );
 
-    const purchaseTrustBadges = showProductTrustBadges && <>
-        <Divider sx={{ my: 2 }} />
-        <Box sx={{ display: 'grid', gap: 1 }}>
-            {[
-                ...(!isDigitalDownload ? [['Delivery', 'Fast dispatch after confirmation']] : []),
-                ['Payment', 'Secure transaction'],
-                ['Support', 'Order updates available'],
-            ].map(([label, value]) => (
-                <Box key={label} sx={{ display: 'grid', gridTemplateColumns: '82px 1fr', gap: 1 }}>
-                    <Typography variant="caption" color="text.secondary">{label}</Typography>
-                    <Typography variant="caption" fontWeight={700}>{value}</Typography>
-                </Box>
-            ))}
-        </Box>
-    </>;
+    const purchaseTrustBadges = showProductTrustBadges && !designerPreview && (
+        <ProductTrustCards key={product.id} productId={product.id} variantId={selectedVariant?.id} quantity={qty}
+            showCod={cartEnabled && shippingEnabled && !isDigitalDownload && product.requiresShipping !== false
+                && ![false, 'false'].includes(settings?.payments?.codEnabled)} />
+    );
 
     const renderProductBlocks = (placement) => productSections
         .filter((section) => section.type === 'product-info' && section.enabled !== false)
