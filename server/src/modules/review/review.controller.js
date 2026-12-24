@@ -67,10 +67,20 @@ const getMyReview = async (req, res, next) => {
   }
 };
 
+const removeMyReview = async (req, res, next) => {
+  try {
+    const rating = await ReviewService.remove(req.params.id, req.user.id, { ownerSlug: req.params.slug });
+    return success(res, rating, 'Review deleted successfully');
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   create,
   list,
   moderate,
   remove,
   getMyReview,
+  removeMyReview,
 };

@@ -15,7 +15,7 @@ export const getNavigationFeature = (url, origin = globalThis.location?.origin |
     if (/^\/p(?:\/|$)/.test(path)) return 'pages';
     if (/^\/brands(?:\/|$)/.test(path)) return 'brands';
     if (/^\/(?:blogs|resources)(?:\/|$)/.test(path) || /\/blog(?:-details)?\.html$/.test(path)) return 'blogs';
-    if (/^\/gallery(?:\/|$)/.test(path) || /\/gallery\.html$/.test(path)) return 'gallery';
+    if (/^\/gallery(?:\/|$)/.test(path) || /\/gallery(?:-detail)?\.html$/.test(path)) return 'gallery';
   } catch { /* Keep unrelated custom links; URL validation is handled by the menu editor. */ }
   return null;
 };

@@ -20,6 +20,11 @@ export const reviewService = {
     return response.data.data;
   },
 
+  removeMine: async (slug, id, options) => {
+    const response = await api.delete(`${reviewsPath(slug)}/mine/${encodeURIComponent(id)}`, options);
+    return response.data.data;
+  },
+
   create: async (slug, reviewData) => {
     const response = await api.post(`/products/${slug}/reviews`, reviewData);
     return response.data.data;

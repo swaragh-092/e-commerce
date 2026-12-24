@@ -23,10 +23,12 @@ const refreshProductRating = async (productId, transaction) => {
     raw: true,
     transaction,
   });
-  await Product.update({
+  const rating = {
     avgRating: avgRating === null ? null : Number(Number(avgRating).toFixed(2)),
     reviewCount: Number(reviewCount),
-  }, { where: { id: productId }, transaction });
+  };
+  await Product.update(rating, { where: { id: productId }, transaction });
+  return rating;
 };
 
 const findPublicProduct = async (slug, transaction) => {
@@ -302,20 +304,26 @@ const moderate = async (id, status, adminId) => {
   return Review.findByPk(id);
 };
 
-const remove = async (id, adminId) => {
-  await sequelize.transaction(async (t) => {
-    const review = await Review.findByPk(id, { transaction: t, lock: true });
+const remove = async (id, actorId, { ownerSlug } = {}) => {
+  const rating = await sequelize.transaction(async (t) => {
+    const review = ownerSlug === undefined
+      ? await Review.findByPk(id, { transaction: t, lock: true })
+      : await Review.findOne({
+        where: { id, userId: actorId, productId: (await findPublicProduct(ownerSlug, t)).id },
+        transaction: t,
+        lock: true,
+      });
     if (!review) throw new AppError('NOT_FOUND', 404, 'Review not found');
 
     await review.destroy({ transaction: t });
-    if (review.status === 'approved') await refreshProductRating(review.productId, t);
+    return review.status === 'approved' ? refreshProductRating(review.productId, t) : null;
   });
 
   // Audit log outside transaction
   try {
     if (AuditService && AuditService.log) {
       await AuditService.log({
-        userId: adminId,
+        userId: actorId,
         action: ACTIONS.DELETE,
         entity: ENTITIES.REVIEW,
         entityId: id
@@ -323,7 +331,7 @@ const remove = async (id, adminId) => {
     }
   } catch (err) {
     logger.error('Review delete audit log failed', {
-      userId: adminId,
+      userId: actorId,
       action: ACTIONS.DELETE,
       entity: ENTITIES.REVIEW,
       entityId: id,
@@ -331,6 +339,7 @@ const remove = async (id, adminId) => {
       stack: err.stack
     });
   }
+  return rating;
 };
 
 const getUserReviewForProduct = async (userId, slug) => {
