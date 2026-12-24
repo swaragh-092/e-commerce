@@ -977,6 +977,7 @@ const ProductsManagePage = () => {
       >
         <Box>
           <Typography variant="h5" component="h1" fontWeight={700}>Products</Typography>
+          {canUpdateProducts && <Button component={Link} to="/admin/trust-cards">Review trust card assignments</Button>}
           <Typography role="status" variant="body2" color="text.secondary">
             {loading ? 'Loading products…' : `${total} ${total === 1 ? 'product' : 'products'} ${hasActiveFilters ? 'found' : 'total'}`}
           </Typography>

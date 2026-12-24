@@ -13,6 +13,7 @@ const GiftCardsPage = lazy(() => import('../pages/admin/GiftCardsPage'));
 const AdminLoginPage = lazy(() => import('../pages/admin/AdminLoginPage'));
 const DashboardPage = lazy(() => import('../pages/admin/DashboardPage'));
 const ProductsManagePage = lazy(() => import('../pages/admin/ProductsManagePage'));
+const TrustCardsPage = lazy(() => import('../pages/admin/TrustCardsPage'));
 const ProductEditPage = lazy(() => import('../pages/admin/ProductEditPage'));
 const CategoriesPage = lazy(() => import('../pages/admin/CategoriesPage'));
 const OrdersManagePage = lazy(() => import('../pages/admin/OrdersManagePage'));
@@ -129,6 +130,7 @@ export const adminRoutes = (
         </Route>
         <Route element={<ProtectedRoute permission={PERMISSIONS.PRODUCTS_UPDATE} />}>
           <Route path="products/:id/edit" element={<ProductEditPage />} />
+          <Route path="trust-cards" element={<TrustCardsPage />} />
         </Route>
         <Route element={<ProtectedRoute permission={PERMISSIONS.CATEGORIES_READ} />}>
           <Route path="categories" element={<CategoriesPage />} />
