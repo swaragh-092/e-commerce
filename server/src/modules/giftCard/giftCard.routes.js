@@ -13,6 +13,7 @@ const { PERMISSIONS } = require('../../config/permissions');
 const { featureGate } = require('../../middleware/featureGate.middleware');
 const AppError = require('../../utils/AppError');
 const service = require('./giftCard.service');
+const designs = require('../../../../shared/gift-cards/designs.json');
 
 const limit = createLimiter(15, 30, 'Too many gift card requests. Try again later.', { prefix: 'gift-cards' });
 const { isGuestSessionId } = require('../../utils/guestSession');
@@ -53,6 +54,7 @@ router.post('/admin/issue', ...admin(PERMISSIONS.GIFT_CARDS_ISSUE), featureGate(
 router.get('/policy', endpoint(() => service.getPolicy()));
 router.post('/purchases', limit, featureGate('payments'), featureGate('giftCards'), validate(Joi.object({
     amount: amount.required(), buyerEmail: email.required(), recipientEmail: email.required(),
+    design: Joi.string().valid(...Object.keys(designs)).default('classic'),
     senderName: Joi.string().trim().max(100).allow('').default(''),
     message: Joi.string().trim().max(500).allow('').default(''),
     expectedValidityDays: Joi.number().integer().allow(null).required(),

@@ -33,6 +33,7 @@ async function run() {
     const confirmed = await gifts.purchaseStatus(id, token);
     assert.equal(confirmed.payment, 'confirmed');
     assert.equal(confirmed.amount, 100000);
+    assert.equal(confirmed.design, 'classic');
     assert.equal(confirmed.canChangeRecipient, false);
     assert.equal((await gifts.purchaseStatus(id, receiptToken)).canChangeRecipient, true);
     const card = await gifts.one('SELECT id, code_cipher FROM gift_cards WHERE purchase_id = $id', { id });
@@ -45,8 +46,12 @@ async function run() {
     email.send = async (payload) => { delivered.push(payload); };
     await Promise.all([gifts.deliverOne(), gifts.deliverOne()]);
     assert.equal(delivered.length, 2);
-    assert.ok(delivered.some((message) => message.to === 'new@example.org' && message.text.includes(code)));
-    assert.ok(delivered.some((message) => message.to === 'buyer@example.org' && !message.text.includes(code)));
+    const recipient = delivered.find(message => message.to === 'new@example.org');
+    const receipt = delivered.find(message => message.to === 'buyer@example.org');
+    assert.ok(recipient.text.includes(code) && recipient.html.includes(code));
+    assert.ok(recipient.inlineJpeg.length && recipient.html.includes('cid:card@store'));
+    assert.ok(!recipient.html.includes(receiptToken) && !recipient.text.includes(receiptToken));
+    assert.ok(!receipt.text.includes(code) && !receipt.html && !receipt.inlineJpeg);
     assert.equal((await gifts.purchaseStatus(id, receiptToken)).canChangeRecipient, false);
     await gifts.recordBounce(delivered.find(message => message.to === 'new@example.org').messageId);
     const delayedBounce = await gifts.purchaseStatus(id, receiptToken);
@@ -97,8 +102,9 @@ async function run() {
     const scheduled = randomUUID();
     const scheduledPayment = { ...payment, id: 'pay_' + scheduled, order_id: 'order_' + scheduled };
     await gifts.query(`INSERT INTO gift_card_purchases
-        (id, token_digest, buyer_email, recipient_email, sender_name, message, amount, due_at, provider_order)
-        VALUES ($id, $token, 'buyer@example.org', 'scheduled@example.org', '', '', 100000, now() + interval '1 day', $provider)`,
+        (id, token_digest, buyer_email, recipient_email, sender_name, message, amount, due_at, provider_order, design)
+        VALUES ($id, $token, 'buyer@example.org', 'scheduled@example.org', 'A & B', '<b>Cheers</b>', 100000,
+            now() + interval '1 day', $provider, 'birthday')`,
     { id: scheduled, token: gifts.digest('gift-purchase', token), provider: scheduledPayment.order_id });
     await gifts.capture(scheduled, scheduledPayment);
     await gifts.deliverOne();
@@ -113,6 +119,11 @@ async function run() {
     await gifts.deliverOne();
     assert.equal((await gifts.purchaseStatus(scheduled, token)).delivery, 'sent');
     assert.equal(delivered.at(-1).to, 'fixed@example.org');
+    assert.match(delivered.at(-1).html, /Happy<br>Birthday/);
+    assert.match(delivered.at(-1).html, /A &amp; B/);
+    assert.match(delivered.at(-1).html, /&lt;b&gt;Cheers/);
+    assert.match(delivered.at(-1).text, /Happy Birthday/);
+    assert.ok(!recipient.inlineJpeg.equals(delivered.at(-1).inlineJpeg));
     const { Setting, User, AuditLog } = require('../../src/modules');
     await Setting.upsert({ group: 'general', key: 'currency', value: 'INR' });
     await Setting.upsert({ group: 'payments', key: 'razorpayEnabled', value: false });
@@ -132,6 +143,12 @@ async function run() {
     assert.equal(available.enabled, true);
     assert.ok(gifts.deliveryDate(available.minDeliveryDate));
     assert.ok(gifts.deliveryDate(available.maxDeliveryDate));
+    payments.getRazorpayClient = async () => ({ orders: { create: async () => ({ id: 'order_designed' }) } });
+    const designed = await gifts.purchase({
+        amount: 850, design: 'thanks', expectedValidityDays: available.validity_days,
+        recipientEmail: 'friend@example.org', buyerEmail: 'buyer@example.org', senderName: 'Ria', message: 'Enjoy!',
+    });
+    assert.equal((await gifts.purchaseStatus(designed.id, designed.token)).design, 'thanks');
     await gifts.query('UPDATE gift_card_policy SET enabled = false');
     const staff = await User.create({ email: randomUUID() + '@example.test', password: randomUUID(), role: 'admin' });
     const manual = {

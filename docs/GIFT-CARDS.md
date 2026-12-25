@@ -12,7 +12,15 @@ The store must be in E-commerce mode. Catalog mode disables checkout and the gif
 | Issue a card as staff | Digital Gift Cards enabled in Platform Features and the Issue gift cards permission |
 | Redeem an existing card | Valid code with spendable funds. Fully covered orders settle immediately. A remaining amount requires Razorpay enabled with credentials. |
 
-The purchase form sends whole rupees. Balance, purchase status and payment amounts are in paise. The order total stays in rupees and includes the portion reserved or paid with the gift card. If a split payment is interrupted, use the same order's payment page to resume. The purchase receipt link allows recipient changes only before the first successful email handoff. A later bounce needs staff assistance.
+## Buying a gift card
+
+1. Open **Gift cards** in the storefront footer. Choose a design, a preset or custom amount within the store limits, and **Someone else** or **Myself**.
+2. Select **Continue to delivery**. A signed-in buyer's account email receives the receipt. Guests and phone-only accounts supply a receipt email. **Myself** sends both emails to that address. For another recipient, enter their email and optionally edit the sender name and add a note. Choose delivery after payment or schedule a date.
+3. Select **Review gift** to check the preview, recipient, receipt address and timing. Any completed step can be edited before payment. After payment, the receipt link allows recipient changes until the first successful email handoff. A later bounce needs staff assistance.
+
+The purchase API accepts whole rupees. Balance, purchase status and payment amounts are in paise. The order total stays in rupees and includes the portion reserved or paid with the gift card. If a split payment is interrupted, use the same order's payment page to resume.
+
+Run migration `20261225120000-add-gift-card-design.js` before deploying the updated API and delivery worker. Each purchase stores a design key from `shared/gift-cards/designs.json`. The storefront and recipient email use the matching JPEG from that directory. Older purchases and staff-issued cards default to Classic. The greeting, amount, note, code and expiry also appear in plain text for mail clients without image support.
 
 ## Staging through launch
 

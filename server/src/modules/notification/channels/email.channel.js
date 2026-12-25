@@ -106,10 +106,11 @@ const createTransporter = async (sensitive = false) => {
  * @param {string} payload.subject     - Compiled subject line
  * @param {string} payload.html        - Compiled HTML body
  * @param {string} payload.text        - Compiled plain-text body
+ * @param {Buffer} [payload.inlineJpeg] - Embedded artwork referenced as cid:card@store
  * @param {Object} [payload.headers]   - Optional extra headers (e.g. List-Unsubscribe)
  * @returns {Promise<boolean>}
  */
-const send = async ({ to, subject, html, text, headers, sensitive = false, messageId }) => {
+const send = async ({ to, subject, html, text, headers, sensitive = false, messageId, inlineJpeg }) => {
     if (process.env.NODE_ENV === 'test') {
         // Skip actual delivery in test environments — log only
         logger.debug(`[email.channel] TEST MODE — skipping send to ${to}`);
@@ -149,6 +150,9 @@ const send = async ({ to, subject, html, text, headers, sensitive = false, messa
             subject,
             text,
             html,
+            ...(Buffer.isBuffer(inlineJpeg) ? { attachments: [{
+                filename: 'gift-card.jpg', content: inlineJpeg, contentType: 'image/jpeg', cid: 'card@store',
+            }] } : {}),
             ...(messageId ? { messageId } : {}),
             ...(headers && typeof headers === 'object' ? { headers } : {}),
         });

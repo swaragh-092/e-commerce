@@ -98,9 +98,9 @@ async function purchase(input) {
         throw new AppError('GIFT_CARD_UNAVAILABLE', 503, 'Gift card payments are unavailable.');
     }
     await query(`INSERT INTO gift_card_purchases
-        (id, token_digest, buyer_email, recipient_email, sender_name, message, amount, due_at, validity_days)
-        VALUES ($id, $token, $buyerEmail, $recipientEmail, $senderName, $message, $amount, $due, $validity)`,
-    { ...input, id, token: digest('gift-purchase', token), amount, due, validity: settings.validity_days });
+        (id, token_digest, buyer_email, recipient_email, sender_name, message, amount, due_at, validity_days, design)
+        VALUES ($id, $token, $buyerEmail, $recipientEmail, $senderName, $message, $amount, $due, $validity, $design)`,
+    { design: 'classic', ...input, id, token: digest('gift-purchase', token), amount, due, validity: settings.validity_days });
     const order = await gateway.orders.create({ amount, currency: 'INR', receipt: id, notes: { giftCardPurchaseId: id } });
     await query('UPDATE gift_card_purchases SET provider_order = $order WHERE id = $id', { order: order.id, id });
     return { id, token, providerOrder: order.id, amount, keyId };
@@ -193,12 +193,13 @@ async function capture(id, payment) {
 
 async function purchaseStatus(id, token) {
     const verified = validBuyerToken(id, token);
-    const status = await one(`SELECT p.amount, p.captured_at, p.failed_at, p.refund_status, p.provider_order, p.due_at, d.status AS delivery_status, d.sent_at
+    const status = await one(`SELECT p.amount, p.design, p.captured_at, p.failed_at, p.refund_status, p.provider_order, p.due_at, d.status AS delivery_status, d.sent_at
         FROM gift_card_purchases p LEFT JOIN gift_card_deliveries d ON d.purchase_id = p.id AND d.kind = 'recipient'
         WHERE p.id = $id AND (p.token_digest = $token OR $verified)`, { id, token: digest('gift-purchase', token), verified });
     if (!status) throw new AppError('NOT_FOUND', 404, 'Gift card purchase not found.');
     return { payment: status.captured_at ? 'confirmed' : status.provider_order && !status.failed_at ? 'pending' : 'failed',
-        amount: status.amount, canChangeRecipient: verified && Boolean(status.delivery_status) && !status.sent_at && !status.refund_status,
+        amount: status.amount, design: status.design,
+        canChangeRecipient: verified && Boolean(status.delivery_status) && !status.sent_at && !status.refund_status,
         recipientSent: Boolean(status.sent_at),
         refund: status.refund_status, delivery: status.delivery_status, dueAt: status.due_at };
 }
@@ -394,10 +395,9 @@ async function deliverOne() {
             await email.send({
                 to: recipient ? record.recipient_email : record.buyer_email,
                 subject: recipient ? 'Your digital gift card' : 'Digital gift card purchase confirmed',
-                text: recipient
-                    ? [record.sender_name ? 'From ' + record.sender_name : '', record.message, value,
-                        'Gift card code: ' + decrypt(record.code_cipher), expiry, 'Enter this code in the gift card field at checkout. ' + baseUrl + '/checkout'].filter(Boolean).join('\n\n')
-                    : 'Your gift card purchase of ' + value + ' has been confirmed. Track delivery or correct the recipient email: ' + statusLink,
+                ...recipient
+                    ? await require('./giftCardEmail')({ record, code: decrypt(record.code_cipher), value, expiry, baseUrl })
+                    : { text: 'Your gift card purchase of ' + value + ' has been confirmed. Track delivery or correct the recipient email: ' + statusLink },
                 sensitive: true,
                 messageId: '<' + messageId + '>',
             });

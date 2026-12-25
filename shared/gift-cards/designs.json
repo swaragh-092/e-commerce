@@ -1,0 +1,6 @@
+{
+  "classic":   { "name": "Classic",   "greeting": "Just for\nyou",      "background": "#04434a", "ink": "#fff3d7" },
+  "birthday":  { "name": "Birthday",  "greeting": "Happy\nBirthday",   "background": "#fcd8cd", "ink": "#822642" },
+  "thanks":    { "name": "Thank you", "greeting": "Thank\nyou",        "background": "#c7e6d9", "ink": "#10483c" },
+  "celebrate": { "name": "Celebrate", "greeting": "Time to\ncelebrate", "background": "#241648", "ink": "#ffe7ae" }
+}
