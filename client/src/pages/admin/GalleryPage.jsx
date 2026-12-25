@@ -250,14 +250,20 @@ const GalleryPage = () => {
           </Card>
           {selected && <Card variant="outlined" sx={{ p: { xs: 2, md: 3 }, minWidth: 0 }}>
             <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2} sx={{ mb: 2 }}>
-              <Box><Typography variant="h6" fontWeight={700}>{selected.title}</Typography><Typography color="text.secondary">{selected.description || `Public album: ${selected.slug}`}</Typography></Box>
+              <Typography variant="h6" fontWeight={700} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>{selected.title}</Typography>
               <Stack direction="row" spacing={1} alignItems="center">
                 <Chip label={selected.isActive ? 'Public' : 'Hidden'} color={selected.isActive ? 'success' : 'default'} size="small" />
                 {canManage && <IconButton aria-label="Edit gallery" disabled={busy} onClick={openEdit}><EditOutlinedIcon /></IconButton>}
                 {canDelete && <IconButton aria-label="Delete gallery" color="error" disabled={busy} onClick={deleteGallery}><DeleteOutlineIcon /></IconButton>}
               </Stack>
             </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Public URL: /demo-orbis-seeds-v1-html/gallery-detail.html?album={selected.slug}</Typography>
+            {selected.description && (
+              <Typography key={selected.id} color="text.secondary" tabIndex={0}
+                sx={{ maxHeight: '9em', overflowY: 'auto', overflowWrap: 'anywhere', whiteSpace: 'pre-line', mb: 2 }}>
+                {selected.description}
+              </Typography>
+            )}
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2, overflowWrap: 'anywhere' }}>Public URL: /demo-orbis-seeds-v1-html/gallery-detail.html?album={selected.slug}</Typography>
             <Box sx={{ mb: 3 }}>
               <Typography fontWeight={700} sx={{ mb: 1 }}>Gallery cover photo</Typography>
               {cover?.url && <Box sx={{ width: 180, mb: 1 }}><GalleryThumbnail src={getMediaUrl(cover.url)} alt="Gallery cover preview" height={120} /></Box>}

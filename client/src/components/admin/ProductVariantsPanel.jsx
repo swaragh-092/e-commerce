@@ -105,7 +105,7 @@ const VariantsPanel = ({
       setProductAttributes(attrRows);
       setVariants(varData.map((variant) => ({
         ...variant,
-        mediaId: variant.mediaId || variant.media_id, // Handle both cases
+        mediaId: variant.mediaId || variant.media_id || variant.media?.id,
         images: Array.isArray(variant.images) ? variant.images : [],
         price: variant.price ?? product?.effectivePrice ?? product?.price ?? 0,
         stockQty: variant.stockQty ?? 0,
@@ -457,6 +457,11 @@ const VariantsPanel = ({
                     >
                       <Box sx={{ minWidth: 0, flex: 1, py: 0.5 }}>
                         <Typography variant="body2" fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>{getVariantOptionLabel(variant) || 'Variant SKU'}</Typography>
+                        <Box>
+                          {variant.images?.length || variant.mediaId
+                            ? <Chip size="small" color="success" label="Image Added" />
+                            : <Chip size="small" variant="outlined" label="Image Not Added" />}
+                        </Box>
                         <Typography variant="caption" color="text.secondary">{pricingEnabled ? `MRP: ${Number(variant.price || 0).toLocaleString()} · ` : ''}{downloadEnabled ? 'Digital download · ' : <>On hand: {variant.stockQty || 0} · Reserved: {variant.reservedQty || 0} · Available: {variant.isActive === false ? 0 : Math.max(Number(variant.stockQty || 0) - Number(variant.reservedQty || 0), 0)} · </>}{variant.isActive === false ? 'Disabled' : 'Active'}{variant._dirty ? ' · Unsaved' : ''}</Typography>
                       </Box>
                       <IconButton
