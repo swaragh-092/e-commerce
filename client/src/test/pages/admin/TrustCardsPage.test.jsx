@@ -33,3 +33,14 @@ it('updates the library from the save response without a follow-up read', async 
     expect(screen.getByText('Updated Returns')).toBeTruthy();
     expect(api.get.mock.calls.filter(([path]) => path.endsWith('/library'))).toHaveLength(1);
 });
+it('normalizes a new policy group before saving', async () => {
+    api.get.mockResolvedValue({ data: { data: [] } });
+    api.put.mockResolvedValue({ data: { data: { id: '2', title: 'Test', policy_group: 'test' } } });
+    render(<MemoryRouter><Page /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create card' }));
+    for (const label of [/^Title/, /^Policy group/, /^Details/]) {
+        fireEvent.change(screen.getByLabelText(label), { target: { value: 'Test' } });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ policy_group: 'test' })));
+});

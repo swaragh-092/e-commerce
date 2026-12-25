@@ -204,6 +204,11 @@ export default function TrustCardsPage() {
         setLinkError('');
         setMessage(null);
         const { id, isNew, usage, ...body } = draft;
+        if (isNew) body.policy_group = body.policy_group.trim().toLowerCase().replace(/\s+/g, '-');
+        if (!/^[a-z][a-z0-9-]{0,59}$/.test(body.policy_group)) {
+            setMessage({ severity: 'error', text: 'Policy group must start with a letter and use up to 60 English letters, digits or hyphens.' });
+            return;
+        }
         setSaving(true);
         try {
             const { data } = await api.put(`${base}/library/${id}`, { ...body, link: link || null });
@@ -215,7 +220,9 @@ export default function TrustCardsPage() {
         } catch (error) {
             const detail = error.response?.data?.error?.details?.find(item => item.field === 'link');
             if (detail) setLinkError(detail.message);
-            else report(error);
+            else if (error.response?.data?.error?.details?.[0]?.message) {
+                setMessage({ severity: 'error', text: error.response.data.error.details[0].message });
+            } else report(error);
         } finally {
             setSaving(false);
         }
@@ -265,9 +272,9 @@ export default function TrustCardsPage() {
                             id={field === 'link' ? 'trust-card-policy-link' : undefined}
                             autoComplete={field === 'link' ? 'off' : undefined}
                             error={field === 'link' && Boolean(linkError)}
-                            helperText={field === 'link' ? linkError || linkHint : field === 'policy_group' ? 'Use the same key for alternatives, such as returns.' : undefined}
+                            helperText={field === 'link' ? linkError || linkHint : field === 'policy_group' ? 'Use the same group for alternatives. For example, Free Returns becomes free-returns.' : undefined}
                             value={draft[field] || ''} required={field !== 'link'} disabled={field === 'policy_group' && !draft.isNew}
-                            multiline={field === 'details'} minRows={field === 'details' ? 3 : undefined} onChange={event => {
+                            maxRows={field === 'details' ? 6 : undefined} multiline={field === 'details'} minRows={field === 'details' ? 3 : undefined} onChange={event => {
                                 if (field === 'link') setLinkError('');
                                 setDraft({ ...draft, [field]: event.target.value });
                             }} />

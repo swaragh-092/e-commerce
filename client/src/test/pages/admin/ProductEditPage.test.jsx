@@ -73,6 +73,20 @@ describe('product editor section navigation', () => {
     expect(screen.queryByText(/Save Product to apply media changes/)).not.toBeInTheDocument();
   });
 
+  it('removes selected shared photos and keeps the others', async () => {
+    const images = ['a', 'b', 'c'].map(id => ({ id, url: '/uploads/' + id + '.jpg' }));
+    getProductById.mockResolvedValue({ data: { ...product, images } });
+    updateProduct.mockResolvedValue({ data: { ...product, images: [images[1]] } });
+    mount();
+    await loaded();
+    fireEvent.click(screen.getByLabelText('Select all images'));
+    fireEvent.click(screen.getByLabelText('Select product image 2'));
+    fireEvent.click(screen.getByText('Remove selected (2)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Product' }));
+    await waitFor(() => expect(updateProduct).toHaveBeenCalled());
+    expect(updateProduct.mock.calls[0][1].images.map(image => image.url)).toEqual([images[1].url]);
+  });
+
   it('leaves saved images out of a details-only update', async () => {
     getProductById.mockResolvedValue({ data: { ...product, images: [{ url: '/uploads/product.jpg' }] } });
     mount();

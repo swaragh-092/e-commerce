@@ -7,7 +7,7 @@ import {
   Chip, Tooltip, Divider, Stack, MenuItem, CardMedia, Grid,
   List, ListItemButton, ListItemText, ListItemIcon, Collapse,
   Breadcrumbs, Link, ToggleButtonGroup, ToggleButton,
-  Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TablePagination,
   Popover, InputAdornment
 } from '@mui/material';
 import {
@@ -290,7 +290,7 @@ const CategoryDetailsPanel = ({ categoryId, categories, onEdit, onDelete, onAddC
     }
 
     return (
-        <Box sx={{ p: { xs: 2, md: 4 }, height: '100%', display: 'flex', flexDirection: 'column' }}>
+        <Box sx={{ p: { xs: 2, md: 3 } }}>
             <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />} sx={{ mb: 3 }}>
                 {selectedPath.map((crumb, idx) => (
                     idx === selectedPath.length - 1 ? (
@@ -311,8 +311,8 @@ const CategoryDetailsPanel = ({ categoryId, categories, onEdit, onDelete, onAddC
                 ))}
             </Breadcrumbs>
 
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 4, flexWrap: 'wrap', gap: 2 }}>
-                <Box sx={{ display: 'flex', gap: 3, alignItems: 'center', flex: '1 1 260px', minWidth: 0 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', mb: 2, gap: 2 }}>
+                <Box sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', flexWrap: 'wrap', '& > :last-child': { flex: '1 1 240px' } }}>
                     <Box sx={{ width: 80, height: 80, borderRadius: 2, overflow: 'hidden', flexShrink: 0, border: '1px solid', borderColor: 'divider' }}>
                         <img
                             src={selectedCatNode.image ? getMediaUrl(selectedCatNode.image) : PLACEHOLDER_CATEGORY}
@@ -329,13 +329,13 @@ const CategoryDetailsPanel = ({ categoryId, categories, onEdit, onDelete, onAddC
                     <Box sx={{ minWidth: 0 }}>
                         <Typography variant="h4" fontWeight={700} gutterBottom sx={{ overflowWrap: 'anywhere' }}>{selectedCatNode.name}</Typography>
                         {selectedCatNode.description && (
-                            <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 600 }}>
+                            <Typography variant="body1" color="text.secondary" tabIndex={0} sx={{ maxHeight: 120, overflowY: 'auto', overflowWrap: 'anywhere' }}>
                                 {selectedCatNode.description}
                             </Typography>
                         )}
                     </Box>
                 </Box>
-                <Stack direction="row" spacing={1} sx={{ flexShrink: 0, flexWrap: { xs: 'wrap', lg: 'nowrap' }, '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
                     <Button variant="outlined" startIcon={<SettingsIcon />} onClick={() => onManageAttributes(selectedCatNode)} disabled={!canManageAttributes}>Attributes</Button>
                     <CategoryProductsLink key={selectedCatNode.id} categoryId={selectedCatNode.id} showCount />
                     <Button variant="outlined" startIcon={<EditIcon />} onClick={() => onEdit(selectedCatNode)} disabled={!canManageCategories}>Edit</Button>
@@ -346,14 +346,14 @@ const CategoryDetailsPanel = ({ categoryId, categories, onEdit, onDelete, onAddC
 
             <Divider sx={{ mb: 4 }} />
 
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 2 }}>
                 <Typography variant="h6" fontWeight={600}>Subcategories ({selectedCatNode.children?.length || 0})</Typography>
                 <Button variant="contained" size="small" startIcon={<AddIcon />} onClick={() => onAddChild(selectedCatNode)} disabled={!canManageCategories}>
                     Add Subcategory
                 </Button>
             </Box>
 
-            <Box sx={{ flexGrow: 1, overflow: 'auto' }}>
+            <Box sx={{ minWidth: 0 }}>
                 {!selectedCatNode.children || selectedCatNode.children.length === 0 ? (
                     <Paper variant="outlined" sx={{ p: 6, textAlign: 'center', color: 'text.secondary', bgcolor: 'background.default' }}>
                         <SubdirectoryArrowRightIcon sx={{ fontSize: 48, mb: 2, opacity: 0.3 }} />
@@ -425,8 +425,19 @@ const CategoryDetailsPanel = ({ categoryId, categories, onEdit, onDelete, onAddC
 
 // --- CategoryFlatView Component ---
 const CategoryFlatView = ({ flatCategories, onEdit, onDelete, onAddChild, canManageCategories }) => {
+    const [query, setQuery] = useState('');
+    const [page, setPage] = useState(0);
+    const [limit, setLimit] = useState(10);
+    const term = query.trim().toLowerCase();
+    const matches = flatCategories.filter(cat => cat.path.map(p => p.name).join(' > ').toLowerCase().includes(term));
+    const current = Math.min(page, Math.max(0, Math.ceil(matches.length / limit) - 1));
+    const start = current * limit;
+
     return (
-        <TableContainer component={Paper} variant="outlined">
+      <Stack spacing={2} sx={{ height: '100%' }}>
+        <TextField size="small" label="Search categories by name or path" value={query}
+            onChange={event => { setQuery(event.target.value); setPage(0); }} />
+        <TableContainer component={Paper} sx={{ minHeight: 0, flex: 1 }} variant="outlined">
             <Table>
                 <TableHead sx={{ bgcolor: 'action.hover' }}>
                     <TableRow>
@@ -436,15 +447,15 @@ const CategoryFlatView = ({ flatCategories, onEdit, onDelete, onAddChild, canMan
                     </TableRow>
                 </TableHead>
                 <TableBody>
-                    {flatCategories.length === 0 && (
+                    {matches.length === 0 && (
                         <TableRow>
                             <TableCell colSpan={3} align="center" sx={{ py: 6, color: 'text.secondary' }}>
                                 <FolderOpenIcon sx={{ fontSize: 48, mb: 1, opacity: 0.3 }} />
-                                <Typography>No categories yet.</Typography>
+                                <Typography>{term ? 'No matching categories.' : 'No categories yet.'}</Typography>
                             </TableCell>
                         </TableRow>
                     )}
-                    {flatCategories.map(cat => {
+                    {matches.slice(start, start + limit).map(cat => {
                         const pathStr = cat.path.map(p => p.name).join(' > ');
                         return (
                             <TableRow key={cat.id} hover>
@@ -495,6 +506,11 @@ const CategoryFlatView = ({ flatCategories, onEdit, onDelete, onAddChild, canMan
                 </TableBody>
             </Table>
         </TableContainer>
+        <TablePagination component="div" count={matches.length} page={current} rowsPerPage={limit}
+            rowsPerPageOptions={[10, 25, 50]} onPageChange={(_, next) => setPage(next)}
+            onRowsPerPageChange={event => { setLimit(Number(event.target.value)); setPage(0); }}
+            sx={{ flexShrink: 0, '& .MuiToolbar-root': { flexWrap: 'wrap' } }} />
+      </Stack>
     );
 };
 
@@ -906,7 +922,7 @@ const CategoriesPage = () => {
 
                     {/* Right Pane: Details & Actions */}
                     <Grid item xs={12} md={8} lg={9} sx={{ height: '100%' }}>
-                        <Paper variant="outlined" sx={{ height: '100%', overflow: 'auto', borderRadius: 2 }}>
+                        <Paper key={selectedCategoryId} variant="outlined" sx={{ height: '100%', overflow: 'auto', borderRadius: 2 }}>
                             <CategoryDetailsPanel 
                                 categoryId={selectedCategoryId}
                                 categories={categories}

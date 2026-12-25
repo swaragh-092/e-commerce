@@ -378,3 +378,14 @@ describe('product attributes and variant drafts', () => {
   });
 
 });
+
+it('shows image status before opening a variant', async () => {
+  attributeService.getProductVariants.mockResolvedValue({ data: { data: [
+    { id: 'first', images: [{ url: '/photo.jpg' }] },
+    { id: 'second', images: [] },
+    { id: 'legacy', media_id: 'photo', images: [] },
+  ] } });
+  render(tree());
+  expect(await screen.findByText('Image Not Added')).toBeVisible();
+  expect(screen.getAllByText('Image Added')).toHaveLength(2);
+});

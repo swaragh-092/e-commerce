@@ -31,6 +31,7 @@ import {
   Tab,
   Checkbox,
   FormControlLabel,
+  Stack,
   Accordion,
   AccordionSummary,
   AccordionDetails,
@@ -329,6 +330,7 @@ const ProductEditPage = () => {
   const [variantStockTotal, setVariantStockTotal] = useState(0);
   const [globalPrimaryVersion, setGlobalPrimaryVersion] = useState(0);
   const initialFormRef = useRef(null);
+  const [selectedImages, setSelectedImages] = useState([]);
   const savedImagesRef = useRef(null);
   const hasMediaChanges = savedImagesRef.current !== null && formData.images !== savedImagesRef.current;
   const editorRef = useRef(null);
@@ -381,6 +383,7 @@ const ProductEditPage = () => {
   useEffect(() => {
     let active = true;
     const load = async () => {
+      setSelectedImages([]);
       setProductLoading(!isNew);
       setProductLoadError(false);
       try {
@@ -721,6 +724,7 @@ const ProductEditPage = () => {
           setDbProduct(res.data);
           if (payload.images && Array.isArray(res.data.images)) {
             savedFormData.images = res.data.images.filter((image) => !image.variantId && !image.variant_id);
+            setSelectedImages([]);
             savedImagesRef.current = savedFormData.images;
             setFormData((current) => current.images === formData.images
               ? { ...current, images: savedFormData.images } : current);
@@ -776,7 +780,7 @@ const ProductEditPage = () => {
     });
   };
 
-  const handleRemoveImage = (index) => {
+  const handleRemoveImages = (indices) => {
     if (!canSaveProduct) {
       notify('You do not have permission to update products.', 'error');
       return;
@@ -784,8 +788,9 @@ const ProductEditPage = () => {
 
     setFormData((prev) => ({
       ...prev,
-      images: prev.images.filter((_, i) => i !== index),
+      images: prev.images.filter((_, i) => !indices.includes(i)),
     }));
+    setSelectedImages([]);
   };
 
   const handleSetPrimaryImage = (index) => {
@@ -1400,6 +1405,10 @@ const ProductEditPage = () => {
             {pricingCapability && formData.type === 'variable' && (
               <Paper variant="outlined" sx={editorPanelSx}>
                 <Typography variant="h6" component="h2" gutterBottom>Digital delivery</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Standard fulfillment is for products without a downloadable file. Check shipping settings for physical items.
+                  Digital downloads skip shipping. Save as a draft, then attach a private file to the product or each active variant before publishing.
+                </Typography>
                 <TextField select size="small" label="Delivery type"
                   value={formData.downloadEnabled ? 'download' : 'standard'}
                   disabled={saving || !canSaveProduct}
@@ -1477,6 +1486,19 @@ const ProductEditPage = () => {
                   <Typography variant="subtitle2" gutterBottom color="text.secondary">
                     {formData.images.length} images uploaded
                   </Typography>
+                  {canSaveProduct && (
+                    <Stack direction="row" alignItems="center" useFlexGap flexWrap="wrap" sx={{ mb: 1 }}>
+                      <FormControlLabel label="Select all images" control={
+                        <Checkbox disabled={saving} checked={selectedImages.length === formData.images.length}
+                          indeterminate={selectedImages.length > 0 && selectedImages.length < formData.images.length}
+                          onChange={event => setSelectedImages(event.target.checked ? formData.images.map((_, i) => i) : [])} />
+                      } />
+                      <Button color="error" disabled={saving || !selectedImages.length}
+                        onClick={() => handleRemoveImages(selectedImages)}>
+                        Remove selected ({selectedImages.length})
+                      </Button>
+                    </Stack>
+                  )}
                   <Grid container spacing={2}>
                     {formData.images.map((img, index) => (
                       <Grid item xs={6} sm={4} md={2} key={img.id || index}>
@@ -1505,6 +1527,14 @@ const ProductEditPage = () => {
                               objectFit: 'cover',
                             }}
                           />
+                          {canSaveProduct && (
+                            <Checkbox inputProps={{ 'aria-label': `Select product image ${index + 1}` }}
+                              checked={selectedImages.includes(index)} disabled={saving}
+                              onChange={event => setSelectedImages(event.target.checked
+                                ? [...selectedImages, index] : selectedImages.filter(i => i !== index))}
+                              sx={{ position: 'absolute', bottom: 4, right: 4, zIndex: 1, p: 0.5,
+                                bgcolor: 'background.paper', '&:hover': { bgcolor: 'background.paper' } }} />
+                          )}
                           {/* Overlay actions */}
                           <Box
                             className="image-actions"
@@ -1541,7 +1571,7 @@ const ProductEditPage = () => {
                                 size="small"
                                 sx={{ bgcolor: 'background.paper', '&:hover': { bgcolor: 'error.50' } }}
                                 aria-label="Remove image"
-                                onClick={() => handleRemoveImage(index)}
+                                onClick={() => handleRemoveImages([index])}
                                 color="error"
                                 disabled={saving || !canSaveProduct}
                               >
