@@ -14,6 +14,7 @@ import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 import YouTubeIcon from '@mui/icons-material/YouTube';
 import { Link as RouterLink } from 'react-router-dom';
 import { useCurrency, useFeatureVisible, useSettings } from '../../hooks/useSettings';
+import { useSupportLink } from '../../hooks/useSupportLink';
 import { getNavigationFeature } from '../../utils/featureNavigation';
 import { cleanCmsPageLink, getDesignPage, getPageTemplate, getStorefrontDesign, getStorefrontHref, registry } from '../../utils/storefrontDesign';
 import { onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
@@ -53,6 +54,11 @@ function TemplateLink({ href, button = false, className, download, children, pre
       ? <Button variant="contained" {...destination}>{children}</Button>
       : <Link className={className} {...destination} color={download ? undefined : 'inherit'}>{children}</Link>;
   return prefix ? <span>{prefix}{' '}{link}</span> : link;
+}
+
+function FooterSupportLink({ children, ...props }) {
+  const link = useSupportLink('footer', { label: children });
+  return link && <TemplateLink {...props} href={link.url}>{link.label}</TemplateLink>;
 }
 
 function ContentText({ text }) {
@@ -386,6 +392,7 @@ function LayoutGroup({ props, children, blocks, region }) {
   const footerColumns = layout === 'footer-columns';
   const footerLinks = layout === 'footer-links';
   const maxColumns = Number(props.columns) || (footerColumns ? 4 : footerLinks ? 2 : 1);
+  const middleLink = footerLinks && maxColumns === 3 && blocks.length === 3 && blocks[1].type === 'link';
   const flexibleFooter = region === 'footer' && (footerColumns || footerLinks || maxColumns > 1);
   const image = getStorefrontHref(props.image);
   if (region === 'footer' && !props.title && !props.text && !image && !blocks.some((block) => block.enabled !== false)) return null;
@@ -419,6 +426,12 @@ function LayoutGroup({ props, children, blocks, region }) {
                 flex: `1 0 max(min(100%, ${footerLinks ? 280 : 216}px), calc((100% + var(--footer-gap)) / ${maxColumns} - var(--footer-gap)))`,
                 minWidth: 0,
               },
+              ...(middleLink && {
+                '& > :nth-of-type(2):nth-last-of-type(2)': {
+                  flex: '0 1 auto', overflowWrap: 'anywhere',
+                  '@media (max-width: 899px)': { flex: '1 0 100%' },
+                },
+              }),
               '& > :empty': { display: 'none' },
             } : { gap: props.spacing === 'none' ? 0 : { xs: 2, md: 3 } }),
           }}>
@@ -438,8 +451,8 @@ const renderers = {
   'back-to-top': BackToTop,
   'feature-story': FeatureStory,
   portrait: Portrait,
-  text: ({ props }) => (props.title || props.text) ? (
-    <Box className={{ feature: 'editorial-feature-copy', 'accent-heading': 'editorial-accent-copy' }[props.textStyle]} sx={{ textAlign: props.alignment || 'start' }}>
+  text: ({ props, region }) => (props.title || props.text) ? (
+    <Box className={{ feature: 'editorial-feature-copy', 'accent-heading': 'editorial-accent-copy' }[props.textStyle]} sx={{ textAlign: props.alignment || (region === 'footer' ? 'inherit' : 'start') }}>
       {props.title && <Typography component="h2" variant={props.textStyle === 'standard' || !props.textStyle ? 'h5' : 'h3'} gutterBottom>
         {props.textStyle === 'accent-heading' ? <AccentHeading title={props.title} /> : props.title}
       </Typography>}
@@ -454,10 +467,11 @@ const renderers = {
       sx={{ display: 'block', width: '100%', height: 'auto', maxWidth: imageWidths[props.imageSize], mx: props.imageSize && 'auto' }} />;
     return href ? <TemplateLink href={href}>{image}</TemplateLink> : image;
   },
-  link: ({ props }) => {
+  link: ({ props, region }) => {
     const href = getStorefrontHref(props.url);
-    return href && props.label ? <TemplateLink href={href} download={props.linkStyle === 'download'}
-      prefix={props.linkPrefix} className={['button', 'download'].includes(props.linkStyle) ? 'editorial-button' : undefined}>{props.label}</TemplateLink> : null;
+    const LinkBlock = region === 'footer' && href === '/help' ? FooterSupportLink : TemplateLink;
+    return href && props.label ? <LinkBlock href={href} download={props.linkStyle === 'download'}
+      prefix={props.linkPrefix} className={['button', 'download'].includes(props.linkStyle) ? 'editorial-button' : undefined}>{props.label}</LinkBlock> : null;
   },
   'contact-office': ({ props }) => <ContactOffice props={props} />,
   'contact-form': ({ props }) => <TemplateContactForm {...props} />,

@@ -138,7 +138,7 @@ describe('product profile details', () => {
     fireEvent.click(screen.getByRole('button', { name: /Deluxe/ }));
     expect(await screen.findAllByText('ZIP file · 2.0 KB')).not.toHaveLength(0);
     expect(screen.queryByText('PDF file · 512 B')).not.toBeInTheDocument();
-    expect(screen.getByText('Digital download')).toBeVisible();
+    expect(screen.getByText('Digital Product')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Increase quantity' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Price per pc|Unit: pc/i)).not.toBeInTheDocument();
   });
@@ -159,16 +159,40 @@ describe('product layout settings', () => {
       downloadFile: ready ? { format: 'PDF', sizeBytes: 8090 } : undefined,
     } } });
     renderProductPage('sample', { productPage: { showTrustBadges: false, showStockBadge: false } }, features);
-    expect(await screen.findByText('Digital download')).toBeVisible();
+    expect(await screen.findByText('Digital Product')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Increase quantity' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Price per pc|Unit: pc|Out of Stock|Fast dispatch/i)).not.toBeInTheDocument();
     if (ready) {
       expect(screen.getByText('PDF file · 7.9 KB')).toBeVisible();
+      expect(screen.getByText('Download after payment')).toBeVisible();
+      expect(screen.getByText('No physical item will be shipped.')).toBeVisible();
       expect(screen.getByRole('button', { name: 'Buy Now' })).toBeEnabled();
     } else {
+      expect(screen.getByText('This download is currently unavailable.')).toBeVisible();
+      expect(screen.queryByText('Format')).toBeNull();
       expect(screen.getByRole('button', { name: 'Download unavailable' })).toBeDisabled();
       expect(screen.queryByText(/after payment/i)).not.toBeInTheDocument();
     }
+  });
+
+  it('identifies digital products beside the editorial title even when prices and actions are hidden', async () => {
+    getProduct.mockResolvedValue({ data: { ...item, downloadEnabled: true, requiresShipping: false,
+      unlimitedStock: true, downloadFile: { format: 'PDF', sizeBytes: 8090 } } });
+    renderProductPage('sample', {
+      productPage: { showSKU: false, showStockBadge: false, showTrustBadges: false },
+      storefrontDesign: { document: {
+        schemaVersion: 1, routes: { product: 'book' }, templates: { book: {
+          route: 'product', layout: 'media-left-details-right', blocks: [
+            { id: 'gallery', type: 'product-media' }, { id: 'summary', type: 'product-summary' },
+            { id: 'purchase', type: 'product-purchase', props: { purchaseStyle: 'editorial' } },
+          ],
+        } },
+      } },
+    });
+    const title = await screen.findByRole('heading', { name: item.name });
+    expect(title.closest('.product-overview__summary')).toContainElement(screen.getByText('Digital Product'));
+    expect(screen.getByText('PDF file · 7.9 KB').closest('dl')).toHaveAttribute('aria-live', 'polite');
+    expect(screen.queryByRole('button', { name: 'Add to Cart' })).toBeNull();
   });
 
   it.each([
@@ -186,6 +210,8 @@ describe('product layout settings', () => {
     expect(Boolean(button.closest('aside'))).toBe(inPanel);
     expect(screen.getByRole('button', { name: 'Buy instantly' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Increase quantity' })).toBeVisible();
+    expect(screen.queryByText('Digital Product')).toBeNull();
+    expect(screen.queryByText(/Download after payment/)).toBeNull();
     expect(screen.getByText('$30.00')).toBeVisible();
     expect(screen.getByText('25% OFF')).toBeVisible();
     expect(screen.getByRole('navigation', { name: 'Product breadcrumbs' })).toBeVisible();

@@ -20,6 +20,20 @@ describe('composable storefront packages', () => {
     expect(() => assertStorefrontDesign(pkg.storefrontDesign)).not.toThrow();
   });
 
+  it('accepts supported catalogue menu settings and rejects out-of-range choices', () => {
+    const design = structuredClone(orbi.storefrontDesign);
+    const header = design.parts['seed-header'].blocks.find(block => block.type === 'native-header');
+    const { props } = header.children.find(link => link.id === 'products');
+    props.menuColumns = '3';
+    props.menuItemLimit = 'all';
+    expect(() => assertStorefrontDesign(design)).not.toThrow();
+    props.menuColumns = '0';
+    expect(() => assertStorefrontDesign(design)).toThrow(/props.menuColumns/);
+    props.menuColumns = '5';
+    props.menuItemLimit = '-1';
+    expect(() => assertStorefrontDesign(design)).toThrow(/props.menuItemLimit/);
+  });
+
   it('requires one usable core page and keeps it available on both devices', () => {
     expect(() => assertStorefrontDesign(product([]))).toThrow(/requires the Product gallery/);
     expect(() => assertStorefrontDesign(product([core, { ...core, id: 'copy' }]))).toThrow(/duplicates/);

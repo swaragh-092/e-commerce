@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useFeatureVisible, useSettings } from './useSettings';
+import { useSupportLink } from './useSupportLink';
 import PageService from '../services/pageService';
 import api from '../services/api';
 import { filterFeatureLinks } from '../utils/featureNavigation';
@@ -56,7 +57,15 @@ export function useStorefrontFooterLinks() {
     });
   };
   const quickLinks = Array.isArray(f.links) ? f.links : [];
-  const baseLinks = [...quickLinks, ...(pagesEnabled ? dynamicLinks : [])].map(toFooterLink).filter(Boolean);
+  const links = [...quickLinks, ...(pagesEnabled ? dynamicLinks : [])].map(toFooterLink).filter(Boolean);
+  const supportIndex = links.findIndex(link => link.url === '/help');
+  const supportLink = useSupportLink('footer', { label: links[supportIndex]?.label });
+  // Honor the designer's first Support link and apply the same visibility rules to it.
+  const baseLinks = links.filter(link => link.url !== '/help');
+  if (supportLink) {
+    if (supportIndex < 0) baseLinks.push(supportLink);
+    else baseLinks.splice(supportIndex, 0, { ...links[supportIndex], ...supportLink });
+  }
   const giftLinks = giftCardsEnabled && features?.checkout && features?.payments && !baseLinks.some((link) => link.url === '/gift-cards')
     ? [{ label: 'Gift cards', url: '/gift-cards' }] : [];
   const allLinks = dedupeLinks(filterFeatureLinks([...baseLinks, ...giftLinks], {

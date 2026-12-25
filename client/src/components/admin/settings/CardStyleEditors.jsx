@@ -8,6 +8,7 @@ import { resolveRadius, resolveShadow } from '../../../utils/styleMaps';
 import { getProducts } from '../../../services/productService';
 import { getCategories } from '../../../services/categoryService';
 import { getMediaUrl } from '../../../utils/media';
+import { useSupportLink } from '../../../hooks/useSupportLink';
 import { getDesignComponentControlSchema } from '../../../utils/designRegistry';
 import { DesignSchemaFields } from '../themes/designer/DesignSchemaFields';
 
@@ -581,8 +582,11 @@ const FooterBlock = ({ title, children, defaultExpanded = false }) => (
 );
 
 export const FooterStyleEditor = ({ value, onChange, themeColors }) => {
-   const footer = value || {};
+  const footer = value || {};
   const [links, setLinks] = useState(footer.links || []);
+  const supportLink = useSupportLink('footer', { footer });
+  const displayLinks = supportLink && !links.some(link => link.url === supportLink.url)
+    ? [...links, supportLink] : links;
 
   useEffect(() => {
     if (footer.links) {
@@ -691,7 +695,7 @@ export const FooterStyleEditor = ({ value, onChange, themeColors }) => {
                   onChange={(e) => patch('linksTitle', e.target.value)}
                 />
                 <Stack spacing={1}>
-                  {links.map((link, i) => (
+                  {displayLinks.map((link, i) => (
                     <Accordion key={i} variant="outlined" disableGutters sx={{ '&:before': { display: 'none' } }}>
                       <AccordionSummary expandIcon={<ExpandMoreIcon fontSize="small" />} sx={{ minHeight: 38, '& .MuiAccordionSummary-content': { my: 0.5 } }}>
                         <Typography variant="caption" fontWeight={800} noWrap>
@@ -707,7 +711,7 @@ export const FooterStyleEditor = ({ value, onChange, themeColors }) => {
                             value={link.label || ''}
                             onChange={(e) => {
                               const n = [...links];
-                              n[i] = { ...n[i], label: e.target.value };
+                              n[i] = { ...link, label: e.target.value };
                               handleLinksChange(n);
                             }}
                           />
@@ -716,13 +720,15 @@ export const FooterStyleEditor = ({ value, onChange, themeColors }) => {
                             size="small"
                             label="URL (e.g. /about)"
                             value={link.url || ''}
+                            disabled={link === supportLink}
+                            helperText={link.url === '/help' ? 'Manage visibility in Support settings.' : undefined}
                             onChange={(e) => {
                               const n = [...links];
                               n[i] = { ...n[i], url: e.target.value };
                               handleLinksChange(n);
                             }}
                           />
-                          <Button
+                          {link !== supportLink && <Button
                             size="small"
                             color="error"
                             startIcon={<DeleteOutlineIcon fontSize="small" />}
@@ -732,8 +738,8 @@ export const FooterStyleEditor = ({ value, onChange, themeColors }) => {
                             }}
                             sx={{ alignSelf: 'flex-start' }}
                           >
-                            Remove Link
-                          </Button>
+                            {link.url === '/help' && supportLink ? 'Reset Support link' : 'Remove Link'}
+                          </Button>}
                         </Stack>
                       </AccordionDetails>
                     </Accordion>

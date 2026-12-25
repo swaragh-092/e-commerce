@@ -24,6 +24,7 @@ export default {
     catalogueImage: { group: 'Catalogue', type: 'image', label: 'Catalogue banner', default: 'asset:assets/detail.webp' },
     productLayout: { group: 'Product page', type: 'select', label: 'Product layout', values: ['Sticky sidebar', 'Gallery above details'], default: 'Sticky sidebar' },
     policyGroup: { group: 'Footer', type: 'text', label: 'Footer policy group', default: '', max: 50 },
+    supportLabel: { group: 'Footer', type: 'text', label: 'Support link label', default: 'Support', max: 60 },
   },
   sections: {
     campaign: {

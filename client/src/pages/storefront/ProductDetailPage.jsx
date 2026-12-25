@@ -14,7 +14,6 @@ import {
     Alert, Box, Breadcrumbs, Button, Chip, Container, Divider, Grid, IconButton, Link, Skeleton, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import RemoveIcon from '@mui/icons-material/Remove';
 import CartIcon from '@mui/icons-material/ShoppingCart';
 import FlashOnIcon from '@mui/icons-material/FlashOn';
@@ -22,6 +21,8 @@ import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import { getProduct, trackProductView } from '../../services/productService';
 import PageSEO from '../../components/common/PageSEO';
 import ProductImages from '../../components/product/ProductImages';
+import DigitalProductBadge from '../../components/product/DigitalProductBadge';
+import DigitalDeliveryDetails from '../../components/product/DigitalDeliveryDetails';
 import VariantSelector from '../../components/product/VariantSelector';
 import WishlistButton from '../../components/common/WishlistButton';
 import ShareButton from '../../components/common/ShareButton';
@@ -55,7 +56,6 @@ import { resolveCanonicalUrl } from '../../utils/seo/formatSeoTitle';
 import { getProductShareImage } from '../../utils/seo/productShareImage';
 import { getBadgeChipProps, variantLabelChipSx } from '../../utils/componentStyles';
 import StorefrontButton from '../../components/storefront/StorefrontButton';
-import { formatDownloadFile } from '../../utils/formatFileSize';
 
 const ProductDetailPage = () => {
     const { slug } = useParams();
@@ -352,23 +352,6 @@ const ProductDetailPage = () => {
     const hasVariants = product.type === 'variable';
     const isDigitalDownload = product.downloadEnabled === true;
     const downloadFile = hasVariants ? selectedVariant?.downloadFile : product.downloadFile;
-    const downloadFileInfo = isDigitalDownload && (
-        <Box aria-live="polite" sx={{
-            display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5, p: 1.5, borderRadius: 2,
-            bgcolor: 'action.hover', border: '1px solid', borderColor: 'divider',
-        }}>
-            <FileDownloadOutlinedIcon sx={{ fontSize: 28, color: 'text.primary' }} />
-            <Box>
-                <Box sx={{ display: 'flex', columnGap: 1.5, flexWrap: 'wrap', alignItems: 'baseline' }}>
-                    <Typography variant="subtitle2" fontWeight={700}>Digital download</Typography>
-                    {downloadFile && <Typography variant="body2">{formatDownloadFile(downloadFile)}</Typography>}
-                </Box>
-                <Typography variant="body2" color="text.secondary">
-                    {stockAvailable ? 'Download after payment. No shipping required.' : 'This download is currently unavailable.'}
-                </Typography>
-            </Box>
-        </Box>
-    );
     const enquiryButton = enquiryEnabled && (
         <Button
             variant={cartEnabled ? 'text' : 'outlined'}
@@ -443,7 +426,8 @@ const ProductDetailPage = () => {
              </Box>
           </Box>,
 
-        metadata: <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: 0.5, '&:empty': { display: 'none' } }}>
+        metadata: <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', mb: isDigitalDownload ? 1.25 : 0.5, '&:empty': { display: 'none' } }}>
+             {isDigitalDownload && <DigitalProductBadge />}
              {editorialPurchase && product.categories?.at(-1)?.name && (
                  <Typography variant="overline" color="secondary.main" fontWeight={800} sx={{ letterSpacing: '.1em', lineHeight: 1.5 }}>
                      {product.categories.at(-1).name}
@@ -536,7 +520,7 @@ const ProductDetailPage = () => {
 
         purchase: <Box sx={{ mb: 1, '&:empty': { display: 'none' } }}>
              {trustFirst && purchaseTrustBadges}
-             {downloadFileInfo}
+             {isDigitalDownload && <DigitalDeliveryDetails file={downloadFile} available={stockAvailable} />}
              {cartMsg && (
                  <Alert severity={cartMsg.type} sx={{ mb: 1 }}>
                      {cartMsg.text}

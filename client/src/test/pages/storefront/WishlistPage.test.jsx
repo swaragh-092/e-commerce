@@ -9,6 +9,19 @@ import WishlistPage from '../../../pages/storefront/WishlistPage';
 
 vi.mock('../../../context/WishlistContext', () => ({ useWishlist: vi.fn() }));
 
+it('keeps the digital product label when a saved download is unavailable', async () => {
+  useWishlist.mockReturnValue({ refreshWishlist: async () => ({ items: [{
+    id: 'saved', Product: { id: 'guide', name: 'Guide', slug: 'guide', downloadEnabled: true },
+    availability: { inStock: false },
+  }] }) });
+  render(<MemoryRouter><SettingsContext.Provider value={{ features: { wishlist: true } }}>
+    <NotificationProvider><CartContext.Provider value={{}}><WishlistPage /></CartContext.Provider></NotificationProvider>
+  </SettingsContext.Provider></MemoryRouter>);
+  expect(await screen.findByText('Digital Product')).toBeVisible();
+  expect(screen.getByText('Download unavailable')).toBeVisible();
+  expect(screen.queryByText('Out of Stock')).toBeNull();
+});
+
 it('uses the matching variant and base image text for wishlist items', async () => {
   const Product = { id: 'phone', name: 'Mobile phone', slug: 'phone', images: [
     { url: '/base.jpg', media: { alt: 'Mobile phone front', title: 'Front view' } },

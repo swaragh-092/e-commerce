@@ -18,7 +18,8 @@ import { PRODUCT_LAYOUT_OPTIONS } from '../../../../utils/designRegistry';
 import { createDesignBlock, createEmptyDesign, findBlock, getLayoutBlockLabel, getStorefrontHref, isDesignPageSlug, PAGE_BANNER_SELECTION, registry } from '../../../../utils/storefrontDesign';
 
 const humanize = (value) => value.replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
-const contentFields = new Set(['title', 'text', 'label', 'linkPrefix', 'url', 'image', 'alt', 'imageTitle', 'caption', 'part', 'address', 'email', 'phone', 'contactLinks', 'socialIcon', 'statValue', 'menuSource', 'footerPageGroup']);
+const catalogueMenuFields = ['menuColumns', 'menuItemLimit'];
+const contentFields = new Set(['title', 'text', 'label', 'linkPrefix', 'url', 'image', 'alt', 'imageTitle', 'caption', 'part', 'address', 'email', 'phone', 'contactLinks', 'socialIcon', 'statValue', 'menuSource', ...catalogueMenuFields, 'footerPageGroup']);
 const builtInLayoutBlocks = new Set(['native-header', 'native-announcement', 'native-footer', 'page-content']);
 
 function copyLayoutBlock(block, keepAnchors = false) {
@@ -31,7 +32,7 @@ export function LayoutField({ definition, value, onChange, choices, imagePreview
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [showAddress, setShowAddress] = useState(false);
   const session = useRef(null);
-  const { label, type, values, max, required, defaultLabel = 'Default', placeholder, inherited } = definition;
+  const { label, type, values, max, required, defaultLabel = definition.default ? `Default (${definition.default})` : 'Default', placeholder, inherited } = definition;
   const options = choices || values?.map((key) => ({ key, label: humanize(key) }));
   const startEdit = () => { session.current = Symbol(label); };
   const endEdit = () => { session.current = null; };
@@ -134,6 +135,8 @@ function BlockLevel({ blocks, onChange, document, area, activePart, onMakePatter
     const hasCore = hasCoreBlock([block], document);
     const immersiveSlide = block.type === 'hero' && parentBlock?.type === 'slideshow' && parentBlock.props?.slideshowLayout === 'immersive';
     const fields = spec.fields.filter(key => key !== 'menuSlug')
+      .filter((key) => !catalogueMenuFields.includes(key)
+        || (props.menuSource === 'catalogue-categories' && parentBlock?.props?.headerLayout === 'editorial'))
       .filter((key) => !immersiveSlide || ['image', 'caption'].includes(key)
         || (key === 'title' && !parentBlock.props.title) || (key === 'label' && !parentBlock.props.label)
         || (key === 'url' && !parentBlock.props.url))
@@ -345,7 +348,15 @@ export function BlockInspector({ block, region, document, fields = [], choices, 
       {tab === 'blocks' && childrenEditor}
       {['content', 'appearance'].includes(tab) && (
         <Stack spacing={1.5}>
-          {editableFields.map(renderField)}
+          {editableFields.filter((key) => !catalogueMenuFields.includes(key)).map(renderField)}
+          {editableFields.includes('menuColumns') && <>
+            <Divider />
+            <Typography variant="subtitle2">Desktop dropdown</Typography>
+            {catalogueMenuFields.map(renderField)}
+            <Typography variant="body2" color="text.secondary">
+              Categories are balanced across rows. Longer lists include a “View all” link. The mobile menu keeps its own layout.
+            </Typography>
+          </>}
           {tab === 'content' && content}
           {tab === 'content' && block.type === 'footer-pages' && <Typography variant="body2" color="text.secondary">
             In Content → Pages, set the page position to Footer and use the same footer group.

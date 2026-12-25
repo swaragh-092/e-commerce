@@ -184,7 +184,7 @@ const ProductFilters = ({ filters, onFilterChange, priceRange: externalPriceRang
     return (
         <Box>
             {/* Header */}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 42, mb: 2 }}>
                 <FilterList fontSize="small" color="primary" />
                 <Typography variant="h6" fontWeight={700} sx={{ fontSize: '1.1rem' }}>
                     Filters
@@ -197,7 +197,7 @@ const ProductFilters = ({ filters, onFilterChange, priceRange: externalPriceRang
             </Box>
 
             {/* Active Filters */}
-            <Fade in={hasActiveFilters}>
+            <Fade in={hasActiveFilters} unmountOnExit>
                 <Box sx={{ mb: 2 }}>
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mb: 1 }}>
                         {activeFilters.map((f) => (

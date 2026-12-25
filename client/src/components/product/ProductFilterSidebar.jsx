@@ -2,12 +2,13 @@ import { useLayoutEffect, useRef } from 'react';
 import { Grid } from '@mui/material';
 import { useSettings } from '../../hooks/useSettings';
 
-export default function ProductFilterSidebar({ md, lg, children }) {
+export default function ProductFilterSidebar({ md, lg, sticky = true, children }) {
     const sidebarRef = useRef(null);
     const { settings } = useSettings();
     const stickyTop = settings?.nav?.sticky === false ? '16px' : 'calc(var(--editorial-header-height, 74px) + 16px)';
 
     useLayoutEffect(() => {
+        if (!sticky) return undefined;
         const sidebar = sidebarRef.current;
         let previousTop;
         const updateTop = () => {
@@ -35,10 +36,12 @@ export default function ProductFilterSidebar({ md, lg, children }) {
 
         return () => {
             observer?.disconnect();
+            sidebar.style.removeProperty('--filter-viewport-top');
+            sidebar.style.removeProperty('overscroll-behavior-y');
             window.removeEventListener('scroll', updateTop);
             window.removeEventListener('resize', updateTop);
         };
-    }, [stickyTop]);
+    }, [sticky, stickyTop]);
 
     return (
         <Grid
@@ -48,14 +51,16 @@ export default function ProductFilterSidebar({ md, lg, children }) {
             lg={lg}
             component="aside"
             aria-label="Product filters"
-            tabIndex={0}
+            tabIndex={sticky ? 0 : undefined}
             sx={{
-                position: 'sticky',
-                top: stickyTop,
                 alignSelf: 'flex-start',
-                maxHeight: `max(0px, calc(100dvh - var(--filter-viewport-top, ${stickyTop}) - 16px))`,
-                overflowY: 'auto',
-                scrollbarWidth: 'thin',
+                ...(sticky && {
+                    position: 'sticky',
+                    top: stickyTop,
+                    maxHeight: `max(0px, calc(100dvh - var(--filter-viewport-top, ${stickyTop}) - 16px))`,
+                    overflowY: 'auto',
+                    scrollbarWidth: 'thin',
+                }),
                 pr: 1,
             }}
         >

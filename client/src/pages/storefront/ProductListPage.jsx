@@ -3,7 +3,7 @@ import { getReactTheme } from '../../storefront/themes/registry';
 import { findBlock, getPageTemplate, getStorefrontDesign, getStorefrontHref } from '../../utils/storefrontDesign';
 import React, { useState, useEffect } from 'react';
 import { Chip, Box, Breadcrumbs, Container, Grid, Link as MuiLink, Typography, Pagination, Drawer, IconButton, useTheme, useMediaQuery, FormControl, Select, MenuItem, alpha } from '@mui/material';
-import { FilterList as FilterIcon, Sort as SortIcon } from '@mui/icons-material';
+import { Close as CloseIcon, FilterList as FilterIcon, Sort as SortIcon } from '@mui/icons-material';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { getImageText, getMediaUrl, onImageError } from '../../utils/media';
 import ProductGrid from '../../components/product/ProductGrid';
@@ -16,6 +16,33 @@ import PageSEO from '../../components/common/PageSEO';
 import { useSettings, useFeature, useFeatureVisible } from '../../hooks/useSettings';
 import { CatalogueCategoryStrip } from '../../components/storefront/TemplateCategoryLinks';
 import SearchWidget from '../../components/search/SearchWidget';
+
+function TagHeading({ tag }) {
+    const hasImage = Boolean(tag.image?.url);
+    return (
+        <Box component="header" sx={{
+            display: 'grid', gridTemplateColumns: hasImage ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)',
+            alignItems: 'center', columnGap: { xs: 1.5, sm: 2.5 }, rowGap: { xs: 1.5, sm: 0.75 },
+            pb: { xs: 2, sm: 3 }, mb: 2.5, borderBottom: '1px solid', borderColor: 'divider', overflowWrap: 'anywhere',
+        }}>
+            {hasImage && <Box component="img" src={getMediaUrl(tag.image.url)} {...getImageText(tag.image, tag.name)}
+                onError={onImageError()} sx={{
+                    width: { xs: 56, sm: 88 }, aspectRatio: '1', objectFit: 'contain', borderRadius: '12px',
+                    gridRow: { sm: tag.description ? 'span 2' : 'auto' }, alignSelf: 'start',
+                }} />}
+            <Typography component="h1" variant="h4" sx={{
+                fontSize: { xs: 24, sm: 30 }, fontWeight: 800, lineHeight: 1.25, alignSelf: { sm: tag.description ? 'end' : 'center' },
+            }}>
+                {tag.name}
+            </Typography>
+            {tag.description && <Typography sx={{
+                gridColumn: { xs: '1 / -1', sm: hasImage ? '2' : '1' }, maxWidth: '100ch', alignSelf: 'start',
+                fontSize: { xs: 14, sm: 15 }, lineHeight: 1.65, whiteSpace: 'pre-line',
+                color: theme => alpha(theme.palette.text.primary, 0.78),
+            }}>{tag.description}</Typography>}
+        </Box>
+    );
+}
 
 const ProductListPage = ({ tag = null }) => {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -83,12 +110,8 @@ const ProductListPage = ({ tag = null }) => {
                 const res = await getProducts(filters);
                 if (cancelled) return;
                 setProducts(res.data || []);
-                if (res.meta) {
-                    setMeta(res.meta);
-                    setPriceRange(res.meta.priceRange || null);
-                } else {
-                    setPriceRange(null);
-                }
+                setMeta(res.meta || { page: 1, totalPages: 1 });
+                setPriceRange(res.meta?.priceRange || null);
             } catch (err) {
                 if (!cancelled) console.error(err);
             } finally {
@@ -167,16 +190,23 @@ const ProductListPage = ({ tag = null }) => {
     ] : undefined;
 
     const title = tag?.name || cover?.title || 'Our Products';
+    const total = meta.total ?? (meta.totalPages > 1 ? null : products.length);
+    const singleResult = tag && total === 1 && products.length === 1;
+    const useCatalogueWidth = coveredCatalogue || Boolean(tag);
+    const sidebarColumns = useCatalogueWidth ? 3 : 2.5;
+    const stickyFilters = !tag || products.length > (isCompactCatalog ? 1 : gridCols);
     const sortAndFilter = (
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+        <Box sx={{ display: 'flex', gap: tag ? 1 : 2, alignItems: 'center', minWidth: 0 }}>
             {showFilters && useFilterDrawer && (
-                <IconButton onClick={() => setMobileFilterOpen(true)} color="primary" aria-label="Open filter menu"><FilterIcon /></IconButton>
+                <IconButton onClick={() => setMobileFilterOpen(true)} color={tag ? 'inherit' : 'primary'} aria-label="Open filter menu"
+                    sx={tag ? { border: '1px solid', borderColor: 'divider', borderRadius: 1.5 } : undefined}><FilterIcon /></IconButton>
             )}
-            <FormControl size="small" sx={{ minWidth: 160 }}>
+            {tag && <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' }, whiteSpace: 'nowrap' }}>Sort by</Typography>}
+            <FormControl size="small" sx={{ minWidth: tag ? { xs: 0, sm: 160 } : 160 }}>
                 <Select value={filters.sort || 'newest'} onChange={(event) => handleFilterChange({ ...filters, sort: event.target.value, page: 1 })}
                     displayEmpty inputProps={{ 'aria-label': 'Sort products' }}
-                    startAdornment={<SortIcon fontSize="small" sx={{ mr: 0.5, color: 'text.secondary' }} />}
-                    sx={{ borderRadius: 1.5, bgcolor: 'background.paper' }}>
+                    startAdornment={!tag && <SortIcon fontSize="small" sx={{ mr: 0.5, color: 'text.secondary' }} />}
+                    sx={{ borderRadius: 1.5, bgcolor: 'background.paper', ...(tag && { height: 42, fontSize: 14 }) }}>
                     <MenuItem value="newest">Newest Added</MenuItem>
                     <MenuItem value="arrivals">New Arrivals</MenuItem>
                     {ordersEnabled && <MenuItem value="best-selling">Best Sellers</MenuItem>}
@@ -201,11 +231,14 @@ const ProductListPage = ({ tag = null }) => {
                 </nav>}
             </div>
         </header>}
-        <Container maxWidth={coveredCatalogue ? false : isCompactCatalog ? 'lg' : 'xl'}
-            sx={{ maxWidth: coveredCatalogue ? 1288 : undefined, py: isEditorialCatalog ? { xs: 3, md: 5 } : 4 }}>
+        <Container maxWidth={useCatalogueWidth ? false : isCompactCatalog ? 'lg' : 'xl'}
+            sx={{ maxWidth: useCatalogueWidth ? 1288 : undefined, py: isEditorialCatalog ? { xs: 3, md: 5 } : 4,
+                ...(tag && { pt: { xs: 2, md: 2.5 } }) }}>
             {!tag && filters.tags && <Chip sx={{ mb: 2 }} label={`Tagged: ${filters.tags}`} onDelete={() => handleFilterChange({ ...filters, tags: '', page: 1 })} /> }
             {showCatalogBreadcrumbs && !coveredCatalogue && (
-            <Breadcrumbs aria-label="breadcrumb" sx={{ mb: 2 }}>
+            <Breadcrumbs aria-label="breadcrumb" sx={{ mb: 2, ...(tag && {
+                fontSize: 14, '& .MuiBreadcrumbs-li': { minWidth: 0, overflowWrap: 'anywhere' },
+            }) }}>
                 <MuiLink component={RouterLink} underline="hover" color="inherit" to="/">
                     Home
                 </MuiLink>
@@ -216,7 +249,7 @@ const ProductListPage = ({ tag = null }) => {
                 ) : (
                     <Typography color="text.primary">Products</Typography>
                 )}
-                {tag && <Typography color="text.primary">{tag.name}</Typography>}
+                {tag && <Typography fontSize="inherit" color="text.primary" aria-current="page">{tag.name}</Typography>}
                 {!tag && categoryBreadcrumbs.map((name, index) => (
                     <Typography key={`${name}-${index}`} color={index === categoryBreadcrumbs.length - 1 ? 'text.primary' : 'text.secondary'}>
                         {name}
@@ -224,7 +257,8 @@ const ProductListPage = ({ tag = null }) => {
                 ))}
             </Breadcrumbs>
             )}
-            {!coveredCatalogue && <Box sx={{
+            {tag && <TagHeading tag={tag} />}
+            {!tag && !coveredCatalogue && <Box sx={{
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
@@ -237,14 +271,7 @@ const ProductListPage = ({ tag = null }) => {
                 borderColor: 'divider',
                 background: isEditorialCatalog ? (theme) => `linear-gradient(135deg, ${alpha(theme.palette.primary.main, 0.10)}, ${alpha(theme.palette.secondary.main, 0.06)})` : 'transparent',
             }}>
-                <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', minWidth: 0, maxWidth: '65ch' }}>
-                  {tag?.image?.url && <Box component="img" src={getMediaUrl(tag.image.url)} {...getImageText(tag.image, tag.name)} onError={onImageError()} sx={{ width: { xs: 72, sm: 112 }, height: { xs: 72, sm: 112 }, objectFit: 'cover', borderRadius: 2, flexShrink: 0 }} />}
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="h4" component={reactCover ? 'h2' : 'h1'} fontWeight="bold">{title}</Typography>
-                    {tag?.description && <Typography color="text.secondary" sx={{ mt: 1, whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{tag.description}</Typography>}
-                  </Box>
-                </Box>
-
+                <Typography variant="h4" component={reactCover ? 'h2' : 'h1'} fontWeight="bold">{title}</Typography>
                 {sortAndFilter}
             </Box>}
 
@@ -254,14 +281,22 @@ const ProductListPage = ({ tag = null }) => {
                 </Box>
             )}
 
-            <Grid container spacing={isCompactCatalog ? 2.5 : 4}>
+            <Grid container spacing={tag ? 0 : isCompactCatalog ? 2.5 : 4} columnSpacing={tag ? 3 : undefined}>
                 {showSidebarFilters && (
-                    <ProductFilterSidebar md={3} lg={coveredCatalogue ? 3 : 2.5}>
+                    <ProductFilterSidebar md={3} lg={sidebarColumns} sticky={stickyFilters}>
                         <ProductFilters filters={filters} onFilterChange={handleFilterChange} priceRange={priceRange} />
                     </ProductFilterSidebar>
                 )}
 
-                <Grid item xs={12} md={showSidebarFilters ? 9 : 12} lg={showSidebarFilters ? coveredCatalogue ? 9 : 9.5 : 12}>
+                <Grid item xs={12} md={showSidebarFilters ? 9 : 12} lg={showSidebarFilters ? 12 - sidebarColumns : 12}>
+                    {tag && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 2 }}>
+                            <Typography component="h2" aria-live="polite" sx={{ fontSize: { xs: 15, sm: 18 }, fontWeight: 700, flexShrink: 0 }}>
+                                {loading || total == null ? 'Products' : `${total.toLocaleString()} ${total === 1 ? 'product' : 'products'}`}
+                            </Typography>
+                            {sortAndFilter}
+                        </Box>
+                    )}
                     {coveredCatalogue && <>
                         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { sm: 'center' }, gap: 2,
                             p: 2, mb: 2, borderRadius: '12px', border: '1px solid', borderColor: 'divider',
@@ -292,7 +327,7 @@ const ProductListPage = ({ tag = null }) => {
                         fromCatalog={coveredCatalogue ? `/products${searchParams.size ? `?${searchParams}` : ''}` : undefined}
                         hasActiveFilters={hasActiveFilters}
                         onClearFilters={() => setSearchParams(new URLSearchParams())}
-                        variant={isCompactCatalog ? 'compact-list' : 'grid'}
+                        variant={isCompactCatalog ? 'compact-list' : singleResult ? 'single' : 'grid'}
                     />
 
                     {meta.totalPages > 1 && (
@@ -311,6 +346,8 @@ const ProductListPage = ({ tag = null }) => {
 
             <Drawer anchor="left" open={showFilters && useFilterDrawer && mobileFilterOpen} onClose={() => setMobileFilterOpen(false)}>
                 <Box sx={{ width: { xs: '85vw', sm: 320 }, maxWidth: 380, p: 3 }}>
+                    {tag && <IconButton aria-label="Close filter menu" onClick={() => setMobileFilterOpen(false)}
+                        sx={{ float: 'right' }}><CloseIcon /></IconButton>}
                     <ProductFilters filters={filters} onFilterChange={(f) => { handleFilterChange(f); setMobileFilterOpen(false); }} priceRange={priceRange} />
                 </Box>
             </Drawer>

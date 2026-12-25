@@ -760,13 +760,8 @@ const StoreLayout = () => {
         configuration={themeConfig} fallback={legacyFooter} slots={{
           template: legacyFooter,
           policies: title => <FooterPageLinks title={title} footerPageGroup={themeConfig.settings.policyGroup} />,
+          support: label => <SupportLink placement="footer" label={label} color="inherit" />,
         }} /> : legacyFooter)}
-      {!isAuthPage && settings?.footer?.enabled !== false && (
-        <SupportLink placement="footer" sx={{
-          alignSelf: 'center', my: 1.5,
-          color: settings?.footer?.fgColor || 'var(--store-color-text-muted, currentColor)',
-        }} />
-      )}
     </Box>
     </StorefrontImages>
   );

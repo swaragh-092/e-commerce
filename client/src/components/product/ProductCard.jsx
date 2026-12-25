@@ -1,6 +1,7 @@
 import React from 'react';
 import { Card, CardMedia, CardContent, Typography, Box, Rating, Chip, CardActions, Button } from '@mui/material';
 import { Link, useNavigate } from 'react-router-dom';
+import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import { getProductImageProps, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { useCurrency, useSettings, useFeature, useFeatureVisible, useComponentStyles } from '../../hooks/useSettings';
 import { getDiscountPercent, getSaleTimingMessage, isEndingSoon } from '../../utils/pricing';
@@ -8,6 +9,7 @@ import { getListingVariantPricing } from '../../utils/variantPricing';
 import { resolveRadius, resolveShadow } from '../../utils/styleMaps';
 import WishlistButton from '../common/WishlistButton';
 import ShareButton from '../common/ShareButton';
+import DigitalProductBadge from './DigitalProductBadge';
 import { useCart } from '../../hooks/useCart';
 import { useNotification } from '../../context/NotificationContext';
 import { getAvailableStock } from '../../storefront/features/product/availableStock';
@@ -33,7 +35,7 @@ const badgePositionSx = (position = 'top-right', offset = 8) => {
   };
 };
 
-const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = false }) => {
+const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = false, singleResult = false }) => {
   const navigate = useNavigate();
   const { formatPrice } = useCurrency();
   const { settings } = useSettings();
@@ -127,6 +129,9 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
   const actionPlacement = productCardStyle.actionPlacement || 'footer';
   const overlayActions = actionPlacement === 'image-overlay';
   const showFooterActions = (!overlayActions && (showWishlist || showShare)) || (cartEnabled && cardVariant === 'marketplace');
+  const sideActions = singleResult && showFooterActions && cardVariant !== 'marketplace';
+  const showDiscount = pricingEnabled && showPrice && (hasSale || isScheduledSale)
+    && sales.showDiscountPercent !== false && productCardStyle.badgeStyle !== 'minimal' && discountPercent > 0;
   const productShareUrl = typeof window !== 'undefined' ? `${window.location.origin}${productPath}` : productPath;
   const footerIconSx = { width: 44, height: 44, bgcolor: 'action.hover' };
   const overlayIconSx = {
@@ -143,16 +148,16 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
       data-component="product-card"
       data-variant={cardVariant}
       sx={{
-        height: '100%',
+        height: singleResult ? 'auto' : '100%',
         width: '100%',
-        display: 'flex',
-        flexDirection: 'column',
+        display: sideActions ? { xs: 'grid', sm: 'flex' } : 'flex',
+        flexDirection: sideActions ? 'row' : 'column',
         textDecoration: 'none',
         overflow: 'hidden',
         borderRadius: cardRadius,
         border: typeof productCardStyle.cardBorderWidth === 'number'
           ? `${productCardStyle.cardBorderWidth}px solid`
-          : cardVariant === 'deal' && hasSale ? '2px solid' : (isMinimal ? '1px solid' : 'none'),
+          : cardVariant === 'deal' && hasSale ? '2px solid' : (isMinimal || singleResult ? '1px solid' : 'none'),
         borderColor: productCardStyle.cardBorderColor || (cardVariant === 'deal' && hasSale ? 'error.main' : 'divider'),
         boxShadow: cardVariant === 'deal' && hasSale ? '0 10px 30px rgba(239, 68, 68, 0.15)' : (isMinimal ? 'none' : cardShadow),
         transition: 'transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease, opacity 0.22s ease',
@@ -175,7 +180,11 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
         component={Link}
         to={productPath}
         state={fromCategory || fromCatalog ? { fromCategory, fromCatalog } : undefined}
-        sx={{ color: 'inherit', textDecoration: 'none', display: 'flex', flexDirection: 'column', flexGrow: 1 }}
+        sx={{ color: 'inherit', textDecoration: 'none', display: 'flex', flexGrow: 1,
+          flexDirection: singleResult ? { xs: 'column', sm: 'row' } : 'column',
+          ...(singleResult && { minWidth: 0, alignItems: { sm: 'center' } }),
+          ...(sideActions && { gridArea: '1 / 1' }),
+        }}
       >
       <Box
         sx={{
@@ -183,6 +192,10 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
           aspectRatio: imageRatio,
           minHeight: effectiveCompact ? { xs: 118, sm: 132 } : { xs: isEditorial ? 190 : 150, sm: isEditorial ? 220 : 170 },
           p: imageInset,
+          ...(singleResult && {
+            width: { xs: '100%', sm: '36%' }, maxWidth: { sm: 340 }, flexShrink: 0,
+            aspectRatio: { xs: '4 / 3', sm: '1' }, minHeight: 220, alignSelf: 'center',
+          }),
           background: (theme) =>
             `linear-gradient(135deg, var(--store-color-surface, ${theme.palette.action.hover}) 0%, var(--store-color-background, ${theme.palette.background.default}) 100%)`,
         }}
@@ -205,7 +218,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
             }}
           />
         )}
-        {pricingEnabled && showPrice && (hasSale || isScheduledSale) && sales.showDiscountPercent !== false && productCardStyle.badgeStyle !== 'minimal' && discountPercent > 0 && (
+        {showDiscount && !(singleResult && hasSale) && (
           <Chip
             label={hasSale ? `${discountPercent}% OFF` : 'Starts Soon'}
             color={hasSale ? 'error' : 'warning'}
@@ -251,7 +264,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
             width: imageInset ? (theme) => `calc(100% - ${theme.spacing(imageInset * 2)})` : '100%',
             height: imageInset ? (theme) => `calc(100% - ${theme.spacing(imageInset * 2)})` : '100%',
             borderRadius: imageInset ? Math.max(0, cardRadius - 1) : 0,
-            objectFit: product.downloadEnabled ? 'contain' : productCardStyle.imageFit || 'cover',
+            objectFit: singleResult || product.downloadEnabled ? 'contain' : productCardStyle.imageFit || 'cover',
             transition: 'transform 0.45s ease',
             '@media (prefers-reduced-motion: reduce)': {
               transition: 'none',
@@ -275,14 +288,21 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
           </Box>
         )}
       </Box>
-      <CardContent sx={{ flexGrow: 1, p: effectiveCompact ? { xs: 1, sm: 1.15 } : { xs: 1.5, sm: isEditorial ? 2 : 1.75 }, display: 'flex', flexDirection: 'column', textAlign: contentAlign, alignItems: contentAlign === 'center' ? 'center' : contentAlign === 'right' ? 'flex-end' : 'stretch' }}>
-        <Box sx={{ minHeight: effectiveCompact ? 20 : 40, mb: effectiveCompact ? 0.5 : 0.75 }}>
+      <CardContent sx={{
+        flexGrow: 1, display: 'flex', flexDirection: 'column', textAlign: contentAlign,
+        alignItems: contentAlign === 'center' ? 'center' : contentAlign === 'right' ? 'flex-end' : 'stretch',
+        p: effectiveCompact ? { xs: 1, sm: 1.15 } : { xs: 1.5, sm: isEditorial ? 2 : 1.75 },
+        ...(singleResult && { minWidth: 0, p: { xs: 2, sm: 3 }, '&:last-child': { pb: { xs: 2, sm: 3 } }, overflowWrap: 'anywhere' }),
+      }}>
+        <Box sx={{ minHeight: singleResult ? 0 : effectiveCompact ? 20 : 40, mb: effectiveCompact ? 0.5 : 0.75,
+          ...(singleResult && { display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', '&:empty': { display: 'none' } }),
+        }}>
           {showBrand && product.brand?.name && (
-            <Typography variant="caption" color="primary" sx={{ display: 'block', fontWeight: 700, mb: 0.25, letterSpacing: 0.4 }}>
+            <Typography variant="caption" color={singleResult ? 'text.primary' : 'primary'} sx={{ display: 'block', fontWeight: 700, mb: 0.25, letterSpacing: 0.4 }}>
               {product.brand.name}
             </Typography>
           )}
-          {product.downloadEnabled && <Typography variant="caption" fontWeight={700}>Digital download</Typography>}
+          {product.downloadEnabled && <DigitalProductBadge compact />}
           {showCategory && (
             <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block' }}>
               {product.categories?.[0]?.name || 'Uncategorized'}
@@ -290,10 +310,10 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
           )}
         </Box>
         
-        <Box sx={{ minHeight: effectiveCompact ? 34 : 42, mb: effectiveCompact ? 0.75 : 1 }}>
+        <Box sx={{ minHeight: singleResult ? 0 : effectiveCompact ? 34 : 42, mb: effectiveCompact ? 0.75 : 1 }}>
           <Typography 
             variant="h6" 
-            component="div" 
+            component={singleResult ? 'h3' : 'div'}
             sx={{ 
               fontWeight: 800, 
               fontSize: effectiveCompact ? { xs: '0.78rem', sm: '0.84rem' } : { xs: isEditorial ? '1rem' : '0.92rem', sm: isEditorial ? '1.05rem' : '0.96rem' }, 
@@ -304,11 +324,16 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
               overflow: 'hidden',
               lineHeight: 1.22,
               minHeight: effectiveCompact ? 32 : 38,
+              ...(singleResult && { minHeight: 0, fontSize: { xs: 19, sm: 22 }, lineHeight: 1.35 }),
             }}
           >
             {product.name}
           </Typography>
         </Box>
+        {singleResult && product.shortDescription && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, lineHeight: 1.6, display: '-webkit-box',
+            WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{product.shortDescription}</Typography>
+        )}
         {showRating && hasRating && reviewsEnabled && (
           <Box sx={{ display: 'flex', alignItems: 'center', mb: 0.75 }}>
             <Rating
@@ -367,22 +392,17 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
         <Box sx={{ flexGrow: 1 }} />
         {pricingEnabled && showPrice && displayPrice != null && (
           <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: contentAlign === 'center' ? 'center' : contentAlign === 'right' ? 'flex-end' : 'flex-start', gap: 0.75, mt: 'auto', flexWrap: 'wrap', width: '100%' }}>
-            {hasSale ? (
-              <>
-                <Typography variant={effectiveCompact ? 'body2' : 'subtitle1'} color="primary" sx={{ fontWeight: productCardStyle.priceStyle === 'regular' ? 700 : 900, lineHeight: 1.2 }}>
-                  {priceText}
-                </Typography>
-                {product.price != null && <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{ textDecoration: 'line-through' }}
-                >
-                  {formatPrice(variantPricing?.compareAt ?? product.price)}
-                </Typography>}
-              </>
-            ) : (
-              <Typography variant={effectiveCompact ? 'body2' : 'subtitle1'} sx={{ fontWeight: productCardStyle.priceStyle === 'regular' ? 700 : 900, lineHeight: 1.2 }}>{priceText}</Typography>
+            <Typography component="span" variant={singleResult ? 'h6' : effectiveCompact ? 'body2' : 'subtitle1'}
+              color={hasSale && !singleResult ? 'primary' : 'inherit'}
+              sx={{ fontWeight: productCardStyle.priceStyle === 'regular' ? 700 : 900, lineHeight: 1.2 }}>
+              {priceText}
+            </Typography>
+            {hasSale && product.price != null && (
+              <Typography variant="body2" color="text.secondary" sx={{ textDecoration: 'line-through' }}>
+                {formatPrice(variantPricing?.compareAt ?? product.price)}
+              </Typography>
             )}
+            {singleResult && hasSale && showDiscount && <Typography variant="body2" color="success.main" fontWeight={700}>{discountPercent}% OFF</Typography>}
             {!product.downloadEnabled && product?.unit && (
               <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500, lineHeight: 1 }}>
                 / {String(product.unit).trim()}
@@ -398,9 +418,23 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
             </Typography>
           </Box>
         )}
+        {singleResult && <Typography component="span" variant="body2" sx={{
+          display: 'inline-flex', alignItems: 'center', gap: 1, mt: 2, fontWeight: 700, minHeight: 44,
+          width: 'fit-content', borderRadius: 'var(--store-radius-button, 8px)', px: 2, py: 1, bgcolor: 'primary.main', color: 'primary.contrastText',
+          // Leave space for the 44px action buttons in the same row on phones.
+          ...(sideActions && { alignSelf: { xs: 'flex-start', sm: 'auto' },
+            maxWidth: { xs: showWishlist && showShare ? 'calc(100% - 108px)' : 'calc(100% - 56px)', sm: '100%' } }),
+        }}>
+          View product <ArrowForwardIcon fontSize="small" />
+        </Typography>}
       </CardContent>
       </Box>
-      <CardActions sx={{ display: showFooterActions ? 'flex' : 'none', px: { xs: 1.25, sm: 1.5 }, pb: 1.25, pt: 0, gap: 1, width: '100%', boxSizing: 'border-box' }}>
+      <CardActions sx={{ display: showFooterActions ? 'flex' : 'none', px: { xs: 1.25, sm: 1.5 }, pb: 1.25, pt: 0, gap: 1, width: '100%', boxSizing: 'border-box',
+        ...(sideActions && {
+          gridArea: '1 / 1', justifySelf: 'end', alignSelf: { xs: 'end', sm: 'start' }, width: 'auto',
+          flexDirection: { sm: 'column' }, p: 2, '& > :not(:first-of-type)': { ml: 0 },
+        }),
+      }}>
         {!overlayActions && showWishlist && (
           <Box sx={{ '& .MuiIconButton-root': footerIconSx }}>
             <WishlistButton productId={product.id} variantId={wishlistVariantId} includeProductOnly />

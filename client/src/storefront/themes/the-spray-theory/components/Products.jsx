@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { useCart } from '../../../../hooks/useCart';
+import DigitalProductBadge from '../../../../components/product/DigitalProductBadge';
 import { useWishlist } from '../../../../context/WishlistContext';
 import { useCurrency, useFeature, useFeatureVisible } from '../../../../hooks/useSettings';
 import { wishlistService } from '../../../../services/wishlistService';
@@ -141,6 +142,7 @@ export function ProductCard({ product, listing = false, bottle = false }) {
     </div>
     <div className={listing ? 'decant-card-details' : 'product-info'}>
       {!listing && <span className="product-brand">{info.brand}</span>}
+      {product.downloadEnabled && <DigitalProductBadge compact />}
       <h3 className={listing ? 'decant-title' : 'product-title'}><Link to={info.href}>{product.name}</Link></h3>
       <Purchase product={product} compact listing={listing} bottle={bottle} />
       {error && <p role="alert" className="tst-error">{error}</p>}
@@ -158,6 +160,7 @@ export function QuickView({ product, onClose, bottle }) {
         <div className="quickview-img-col"><div className="quickview-img-wrap"><img src={info.image} {...info.imageText} /></div></div>
         <div className="quickview-info-col">
           <span className="qv-brand">{info.brand}</span>
+          {product.downloadEnabled && <DigitalProductBadge compact />}
           <h3 className="qv-title">{product.name}</h3>
           {Number(product.averageRating) > 0 && <div className="qv-rating"><Icon name="star" /><span>{product.averageRating} / 5 ({product.reviewCount} reviews)</span></div>}
           <p className="qv-desc">{info.description}</p>
