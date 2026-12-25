@@ -34,6 +34,7 @@ router.post('/bank-offer-review/:orderId/confirm-refund', authenticate, authoriz
 
 // Admin: gateway manager — list statuses + save credentials
 router.get('/gateways', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_READ), paymentController.getGatewayStatuses);
+router.post('/gateways/razorpay/verify', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_MANAGE), paymentController.verifySavedRazorpay);
 router.post('/gateways/:id/configure', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_MANAGE), validate(gatewayIdParamSchema, 'params'), paymentController.saveGatewayCredentials);
 router.get('/gateways/:id/bank-offers', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_READ), validate(bankOfferProviderSchema, 'params'), paymentController.listBankOffers);
 router.put('/gateways/:id/bank-offers', authenticate, authorizePermissions(PERMISSIONS.SETTINGS_MANAGE), validate(bankOfferProviderSchema, 'params'), validate(bankOfferSchema), paymentController.saveBankOffer);

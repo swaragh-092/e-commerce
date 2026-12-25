@@ -13,6 +13,7 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import {
   configurePaymentGateway,
+  verifySavedRazorpay,
   getPaymentGateways,
 } from '../../services/paymentService';
 import { getAllSettings } from '../../services/settingsService';
@@ -103,6 +104,18 @@ const SetupModal = ({ gateway, open, onClose, onSaved }) => {
     }
   }, [open, gateway]);
 
+  const checkKeys = async () => {
+    setSaving(true);
+    try {
+      const { data } = await verifySavedRazorpay();
+      notify(`Razorpay accepted the saved ${data.data.mode} keys for Orders access.`, 'success');
+    } catch (err) {
+      notify(err.response?.status === 503 ? 'Razorpay verification unavailable. Try again later.' : getApiErrorMessage(err), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
@@ -132,7 +145,9 @@ const SetupModal = ({ gateway, open, onClose, onSaved }) => {
         <Box>
           <Typography variant="h6" fontWeight={700}>Configure {gateway.name}</Typography>
           <Typography variant="caption" color="text.secondary">
-            Credentials are stored securely in the database. Leave a field blank to keep the existing value.
+              {gateway.id === 'razorpay'
+              ? 'Enter the Key ID and Key Secret together. The key determines test or live mode. Leave both blank to change only the webhook secret.'
+              : 'Leave a field blank to keep the existing value.'}
           </Typography>
         </Box>
       </DialogTitle>
@@ -167,8 +182,11 @@ const SetupModal = ({ gateway, open, onClose, onSaved }) => {
 
         {gateway.maskedKey && (
           <Alert severity="success" sx={{ mb: 2.5 }}>
-            Currently connected: <strong>{gateway.maskedKey}</strong>
+            Saved key <strong>{gateway.maskedKey}</strong>
             {gateway.mode && <> · Mode: <strong>{gateway.mode}</strong></>}
+            {gateway.id === 'razorpay' && gateway.connected && (
+              <Button size="small" color="inherit" disabled={saving} onClick={checkKeys}>Check saved keys</Button>
+            )}
           </Alert>
         )}
 
@@ -278,7 +296,7 @@ const GatewayCard = ({ gateway, paymentSettings, onToggle, onConfigure, toggling
             gateway.connected ? (
               <Chip
                 icon={<CheckCircleIcon sx={{ fontSize: '14px !important' }} />}
-                label={`Connected · ${gateway.mode}`}
+                label={`${gateway.id === 'razorpay' ? 'Keys saved' : 'Connected'} · ${gateway.mode}`}
                 size="small"
                 color="success"
                 variant="outlined"
