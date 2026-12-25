@@ -2,6 +2,18 @@
 
 Gift cards are INR bearer codes for purchases from the same legal merchant. The storefront is at `/gift-cards` and merchant controls are at `/admin/gift-cards`. New sales start paused. Pausing sales retains redemption, delivery and support for existing cards.
 
+## Storefront availability
+
+The store must be in E-commerce mode. Catalog mode disables checkout and the gift card admin route. With storefront checkout visible, the footer's Quick Links includes Gift cards when sales are available or existing cards can be checked. The Store Designer can customize its label. The balance checker shows the available amount after holds. Checking a code does not reserve funds.
+
+| Action | Requirements in an INR store with the encryption key configured |
+| --- | --- |
+| Sell a new card | Digital Gift Cards enabled in Platform Features, sales enabled in Digital Gift Cards, Razorpay enabled with credentials and a webhook secret |
+| Issue a card as staff | Digital Gift Cards enabled in Platform Features and the Issue gift cards permission |
+| Redeem an existing card | Valid code with spendable funds. Fully covered orders settle immediately. A remaining amount requires Razorpay enabled with credentials. |
+
+The purchase form sends whole rupees. Balance, purchase status and payment amounts are in paise. The order total stays in rupees and includes the portion reserved or paid with the gift card. If a split payment is interrupted, use the same order's payment page to resume. The purchase receipt link allows recipient changes only before the first successful email handoff. A later bounce needs staff assistance.
+
 ## Staging through launch
 
 1. Run the Sequelize migration, configure a stable `CREDENTIAL_ENCRYPTION_KEY`, and set the public `CLIENT_URL` and merchant SMTP details. Back up the encryption key with the database because encrypted cards and buyer receipt links depend on it.

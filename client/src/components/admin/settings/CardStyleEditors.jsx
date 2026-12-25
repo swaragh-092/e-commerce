@@ -9,6 +9,7 @@ import { getProducts } from '../../../services/productService';
 import { getCategories } from '../../../services/categoryService';
 import { getMediaUrl } from '../../../utils/media';
 import { useSupportLink } from '../../../hooks/useSupportLink';
+import { useGiftCardFooterLink } from '../../../hooks/useStorefrontFooterLinks';
 import { getDesignComponentControlSchema } from '../../../utils/designRegistry';
 import { DesignSchemaFields } from '../themes/designer/DesignSchemaFields';
 
@@ -585,8 +586,10 @@ export const FooterStyleEditor = ({ value, onChange, themeColors }) => {
   const footer = value || {};
   const [links, setLinks] = useState(footer.links || []);
   const supportLink = useSupportLink('footer', { footer });
-  const displayLinks = supportLink && !links.some(link => link.url === supportLink.url)
-    ? [...links, supportLink] : links;
+  const giftLink = useGiftCardFooterLink(footer);
+  const displayLinks = [...links, ...[supportLink, giftLink].filter(
+    auto => auto && !links.some(link => link.url === auto.url)
+  )];
 
   useEffect(() => {
     if (footer.links) {
@@ -711,7 +714,7 @@ export const FooterStyleEditor = ({ value, onChange, themeColors }) => {
                             value={link.label || ''}
                             onChange={(e) => {
                               const n = [...links];
-                              n[i] = { ...link, label: e.target.value };
+                              n[Math.min(i, links.length)] = { ...link, label: e.target.value };
                               handleLinksChange(n);
                             }}
                           />
@@ -720,15 +723,16 @@ export const FooterStyleEditor = ({ value, onChange, themeColors }) => {
                             size="small"
                             label="URL (e.g. /about)"
                             value={link.url || ''}
-                            disabled={link === supportLink}
-                            helperText={link.url === '/help' ? 'Manage visibility in Support settings.' : undefined}
+                            disabled={link === supportLink || link === giftLink}
+                            helperText={link.url === '/help' ? 'Manage visibility in Support settings.'
+                              : link.url === '/gift-cards' ? 'Shown when customers can buy or redeem gift cards.' : undefined}
                             onChange={(e) => {
                               const n = [...links];
                               n[i] = { ...n[i], url: e.target.value };
                               handleLinksChange(n);
                             }}
                           />
-                          {link !== supportLink && <Button
+                          {link !== supportLink && link !== giftLink && <Button
                             size="small"
                             color="error"
                             startIcon={<DeleteOutlineIcon fontSize="small" />}
@@ -738,7 +742,8 @@ export const FooterStyleEditor = ({ value, onChange, themeColors }) => {
                             }}
                             sx={{ alignSelf: 'flex-start' }}
                           >
-                            {link.url === '/help' && supportLink ? 'Reset Support link' : 'Remove Link'}
+                            {link.url === '/help' && supportLink ? 'Reset Support link'
+                              : link.url === '/gift-cards' && giftLink ? 'Reset Gift cards link' : 'Remove Link'}
                           </Button>}
                         </Stack>
                       </AccordionDetails>

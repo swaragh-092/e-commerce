@@ -1,3 +1,4 @@
+import { getOrderPaymentMethodLabel } from './order-detail/orderDetailUtils';
 import React from 'react';
 import { Box, Typography, Button } from '@mui/material';
 import { KeyboardArrowRight as ArrowIcon } from '@mui/icons-material';
@@ -16,7 +17,7 @@ const OrderRow = ({ order, onView, formatPrice, density = 'comfortable', showThu
         order.status === 'delivered' ? (order.deliveredAt || order.updatedAt) : order.createdAt
     );
 
-    const paymentLabel = order.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online';
+    const paymentLabel = order.giftCardAmountPaise ? getOrderPaymentMethodLabel(order) : order.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online';
 
     return (
         <Box

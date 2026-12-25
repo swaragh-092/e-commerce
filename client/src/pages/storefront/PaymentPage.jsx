@@ -4,6 +4,7 @@ import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { checkoutPayments } from '../../services/paymentService';
 import { orderService } from '../../services/orderService';
 import PageSEO from '../../components/common/PageSEO';
+import GiftCardBreakdown from '../../components/gift-cards/GiftCardBreakdown';
 import CenteredLoader from '../../components/common/CenteredLoader';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import { useCart } from '../../hooks/useCart';
@@ -28,6 +29,7 @@ const PaymentPage = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [processing, setProcessing] = useState(false);
+    const [retry, setRetry] = useState(0);
     const paymentStartedRef = useRef(false);
     const { fetchCart } = useCart();
     const { settings } = useSettings();
@@ -37,10 +39,16 @@ const PaymentPage = () => {
         if (!orderId) { navigate('/cart'); return; }
         const query = new URLSearchParams(location.search);
         const returnedProvider = query.get('provider');
+        let active = true;
+        setLoading(true);
+        setError(null);
+        setOrderData(null);
+        paymentStartedRef.current = false;
 
         // First fetch the order to detect COD orders before touching Razorpay
         orderService.getMyOrderById(orderId)
             .then((order) => {
+                if (!active) return;
                 setOrder(order);
 
                 // Guard: COD orders should never reach this page — redirect to success
@@ -58,7 +66,7 @@ const PaymentPage = () => {
                 }
 
                 const payments = paymentsForOrder(order);
-                if (returnedProvider === 'stripe' || returnedProvider === 'cashfree') {
+                if (!order.giftCardAmountPaise && (returnedProvider === 'stripe' || returnedProvider === 'cashfree')) {
                     const data = { provider: returnedProvider };
                     if (returnedProvider === 'stripe') data.session_id = query.get('session_id');
                     return payments.verifyPayment(orderId, data).then((res) => {
@@ -73,6 +81,7 @@ const PaymentPage = () => {
                 }
                 return payments.createOrder(orderId)
                     .then((r) => {
+                        if (!active) return;
                         const data = r.data?.data || r.data;
                         if (data?.freeOrder) {
                             fetchCart();
@@ -83,10 +92,11 @@ const PaymentPage = () => {
                     });
             })
             .catch((err) => {
-                setError(getApiErrorMessage(err, 'Failed to initialize payment. Please contact support.'));
+                if (active) setError(getApiErrorMessage(err, 'Failed to initialize payment. Please contact support.'));
             })
-            .finally(() => setLoading(false));
-    }, [orderId, location.search, navigate, fetchCart]);
+            .finally(() => { if (active) setLoading(false); });
+        return () => { active = false; };
+    }, [orderId, location.search, navigate, fetchCart, retry]);
 
     const handleRazorpayPayment = async () => {
         setProcessing(true);
@@ -129,16 +139,18 @@ const PaymentPage = () => {
                     }
                 },
                 prefill: {
-                    name: "",
-                    email: "",
-                    contact: ""
+                    name: order.shippingAddressSnapshot?.fullName || '',
+                    email: order.guestEmail || order.shippingAddressSnapshot?.email || '',
+                    contact: order.shippingAddressSnapshot?.phone || '',
                 },
                 theme: {
                     color: "#6C63FF"
                 },
                 modal: {
                     ondismiss: async () => {
-                        try { await paymentsForOrder(order).markFailed?.(orderId, { reason: 'payment modal dismissed' }); } catch { /* retry stays available */ }
+                        if (!order.giftCardAmountPaise) {
+                            try { await paymentsForOrder(order).markFailed?.(orderId, { reason: 'payment modal dismissed' }); } catch { /* retry stays available */ }
+                        }
                         setProcessing(false);
                     }
                 }
@@ -250,6 +262,9 @@ const PaymentPage = () => {
         return (
             <Container maxWidth="sm" sx={{ py: 8, textAlign: 'center' }}>
                 <Alert severity="error" sx={{ mb: 3 }}>{error || 'Could not load payment details.'}</Alert>
+                {order?.giftCardAmountPaise > 0 && order.status === 'pending_payment' && (
+                    <Button variant="contained" onClick={() => setRetry(value => value + 1)}>Check order and retry</Button>
+                )}
                 <Button variant="outlined" onClick={() => navigate('/checkout')}>Return to checkout</Button>
             </Container>
         );
@@ -258,13 +273,14 @@ const PaymentPage = () => {
     return (
         <Container maxWidth="sm" sx={{ py: 8, textAlign: 'center' }}>
             <PageSEO title="Payment" type="noindex" />
-            <CircularProgress sx={{ mb: 3 }} />
-            <Typography variant="h5" fontWeight={700} mb={1}>Opening secure payment...</Typography>
+            {processing && <CircularProgress sx={{ mb: 3 }} />}
+            <Typography variant="h5" fontWeight={700} mb={1}>{processing ? 'Opening secure payment...' : 'Payment pending'}</Typography>
+            <GiftCardBreakdown order={order} />
             <Typography variant="body2" color="text.secondary" mb={3}>
                 Please complete the payment in the secure checkout window.
             </Typography>
             {!processing && (
-                <Button variant="contained" onClick={handlePayment}>
+                <Button variant="contained" onClick={order.giftCardAmountPaise ? () => setRetry(value => value + 1) : handlePayment}>
                     Try payment again
                 </Button>
             )}

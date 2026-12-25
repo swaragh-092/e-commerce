@@ -1,3 +1,5 @@
+import { getOrderPaymentMethodLabel } from '../../components/orders/order-detail/orderDetailUtils';
+import GiftCardBreakdown from '../../components/gift-cards/GiftCardBreakdown';
 import { getProductById } from '../../services/productService';
 import { getFulfillmentProgress, getOrderDataWarnings, isOrderShippingRequired, isShippingItem } from '../../utils/orderFulfillment';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -1921,7 +1923,7 @@ const OrderDetailPage = () => {
                   <Typography variant="caption" color="text.secondary" display="block">
                     Provider
                   </Typography>
-                  <Typography variant="body2">{payment?.provider || '—'}</Typography>
+                  <Typography variant="body2">{getOrderPaymentMethodLabel(order)}</Typography>
                 </Box>
                 <Box>
                   <Typography variant="caption" color="text.secondary" display="block">
@@ -1937,6 +1939,7 @@ const OrderDetailPage = () => {
                     {formatPrice(order.total || payment?.amount || 0)}
                   </Typography>
                 </Box>
+                <GiftCardBreakdown order={order} />
                 {order?.paymentMethod === 'cod' && (
                   <>
                     <Box>

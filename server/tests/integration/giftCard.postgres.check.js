@@ -29,7 +29,12 @@ async function run() {
     assert.equal((await gifts.purchaseStatus(id, token)).payment, 'failed');
     await Promise.all([gifts.capture(id, payment), gifts.capture(id, payment)]);
     await gifts.failed(id, payment.order_id);
-    assert.equal((await gifts.purchaseStatus(id, token)).payment, 'confirmed');
+    const receiptToken = gifts.digest('gift-buyer-email', id);
+    const confirmed = await gifts.purchaseStatus(id, token);
+    assert.equal(confirmed.payment, 'confirmed');
+    assert.equal(confirmed.amount, 100000);
+    assert.equal(confirmed.canChangeRecipient, false);
+    assert.equal((await gifts.purchaseStatus(id, receiptToken)).canChangeRecipient, true);
     const card = await gifts.one('SELECT id, code_cipher FROM gift_cards WHERE purchase_id = $id', { id });
     assert.equal((await gifts.one('SELECT count(*)::int AS count FROM gift_cards WHERE purchase_id = $id', { id })).count, 1);
     const code = decrypt(card.code_cipher);
@@ -42,6 +47,12 @@ async function run() {
     assert.equal(delivered.length, 2);
     assert.ok(delivered.some((message) => message.to === 'new@example.org' && message.text.includes(code)));
     assert.ok(delivered.some((message) => message.to === 'buyer@example.org' && !message.text.includes(code)));
+    assert.equal((await gifts.purchaseStatus(id, receiptToken)).canChangeRecipient, false);
+    await gifts.recordBounce(delivered.find(message => message.to === 'new@example.org').messageId);
+    const delayedBounce = await gifts.purchaseStatus(id, receiptToken);
+    assert.equal(delayedBounce.delivery, 'bounced');
+    assert.equal(delayedBounce.recipientSent, true);
+    assert.equal(delayedBounce.canChangeRecipient, false);
     await assert.rejects(() => gifts.changeDelivery({ id, token: gifts.digest('gift-buyer-email', id), recipientEmail: 'newer@example.org' }));
 
     await gifts.query('UPDATE gift_cards SET suspended = true WHERE id = $id', { id: card.id });
@@ -104,6 +115,24 @@ async function run() {
     assert.equal(delivered.at(-1).to, 'fixed@example.org');
     const { Setting, User, AuditLog } = require('../../src/modules');
     await Setting.upsert({ group: 'general', key: 'currency', value: 'INR' });
+    await Setting.upsert({ group: 'payments', key: 'razorpayEnabled', value: false });
+    await gifts.query('UPDATE gift_card_policy SET enabled = true');
+    const unavailable = await gifts.getPolicy();
+    assert.equal(unavailable.enabled, false);
+    assert.equal(unavailable.splitPaymentAvailable, false);
+    assert.equal(unavailable.redeemable, true);
+    assert.equal((await gifts.getPolicy({ admin: true })).issuanceAvailable, true);
+    await Setting.upsert({ group: 'payments', key: 'razorpayEnabled', value: true });
+    const payments = require('../../src/modules/payment/payment.service');
+    payments.getCredential = async key => key === 'razorpay.webhookSecret' ? null : 'test';
+    assert.equal((await gifts.getPolicy()).enabled, false);
+    assert.equal((await gifts.getPolicy()).splitPaymentAvailable, true);
+    payments.getCredential = async () => 'test';
+    const available = await gifts.getPolicy();
+    assert.equal(available.enabled, true);
+    assert.ok(gifts.deliveryDate(available.minDeliveryDate));
+    assert.ok(gifts.deliveryDate(available.maxDeliveryDate));
+    await gifts.query('UPDATE gift_card_policy SET enabled = false');
     const staff = await User.create({ email: randomUUID() + '@example.test', password: randomUUID(), role: 'admin' });
     const manual = {
         id: randomUUID(), actor: staff.id, reason: 'Customer goodwill',

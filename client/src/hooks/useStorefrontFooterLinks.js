@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useFeatureVisible, useSettings } from './useSettings';
 import { useSupportLink } from './useSupportLink';
+import { useGiftCardPolicy } from './useGiftCardPolicy';
 import PageService from '../services/pageService';
-import api from '../services/api';
 import { filterFeatureLinks } from '../utils/featureNavigation';
 import { getStorefrontDesign } from '../utils/storefrontDesign';
+
+export function useGiftCardFooterLink(footer) {
+  const checkout = useFeatureVisible('checkout');
+  const { policy } = useGiftCardPolicy(checkout && footer?.enabled !== false && footer?.showLinks !== false);
+  return policy?.enabled || policy?.redeemable ? { label: 'Gift cards', url: '/gift-cards' } : null;
+}
 
 export function useStorefrontFooterLinks() {
   const { settings, features } = useSettings();
@@ -13,7 +19,7 @@ export function useStorefrontFooterLinks() {
   const ordersVisible = useFeatureVisible('orders');
   const pagesEnabled = features?.pages === true;
   const [dynamicLinks, setDynamicLinks] = useState([]);
-  const [giftCardsEnabled, setGiftCardsEnabled] = useState(false);
+  const giftLink = useGiftCardFooterLink(settings?.footer);
 
   useEffect(() => {
     if (!pagesEnabled) return undefined;
@@ -25,15 +31,6 @@ export function useStorefrontFooterLinks() {
       });
     return () => controller.abort();
   }, [pagesEnabled]);
-
-  useEffect(() => {
-    if (features?.checkout !== true || features?.payments !== true) return undefined;
-    const controller = new AbortController();
-    api.get('/gift-cards/policy', { signal: controller.signal })
-      .then(({ data }) => setGiftCardsEnabled(data.data.enabled))
-      .catch(() => {});
-    return () => controller.abort();
-  }, [features?.checkout, features?.payments]);
 
   const f = settings?.footer || {};
   const toFooterLink = (link) => {
@@ -66,9 +63,14 @@ export function useStorefrontFooterLinks() {
     if (supportIndex < 0) baseLinks.push(supportLink);
     else baseLinks.splice(supportIndex, 0, { ...links[supportIndex], ...supportLink });
   }
-  const giftLinks = giftCardsEnabled && features?.checkout && features?.payments && !baseLinks.some((link) => link.url === '/gift-cards')
-    ? [{ label: 'Gift cards', url: '/gift-cards' }] : [];
-  const allLinks = dedupeLinks(filterFeatureLinks([...baseLinks, ...giftLinks], {
+  const isGiftLink = link => /^\/gift-cards\/?(?:[?#].*)?$/.test(link.url);
+  const giftIndex = baseLinks.findIndex(isGiftLink);
+  const visibleLinks = baseLinks.filter(link => !isGiftLink(link));
+  if (giftLink) {
+    if (giftIndex < 0) visibleLinks.push(giftLink);
+    else visibleLinks.splice(giftIndex, 0, baseLinks[giftIndex]);
+  }
+  const allLinks = dedupeLinks(filterFeatureLinks(visibleLinks, {
     ...features, cart: cartVisible, checkout: checkoutVisible, orders: ordersVisible,
   }, getStorefrontDesign(settings)?.pages));
   return { allLinks };

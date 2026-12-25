@@ -14,7 +14,7 @@ const { createLimiter } = require('../../middleware/rateLimiter.middleware');
 const { PERMISSIONS, getPermissionsForUser } = require('../../config/permissions');
 const { buildFeatures, getMode } = require('../../config/modes');
 const { getPolicy: downloadPolicy } = require('../digitalDownload/downloadSettings');
-const { policy: giftCardPolicy } = require('../giftCard/giftCard.service');
+const { getPolicy: giftCardPolicy } = require('../giftCard/giftCard.service');
 const { defaults, schema, availableTopics } = require('./support.config');
 
 const customer = Router();
@@ -119,7 +119,7 @@ customer.get('/config', handle(async () => {
     }) : [],
   ]);
   return {
-    ...cfg.settings, downloads: downloads?.buyerAccess === true, giftCards: giftCards?.enabled === true,
+    ...cfg.settings, downloads: downloads?.buyerAccess === true, giftCards: Boolean(giftCards?.enabled || giftCards?.redeemable),
     policies: policies.filter(policy => cfg.features.orders || policy.slug !== 'return-policy'),
     topics: availableTopics(cfg.settings, cfg.mode), enabled: cfg.features.customerSupport,
     orders: cfg.features.orders, enquiry: cfg.features.enquiry,

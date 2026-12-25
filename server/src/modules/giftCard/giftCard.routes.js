@@ -10,7 +10,7 @@ const { createLimiter, webhookLimiter } = require('../../middleware/rateLimiter.
 const { authenticate } = require('../../middleware/auth.middleware');
 const { authorizePermissions } = require('../../middleware/role.middleware');
 const { PERMISSIONS } = require('../../config/permissions');
-const { featureGate, getResolvedFeature } = require('../../middleware/featureGate.middleware');
+const { featureGate } = require('../../middleware/featureGate.middleware');
 const AppError = require('../../utils/AppError');
 const service = require('./giftCard.service');
 
@@ -50,12 +50,7 @@ router.post('/admin/issue', ...admin(PERMISSIONS.GIFT_CARDS_ISSUE), featureGate(
         reason: Joi.string().trim().min(3).max(250).required(),
     })), endpoint((req) => service.issueManually({ ...req.validated, actor: req.user.id }, { ipAddress: req.ip, userAgent: req.get('user-agent') })));
 
-router.get('/policy', endpoint(async () => {
-    const [policy, availability] = await Promise.all([
-        service.policy(), service.one('SELECT EXISTS (SELECT 1 FROM gift_cards WHERE NOT revoked) AS redeemable'),
-    ]);
-    return { ...policy, enabled: policy.enabled && await getResolvedFeature('giftCards'), redeemable: availability.redeemable };
-}));
+router.get('/policy', endpoint(() => service.getPolicy()));
 router.post('/purchases', limit, featureGate('payments'), featureGate('giftCards'), validate(Joi.object({
     amount: amount.required(), buyerEmail: email.required(), recipientEmail: email.required(),
     senderName: Joi.string().trim().max(100).allow('').default(''),
@@ -87,9 +82,7 @@ router.post('/balance', limit, featureGate('checkout'), validate(Joi.object({ co
         const card = await service.findCard(req.validated.code);
         return { available: card.balance - card.held, suffix: card.suffix };
     }));
-router.get('/admin/policy', ...admin(PERMISSIONS.GIFT_CARDS_READ), endpoint(async () => ({
-    ...await service.policy(), issuanceAvailable: await getResolvedFeature('giftCards'),
-})));
+router.get('/admin/policy', ...admin(PERMISSIONS.GIFT_CARDS_READ), endpoint(() => service.getPolicy({ admin: true })));
 router.put('/admin/policy', ...admin(PERMISSIONS.GIFT_CARDS_MANAGE), validate(Joi.object({
     enabled: Joi.boolean().required(), minimum: amount.required(),
     maximum: amount.min(Joi.ref('minimum')).required(),
@@ -108,8 +101,10 @@ router.get('/admin/health', ...admin(PERMISSIONS.GIFT_CARDS_READ), endpoint(() =
         FROM gift_card_ledger WHERE card_id = c.id)) AS ledger_discrepancies`)));
 router.get('/admin/cards', ...admin(PERMISSIONS.GIFT_CARDS_READ), validate(Joi.object({
     search: Joi.string().trim().max(36).pattern(/^[0-9a-f-]+$/i).allow('').default(''),
-}), 'query'), endpoint((req) => service.query(`SELECT p.id, p.amount, p.issued_manually, p.captured_at, p.refund_status, p.provider_refund, p.provider_order, p.due_at,
-    c.id AS card_id, c.suffix, c.balance, c.held, c.expires_at, c.suspended, d.status AS delivery_status, d.attempts AS delivery_attempts, d.sent_at
+}), 'query'), endpoint((req) => service.query(`SELECT p.id, p.amount, p.issued_manually, p.captured_at, p.failed_at, p.refund_status, p.provider_refund, p.provider_order, p.due_at,
+    c.id AS card_id, c.suffix, c.balance, c.held, c.expires_at, c.suspended, d.status AS delivery_status, d.attempts AS delivery_attempts, d.sent_at,
+    (p.provider_payment IS NOT NULL AND p.refund_status IS NULL AND c.balance = p.amount AND c.held = 0
+        AND NOT EXISTS (SELECT 1 FROM gift_card_ledger l WHERE l.card_id = c.id AND l.kind IN ('capture', 'replace'))) AS refundable
     FROM gift_card_purchases p LEFT JOIN gift_cards c ON c.purchase_id = p.id AND NOT c.revoked
     LEFT JOIN gift_card_deliveries d ON d.purchase_id = p.id AND d.kind = 'recipient'
     WHERE $search = '' OR p.id::text ILIKE '%' || $search || '%' OR c.suffix ILIKE '%' || $search || '%'

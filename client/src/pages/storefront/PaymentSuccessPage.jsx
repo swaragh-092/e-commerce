@@ -1,3 +1,4 @@
+import GiftCardBreakdown from '../../components/gift-cards/GiftCardBreakdown';
 import React, { useEffect } from 'react';
 import { keyframes } from '@emotion/react';
 import { Alert, Box, CircularProgress, Container, Typography, Button, Paper, Stack, Chip, Divider } from '@mui/material';
@@ -297,6 +298,7 @@ const PaymentSuccessPage = () => {
                     {orderNumber ? ` Order reference: #${orderNumber}` : orderId ? ` Order reference: #${orderId}` : ''}
                 </Typography>
 
+                <GiftCardBreakdown order={order} />
                 {hasDownloads && <OrderDownloads key={orderId} orderId={orderId} isGuest={isGuestOrder} />}
 
                 <Stack

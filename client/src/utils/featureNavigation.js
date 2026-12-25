@@ -8,7 +8,7 @@ export const getNavigationFeature = (url, origin = globalThis.location?.origin |
     if (parsed.origin !== origin) return null;
     const path = parsed.pathname.toLowerCase();
     if (/^\/cart(?:\/|$)/.test(path)) return 'cart';
-    if (/^\/checkout(?:\/|$)/.test(path)) return 'checkout';
+    if (/^\/(?:checkout|gift-cards)(?:\/|$)/.test(path)) return 'checkout';
     if (/^\/sale(?:\/|$)/.test(path)) return 'pricing';
     if (/^\/(?:enquiry-list|thank-you)(?:\/|$)/.test(path)) return 'enquiry';
     if (/^\/(?:account\/)?orders(?:\/|$)/.test(path)) return 'orders';

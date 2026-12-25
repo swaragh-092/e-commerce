@@ -1,3 +1,5 @@
+import { getOrderPaymentMethodLabel } from './orderDetailUtils';
+import { getGiftCardBreakdown } from '../../../utils/giftCards';
 import { Alert, Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
 import CreditCardOutlinedIcon from '@mui/icons-material/CreditCardOutlined';
 import {
@@ -27,6 +29,7 @@ const PaymentSummaryCard = ({
     ? codCollectedAmount
     : Number(payment?.amount || order.total || 0);
   const codDueAmount = Math.max(Number(order.total || 0) - codCollectedAmount, 0);
+  const split = getGiftCardBreakdown(order);
   const bankOffer = payment?.metadata?.bankOffer;
 
   return (
@@ -37,7 +40,7 @@ const PaymentSummaryCard = ({
           <Alert severity="info">Your captured payment is under review. Please do not pay again.</Alert>
         )}
         {[
-        { label: 'Method', value: order.paymentMethod || 'Visa •••• 4291' },
+        { label: 'Method', value: getOrderPaymentMethodLabel(order) },
         {
           label: 'Status',
           custom: (
@@ -54,7 +57,11 @@ const PaymentSummaryCard = ({
         ...(bankOffer?.discountPaise > 0 ? [{
           label: 'Bank offer savings', value: formatPrice(bankOffer.discountPaise / 100),
         }] : []),
-        {
+        ...(split ? [
+          { label: split.label, value: formatPrice(split.gift / 100) },
+          ...(split.showOnline
+            ? [{ label: split.onlineLabel, value: formatPrice(split.online / 100), bold: true }] : []),
+        ] : [{
           label: payment?.status === 'refunded'
             ? 'Refunded'
             : isCod && !paymentSettled && codCollectedAmount > 0
@@ -68,7 +75,7 @@ const PaymentSummaryCard = ({
                     : 'Charged',
           value: formatPrice(isCod ? codDisplayAmount : (payment?.amount || order.total || 0)),
           bold: true,
-        },
+        }]),
         ...(isCod && codCollectedAmount > 0 && !paymentSettled ? [{
           label: 'Balance due',
           value: formatPrice(codDueAmount),
@@ -87,7 +94,7 @@ const PaymentSummaryCard = ({
                   maxWidth: 150,
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
+                  whiteSpace: mono ? 'nowrap' : 'normal', textAlign: 'right',
                 }}
               >
                 {value}

@@ -85,7 +85,7 @@ export const getOrderPaymentMethodLabel = (order) => {
   const totalPaise = Math.round(Number(order.total) * 100);
   const giftCardAmountPaise = Number(order.giftCardAmountPaise);
 
-  if (giftCardAmountPaise > 0) {
+  if (giftCardAmountPaise > 0 && !payment?.metadata?.lateSettlement) {
     return giftCardAmountPaise >= totalPaise || !label ? 'Gift card' : `Gift card + ${label}`;
   }
   if (payment?.metadata?.freeOrder || (method && method !== 'cod' && totalPaise === 0)) {

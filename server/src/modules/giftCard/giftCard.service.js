@@ -21,12 +21,50 @@ const validBuyerToken = (id, token) => Boolean(token && timingSafeEqual(Buffer.f
 const codeDigest = (code) => digest('gift-card', code.trim().toUpperCase());
 const policy = (transaction) => one('SELECT enabled, minimum, maximum, validity_days FROM gift_card_policy WHERE id = 1', {}, transaction);
 
+// Sales, manual issuance and spending existing balances have different prerequisites.
+async function getPolicy({ admin = false } = {}) {
+    const { getResolvedFeature } = require('../../middleware/featureGate.middleware');
+    const { getByGroup } = require('../settings/settings.service');
+    const [settings, enabled, checkout, shop, payments, cards] = await Promise.all([
+        policy(), getResolvedFeature('giftCards'), getResolvedFeature('checkout'),
+        getByGroup('general'), getByGroup('payments'),
+        admin ? null : one('SELECT EXISTS (SELECT 1 FROM gift_cards WHERE NOT revoked) AS redeemable'),
+    ]);
+    const inr = String(shop.currency || 'INR').toUpperCase() === 'INR';
+    const ready = inr && Boolean(process.env.CREDENTIAL_ENCRYPTION_KEY);
+    const issuanceAvailable = enabled && ready;
+    const redeemable = checkout && ready && Boolean(cards?.redeemable);
+    const { getCredential } = require('../payment/payment.service');
+    const [key, secret, webhook] = checkout && ready && payments.razorpayEnabled === true
+        && (admin || redeemable || (enabled && settings.enabled)) ? await Promise.all([
+            getCredential('razorpay.keyId', 'RAZORPAY_KEY_ID'),
+            getCredential('razorpay.keySecret', 'RAZORPAY_KEY_SECRET'),
+            getCredential('razorpay.webhookSecret', 'RAZORPAY_WEBHOOK_SECRET'),
+        ]) : [];
+    const splitPaymentAvailable = Boolean(key && secret);
+    const salesAvailable = issuanceAvailable && splitPaymentAvailable && Boolean(webhook);
+    if (admin) return { ...settings, issuanceAvailable, salesAvailable, featureEnabled: enabled, inr };
+    return {
+        ...settings, enabled: settings.enabled && salesAvailable, redeemable, splitPaymentAvailable,
+        ...deliveryWindow(),
+    };
+}
+
+// The last eligible date is the last 9 a.m. IST within the 90-day window.
+function deliveryWindow(now = Date.now()) {
+    const ist = now + 19800000;
+    return {
+        minDeliveryDate: new Date(ist).toISOString().slice(0, 10),
+        maxDeliveryDate: new Date(ist + 90 * day - 9 * 3600000).toISOString().slice(0, 10),
+    };
+}
+
 function deliveryDate(date, now = Date.now()) {
     if (!date) return null;
     const timestamp = new Date(date + 'T09:00:00+05:30');
-    const localDay = new Date(now + 19800000).toISOString().slice(0, 10);
+    const { minDeliveryDate, maxDeliveryDate } = deliveryWindow(now);
     const valid = Number.isFinite(+timestamp) && new Date(+timestamp + 19800000).toISOString().slice(0, 10) === date;
-    if (!valid || date < localDay || +timestamp > now + 90 * day) {
+    if (!valid || date < minDeliveryDate || date > maxDeliveryDate) {
         throw new AppError('INVALID_DELIVERY_DATE', 400, 'Choose a delivery date within the next 90 days.');
     }
     return timestamp;
@@ -154,11 +192,14 @@ async function capture(id, payment) {
 }
 
 async function purchaseStatus(id, token) {
-    const status = await one(`SELECT p.captured_at, p.failed_at, p.refund_status, p.provider_order, p.due_at, d.status AS delivery_status
+    const verified = validBuyerToken(id, token);
+    const status = await one(`SELECT p.amount, p.captured_at, p.failed_at, p.refund_status, p.provider_order, p.due_at, d.status AS delivery_status, d.sent_at
         FROM gift_card_purchases p LEFT JOIN gift_card_deliveries d ON d.purchase_id = p.id AND d.kind = 'recipient'
-        WHERE p.id = $id AND (p.token_digest = $token OR $verified)`, { id, token: digest('gift-purchase', token), verified: validBuyerToken(id, token) });
+        WHERE p.id = $id AND (p.token_digest = $token OR $verified)`, { id, token: digest('gift-purchase', token), verified });
     if (!status) throw new AppError('NOT_FOUND', 404, 'Gift card purchase not found.');
     return { payment: status.captured_at ? 'confirmed' : status.provider_order && !status.failed_at ? 'pending' : 'failed',
+        amount: status.amount, canChangeRecipient: verified && Boolean(status.delivery_status) && !status.sent_at && !status.refund_status,
+        recipientSent: Boolean(status.sent_at),
         refund: status.refund_status, delivery: status.delivery_status, dueAt: status.due_at };
 }
 
@@ -405,4 +446,4 @@ async function changeDelivery({ id, token, actor, recipientEmail, reason }) {
     });
 }
 
-module.exports = { issueManually, recordBounce, dispute, resume, purchaseForProviderOrder, verify, failed, refundPurchase, reconcilePurchaseRefunds, restore, refundAllocation, changeDelivery, query, one, policy, purchase, purchaseStatus, capture, findCard, reserve, settle, deliverOne, deliveryDate, digest, entry, createCard };
+module.exports = { getPolicy, issueManually, recordBounce, dispute, resume, purchaseForProviderOrder, verify, failed, refundPurchase, reconcilePurchaseRefunds, restore, refundAllocation, changeDelivery, query, one, policy, purchase, purchaseStatus, capture, findCard, reserve, settle, deliverOne, deliveryDate, digest, entry, createCard };
