@@ -61,3 +61,41 @@ it('shows a loading failure instead of claiming there are no gift cards', async 
   render(<GiftCardsPage />);
   expect(await screen.findByText('Gift cards could not be loaded.')).toBeInTheDocument();
 });
+
+it('shows setup issues separately from the saved policy, preserving manual issuance', async () => {
+    mocks.hasPermission.mockReturnValue(true);
+    mocks.get.mockImplementation(async url => ({ data: { data: url.endsWith('/policy')
+        ? { enabled: true, issuanceAvailable: true, salesAvailable: false, minimum: 500, maximum: 5000 }
+        : url.endsWith('/cards') ? [] : null } }));
+    render(<GiftCardsPage />);
+    expect(await screen.findByText(/webhook secret/i)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create gift card' })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: 'Enable new gift card sales' })).toBeChecked();
+});
+
+it('honors ledger-based refund eligibility and warns about replacing a delivered code', async () => {
+    mocks.hasPermission.mockReturnValue(true);
+    const row = { id: 'original', card_id: 'replacement', amount: 50000, balance: 50000, held: 0, suffix: '1234',
+        delivery_status: 'bounced', sent_at: '2026-12-01T01:00:00Z', refundable: false };
+    mocks.get.mockImplementation(async url => ({ data: { data: url.endsWith('/cards') ? [row] : null } }));
+    render(<GiftCardsPage />);
+    expect(await screen.findByRole('button', { name: 'Refund' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delivery' }));
+    expect(await screen.findByText(/invalidates the sent code/i)).toBeVisible();
+    fireEvent.change(screen.getByLabelText('New recipient email'), { target: { value: 'new@example.org' } });
+    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: 'Address confirmed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await screen.findByText('Delivery queued.');
+    expect(mocks.post).toHaveBeenCalledWith('/gift-cards/admin/delivery',
+        { id: 'original', recipientEmail: 'new@example.org', reason: 'Address confirmed' });
+});
+
+it('keeps full bearer codes out of admin search query strings', async () => {
+    render(<GiftCardsPage />);
+    await screen.findByText(/No gift cards found/);
+    const field = screen.getByLabelText(/Search by purchase/);
+    fireEvent.change(field, { target: { value: 'A'.repeat(32) + '1234' } });
+    expect(field).toHaveValue('1234');
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/gift-cards/admin/cards', { params: { search: '1234' } }));
+});

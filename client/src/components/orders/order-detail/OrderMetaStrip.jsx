@@ -1,3 +1,4 @@
+import { getOrderPaymentMethodLabel } from './orderDetailUtils';
 import { Paper } from '@mui/material';
 import MetaCard from './MetaCard';
 import { sxCard } from './styles';
@@ -30,7 +31,7 @@ const OrderMetaStrip = ({ order, orderItems, trackingProgress, paymentLabel, for
     />
     <MetaCard
       label="Payment"
-      value={order.paymentMethod || order.Payment?.provider || '—'}
+      value={getOrderPaymentMethodLabel(order)}
       sub={paymentLabel}
     />
     <MetaCard

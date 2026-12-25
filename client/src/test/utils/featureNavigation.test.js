@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { filterFeatureLinks, getNavigationFeature } from '../../utils/featureNavigation';
-import { getFirstAccessibleAdminPath } from '../../utils/permissions';
+import { ADMIN_ACCESS_PERMISSIONS, getFirstAccessibleAdminPath } from '../../utils/permissions';
 describe('Disabled content navigation', () => {
   it('hides disabled local commerce routes and preserves links to other stores', () => {
     const external = { url: 'https://other.example.test/cart' };
@@ -31,6 +31,15 @@ describe('Disabled content navigation', () => {
   it('keeps staff review moderation reachable while storefront reviews are disabled', () => {
     expect(getFirstAccessibleAdminPath({ permissions: ['reviews.read'] }, { reviews: false })).toBe('/admin/reviews');
     expect(getFirstAccessibleAdminPath({ permissions: [] }, { reviews: false })).toBeNull();
+  });
+  it('admits gift-card-only staff in E-commerce even when sales and issuance are paused', () => {
+    expect(ADMIN_ACCESS_PERMISSIONS).toContain('gift_cards.read');
+    for (const permission of ['read', 'issue', 'manage', 'refund']) {
+      const user = { permissions: ['gift_cards.' + permission] };
+      expect(getFirstAccessibleAdminPath(user, { checkout: true, giftCards: false })).toBe('/admin/gift-cards');
+      expect(getFirstAccessibleAdminPath(user, { checkout: false })).toBeNull();
+    }
+    expect(filterFeatureLinks([{ url: '/gift-cards' }], { checkout: false })).toEqual([]);
   });
   it('hides custom page links when Pages is off and retains external links', () => {
     const links = [{ url: '/p/about' }, { url: '/p/contact?from=footer' }, { url: 'https://other.example.test/p/about' }];

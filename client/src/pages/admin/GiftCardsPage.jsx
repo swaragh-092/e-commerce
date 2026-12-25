@@ -3,10 +3,11 @@ import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTi
 import api from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { PERMISSIONS } from '../../utils/permissions';
+import { formatGiftMoney } from '../../utils/giftCards';
 
 const unwrap = ({ data }) => data.data;
-const money = (paise) => paise == null ? '—' : `₹${(paise / 100).toFixed(2)}`;
-const errorText = (error) => error.response?.data?.error?.message || error.message;
+const money = (paise) => paise == null ? '—' : formatGiftMoney(paise);
+const errorText = (error) => error.response?.data?.error?.details?.[0]?.message || error.response?.data?.error?.message || error.message;
 const date = (value) => value ? new Date(value).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST' : '—';
 
 export default function GiftCardsPage() {
@@ -17,6 +18,7 @@ export default function GiftCardsPage() {
     const [policy, setPolicy] = useState(null);
     const [issuance, setIssuance] = useState(null);
     const [issuedId, setIssuedId] = useState(null);
+    const [notice, setNotice] = useState(null);
     const [rows, setRows] = useState([]);
     const [health, setHealth] = useState(null);
     const [ledger, setLedger] = useState(null);
@@ -30,14 +32,14 @@ export default function GiftCardsPage() {
     const refresh = useCallback(async (search = '') => {
         setLoading(true);
         try {
-        const [settings, cards, health] = await Promise.all([
-            api.get('/gift-cards/admin/policy').then(unwrap),
-            api.get('/gift-cards/admin/cards', { params: { search } }).then(unwrap),
-            api.get('/gift-cards/admin/health').then(unwrap),
-        ]);
-        setPolicy(settings);
-        setRows(cards);
-        setHealth(health);
+            const [settings, cards, health] = await Promise.all([
+                api.get('/gift-cards/admin/policy').then(unwrap),
+                api.get('/gift-cards/admin/cards', { params: { search } }).then(unwrap),
+                api.get('/gift-cards/admin/health').then(unwrap),
+            ]);
+            setPolicy(settings);
+            setRows(cards);
+            setHealth(health);
         } finally { setLoading(false); }
     }, []);
 
@@ -46,6 +48,7 @@ export default function GiftCardsPage() {
     const run = async (operation) => {
         setBusy(true);
         setError('');
+        setNotice(null);
         try { await operation(); } catch (error) { setError(errorText(error)); }
         finally { setBusy(false); }
     };
@@ -62,6 +65,7 @@ export default function GiftCardsPage() {
     });
 
     const open = (type, row) => {
+        setError('');
         setReason('');
         setEmail('');
         setAction({ type, row });
@@ -71,12 +75,20 @@ export default function GiftCardsPage() {
         event.preventDefault();
         run(async () => {
             const { type, row } = action;
-            await api.post(`/gift-cards/admin/${type}`, {
+            const result = unwrap(await api.post(`/gift-cards/admin/${type}`, {
                 id: type === 'suspension' ? row.card_id : row.id,
-                reason,
+                reason: reason.trim(),
                 ...(type === 'suspension' ? { suspended: !row.suspended } : {}),
-                ...(type === 'delivery' && email ? { recipientEmail: email } : {}),
-            });
+                ...(type === 'delivery' && email ? { recipientEmail: email.trim() } : {}),
+            }));
+            if (type === 'refund') {
+                setNotice(result.status === 'succeeded'
+                    ? { severity: 'success', text: 'Gift card purchase refunded.' }
+                    : { severity: 'warning', text: `Refund ${result.status}. Check the refund in Razorpay before taking further action.` });
+            } else {
+                setNotice({ severity: 'success', text: type === 'delivery' ? 'Delivery queued.'
+                    : row.suspended ? 'Gift card resumed.' : 'Gift card suspended.' });
+            }
             setAction(null);
             await refresh(filter.trim());
         });
@@ -103,8 +115,16 @@ export default function GiftCardsPage() {
                 }}>Create gift card</Button>}
             </Stack>
             {issuedId && <Alert severity="success" onClose={() => setIssuedId(null)}>Gift card created and queued for email. Reference {issuedId}</Alert>}
+            {notice && <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert>}
             {error && <Alert severity="error">{error}</Alert>}
-            {policy && !policy.issuanceAvailable && <Alert severity="info">New gift card purchases and staff issuance are paused in Platform Features.</Alert>}
+            {policy && !policy.issuanceAvailable && <Alert severity="info">
+                {policy.featureEnabled !== true ? 'New gift card purchases and staff issuance are paused in Platform Features.'
+                    : !policy.inr ? 'Gift card purchases and staff issuance require an INR store.'
+                        : 'Gift cards require a configured credential encryption key.'}
+            </Alert>}
+            {policy?.issuanceAvailable && policy.salesAvailable === false && (
+                <Alert severity="warning">Storefront sales require Razorpay to be enabled with credentials and a webhook secret. Staff can still issue gift cards.</Alert>
+            )}
             {policy && (
                 <Paper variant="outlined" sx={{ p: 2 }}>
                     <Stack component="form" spacing={2} onSubmit={(event) => {
@@ -114,6 +134,7 @@ export default function GiftCardsPage() {
                                 enabled: policy.enabled, minimum: Number(policy.minimum), maximum: Number(policy.maximum),
                                 validityDays: policy.validity_days ? Number(policy.validity_days) : null,
                             });
+                            setNotice({ severity: 'success', text: 'Gift card policy saved.' });
                             await refresh(filter.trim());
                         });
                     }}>
@@ -124,7 +145,8 @@ export default function GiftCardsPage() {
                                 ['minimum', 'Minimum ₹', 1000000], ['maximum', 'Maximum ₹', 1000000], ['validity_days', 'Validity in days', 36500],
                             ].map(([key, label, max]) => (
                                 <TextField key={key} label={label} type="number" value={policy[key] ?? ''}
-                                    disabled={!canManage} required={key !== 'validity_days'} inputProps={{ min: 1, max, step: 1 }}
+                                    disabled={!canManage} required={key !== 'validity_days'}
+                                    inputProps={{ min: key === 'maximum' ? Number(policy.minimum) || 1 : 1, max, step: 1 }}
                                     helperText={key === 'validity_days' ? 'Leave blank for no expiry' : undefined}
                                     onChange={(event) => setPolicy({ ...policy, [key]: event.target.value })} />
                             ))}
@@ -140,9 +162,15 @@ export default function GiftCardsPage() {
                 </Typography>
             )}
             <Stack component="form" onSubmit={(event) => { event.preventDefault(); run(() => refresh(filter.trim())); }}
-                direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'start' }} spacing={2}>
                 <TextField size="small" label="Search by purchase reference or code suffix" value={filter}
-                    onChange={(event) => setFilter(event.target.value)} fullWidth />
+                    helperText="Use the purchase reference or the last four characters of the code. Never enter a full gift card code."
+                    inputProps={{ maxLength: 36 }}
+                    onChange={(event) => {
+                        // Search travels in the URL. Keep only the suffix if staff paste a full code.
+                        const value = event.target.value;
+                        setFilter(/^[a-f0-9]{36}$/i.test(value) ? value.slice(-4) : value);
+                    }} fullWidth />
                 <Button type="submit" variant="contained" disabled={busy || loading} sx={{ flexShrink: 0 }}>Search</Button>
                 <Button variant="outlined" onClick={download} disabled={busy || loading} sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}>Export reconciliation</Button>
             </Stack>
@@ -161,12 +189,21 @@ export default function GiftCardsPage() {
                                         {row.id}
                                         {row.issued_manually && <Typography variant="caption" display="block">Issued by staff</Typography>}
                                     </TableCell>
-                                    <TableCell>{row.suffix ? `•••• ${row.suffix}${row.suspended ? ' · Suspended' : ''}` : '—'}</TableCell>
+                                    <TableCell>
+                                        {row.suffix ? `•••• ${row.suffix}${row.suspended ? ' · Suspended' : ''}` : '—'}
+                                        {row.card_id && <Typography variant="caption" display="block">
+                                            {row.expires_at ? 'Expires ' + date(row.expires_at) : 'No expiry'}
+                                        </Typography>}
+                                    </TableCell>
                                     <TableCell>{money(row.amount)}</TableCell>
                                     <TableCell>{money(row.balance)}</TableCell>
                                     <TableCell>{money(row.held)}</TableCell>
                                     <TableCell>
-                                        {row.delivery_status || (row.captured_at ? 'Awaiting issuance' : 'Awaiting payment')}
+                                        {row.refund_status ? 'Disabled' : row.delivery_status || (row.captured_at ? 'Awaiting issuance'
+                                            : row.failed_at || !row.provider_order ? 'Payment failed' : 'Awaiting payment')}
+                                        {!row.refund_status && row.delivery_status === 'pending' && row.due_at && (
+                                            <Typography variant="caption" display="block">Scheduled {date(row.due_at)}</Typography>
+                                        )}
                                         {row.sent_at && <Typography variant="caption" display="block">{date(row.sent_at)}</Typography>}
                                     </TableCell>
                                     <TableCell>{row.refund_status || '—'} {row.provider_refund}</TableCell>
@@ -176,7 +213,7 @@ export default function GiftCardsPage() {
                                                 <Button disabled={busy} onClick={() => run(async () => setLedger(unwrap(await api.get(`/gift-cards/admin/card/${row.card_id}`))))}>Ledger</Button>
                                                 {canManage && <Button disabled={busy} onClick={() => open('delivery', row)}>Delivery</Button>}
                                                 {canManage && <Button disabled={busy} onClick={() => open('suspension', row)}>{row.suspended ? 'Resume' : 'Suspend'}</Button>}
-                                                {canRefund && !row.issued_manually && <Button disabled={busy || !!row.held || row.balance !== row.amount} onClick={() => open('refund', row)}>Refund</Button>}
+                                                {canRefund && !row.issued_manually && <Button disabled={busy || !row.refundable} onClick={() => open('refund', row)}>Refund</Button>}
                                             </Stack>
                                         )}
                                     </TableCell>
@@ -196,7 +233,7 @@ export default function GiftCardsPage() {
                                 <TextField label="Amount in ₹" type="number" required value={issuance.amount}
                                     inputProps={{ min: policy?.minimum, max: policy?.maximum, step: 1 }}
                                     onChange={(event) => setIssuance({ ...issuance, amount: event.target.value })} />
-                                <TextField label="Recipient email" type="email" required value={issuance.recipientEmail}
+                                <TextField label="Recipient email" type="email" required value={issuance.recipientEmail} inputProps={{ maxLength: 254 }}
                                     onChange={(event) => setIssuance({ ...issuance, recipientEmail: event.target.value })} />
                                 <TextField label="Message to recipient" multiline inputProps={{ maxLength: 500 }} value={issuance.message}
                                     onChange={(event) => setIssuance({ ...issuance, message: event.target.value })} />
@@ -215,7 +252,8 @@ export default function GiftCardsPage() {
                 <DialogTitle>Card ledger</DialogTitle>
                 <DialogContent>
                     {ledger?.map((entry) => <Typography key={`${entry.kind}-${entry.reference}`} variant="body2" sx={{ my: 1 }}>
-                        {new Date(entry.created_at).toLocaleString()} · {entry.kind} · {money(entry.balance_delta)} · Held {money(entry.hold_delta)}
+                        {date(entry.created_at)} · {entry.kind} · {money(entry.balance_delta)} · Held {money(entry.hold_delta)}
+                        {' · '}Reference {entry.reference}
                         {entry.actor_id ? ` · Staff ${entry.actor_id}` : ''}
                         {entry.reason ? ` · ${entry.reason}` : ''}
                     </Typography>)}
@@ -233,7 +271,13 @@ export default function GiftCardsPage() {
                                     <Typography variant="body2">
                                         {action.row.delivery_attempts ?? 0} attempts · Scheduled {date(action.row.due_at)} · Last sent {date(action.row.sent_at)}
                                     </Typography>
-                                    <TextField label="New recipient email" type="email" value={email}
+                                    {action.row.sent_at && (
+                                        <Alert severity="warning">Changing the address invalidates the sent code and transfers the remaining balance to a new code.
+                                            {action.row.suspended || action.row.held || !action.row.balance ? ' The recipient cannot currently be changed.' : ''}
+                                        </Alert>
+                                    )}
+                                    <TextField label="New recipient email" type="email" value={email} inputProps={{ maxLength: 254 }}
+                                        disabled={Boolean(action.row.sent_at && (action.row.suspended || action.row.held || !action.row.balance))}
                                         onChange={(event) => setEmail(event.target.value)} helperText="Leave blank to resend to the current address" />
                                 </>
                             )}

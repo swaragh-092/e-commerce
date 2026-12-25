@@ -24,6 +24,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AuthContext } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useSettings, useCurrency, useFeature, useFeatureVisible, useFeaturesResolved, useComponentStyles } from '../../hooks/useSettings';
+import GiftCardCodeForm from '../../components/gift-cards/GiftCardCodeForm';
+import { useGiftCardPolicy } from '../../hooks/useGiftCardPolicy';
 import { useCart } from '../../hooks/useCart';
 import { createCheckoutSessionId, useCheckoutOrder } from '../../storefront/features/checkout/useCheckoutOrder';
 import { getSessionId } from '../../services/cartService';
@@ -411,31 +413,9 @@ const CheckoutPage = () => {
     const [guestEmail, setGuestEmail] = useState('');
     const [guestEmailError, setGuestEmailError] = useState(false);
 
-    const [giftCardInput, setGiftCardInput] = useState('');
+    const { policy: giftPolicy, error: giftPolicyError, reload: reloadGiftPolicy } = useGiftCardPolicy(checkoutEnabled);
     const [giftCard, setGiftCard] = useState(null);
-    const [giftCardError, setGiftCardError] = useState('');
     const [giftCardBusy, setGiftCardBusy] = useState(false);
-    const [giftCardsAvailable, setGiftCardsAvailable] = useState(false);
-    useEffect(() => {
-        const controller = new AbortController();
-        api.get('/gift-cards/policy', { signal: controller.signal })
-            .then(({ data }) => setGiftCardsAvailable(data.data.redeemable))
-            .catch(() => {});
-        return () => controller.abort();
-    }, []);
-    const applyGiftCard = async () => {
-        setGiftCardBusy(true);
-        setGiftCardError('');
-        try {
-            const code = giftCardInput.trim().toUpperCase();
-            const { data } = await api.post('/gift-cards/balance', { code });
-            setGiftCard({ code, ...data.data });
-        } catch (error) {
-            setGiftCardError(getApiErrorMessage(error, 'This gift card could not be applied.'));
-        } finally {
-            setGiftCardBusy(false);
-        }
-    };
     const [preferredPaymentMethod, setPaymentMethod] = useState(defaultPaymentMethod || 'razorpay');
     const paymentMethod = giftCard ? 'razorpay' : preferredPaymentMethod;
     const needsLogin = !user && guestCheckoutEnabled === false;
@@ -506,6 +486,8 @@ const CheckoutPage = () => {
     const totalPaise = Math.round(total * 100);
     const giftAppliedPaise = Math.min(totalPaise, giftCard?.available || 0);
     const onlineDuePaise = totalPaise - giftAppliedPaise;
+    const splitUnavailable = giftCard && onlineDuePaise > 0 && (giftPolicy?.splitPaymentAvailable === false
+        || !enabledPaymentMethods.some(method => method.id === 'razorpay'));
     const itemSignature = useMemo(() => (
         items.map((item) => `${item?.productId || item?.product?.id}:${item?.variantId || item?.variant?.id || 'base'}:${normalizeBuyNowQuantity(item?.quantity)}`).join('|')
     ), [items]);
@@ -527,8 +509,9 @@ const CheckoutPage = () => {
         }
 
         let cancelled = false;
+        // A gift card can change COD to prepaid. Block submission during the quote debounce too.
+        setShippingLoading(true);
         const timer = setTimeout(async () => {
-            setShippingLoading(true);
             setShippingError('');
             setShippingErrorStatus(null);
             setShippingErrorCode(null);
@@ -720,7 +703,7 @@ const CheckoutPage = () => {
         hasDownloads, billingState,
         shopper: { user, guestEmail, guestCheckoutEnabled },
         shipping: { hasPhysicalItems, selectedAddress, selectedAddressId, shippingLoading, shippingQuote, shippingError },
-        payment: { paymentMethod, giftCard, storeName },
+        payment: { paymentMethod, giftCard, storeName, onInvalidGiftCard: () => setGiftCard(null) },
         coupon: { couponCode, couponResult, appliedCoupons },
         checkoutSessionId, buyNowItem, notes, setError,
         showGuestEmailError: () => setGuestEmailError(true),
@@ -1215,32 +1198,38 @@ const CheckoutPage = () => {
                                 Downloads require online payment. No online payment method is currently available.
                             </Alert>
                         )}
-                        {!paymentsVisible && !noOnlinePayment && (
+                        {!paymentsVisible && !noOnlinePayment && !giftCard && (
                             <Alert severity="info" sx={{ mb: 2 }}>
                                 Payment options are hidden on the storefront. Your order will use the store's configured payment method.
                             </Alert>
                         )}
-                        {giftCardsAvailable && (
+                        {giftPolicyError && (
+                            <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadGiftPolicy}>Retry</Button>}>
+                                Could not load gift card options.
+                            </Alert>
+                        )}
+                        {(giftCard || giftPolicy?.redeemable) && (
                             <Stack spacing={1} sx={{ mb: 2 }}>
                                 {giftCard ? (
                                     <>
-                                        <Typography>Gift card ending in {giftCard.suffix}</Typography>
-                                        <Typography variant="body2">
+                                        <Typography fontWeight={600}>Gift card ending in {giftCard.suffix}</Typography>
+                                        {!shippingLoading && showPrices && <Typography variant="body2">
                                             Applied {formatPrice(giftAppliedPaise / 100)}
                                             {' · '}Card balance after purchase {formatPrice((giftCard.available - giftAppliedPaise) / 100)}
-                                            {' · '}Online due {formatPrice(onlineDuePaise / 100)}
-                                        </Typography>
-                                        {onlineDuePaise > 0 && <Typography variant="body2">The remaining amount is paid through Razorpay.</Typography>}
-                                        <Button onClick={() => { setGiftCard(null); setGiftCardInput(''); }}>Remove gift card</Button>
+                                        </Typography>}
+                                        {!shippingLoading && (splitUnavailable ? (
+                                            <Alert severity="warning">
+                                                This card doesn’t cover the order total and Razorpay is unavailable. Remove the card to choose another payment method.
+                                            </Alert>
+                                        ) : onlineDuePaise > 0 && (
+                                            <Typography variant="body2">Pay the remainder through Razorpay.</Typography>
+                                        ))}
+                                        <Button disabled={placing} onClick={() => { setGiftCard(null); setError(null); }}>Remove gift card</Button>
                                     </>
                                 ) : (
-                                    <Stack direction="row" spacing={1}>
-                                        <TextField label="Gift card code" size="small" value={giftCardInput}
-                                            onChange={(event) => setGiftCardInput(event.target.value)} fullWidth />
-                                        <Button onClick={applyGiftCard} disabled={giftCardBusy || !giftCardInput.trim()}>Apply</Button>
-                                    </Stack>
+                                    <GiftCardCodeForm disabled={placing} onBusyChange={setGiftCardBusy}
+                                        onApply={card => { setGiftCard(card); setError(null); }} />
                                 )}
-                                {giftCardError && <Alert severity="error">{giftCardError}</Alert>}
                             </Stack>
                         )}
                         {paymentsVisible && !giftCard && (
@@ -1462,6 +1451,18 @@ const CheckoutPage = () => {
                                         )}
                                     </Box>
 
+                                    {giftCard && !shippingLoading && (!hasPhysicalItems || shippingQuote?.serviceable) && (
+                                        <Stack spacing={0.75} sx={{ mt: 1 }} aria-live="polite">
+                                            <Stack direction="row" justifyContent="space-between" color="success.main">
+                                                <Typography variant="body2">Gift card · {giftCard.suffix}</Typography>
+                                                <Typography variant="body2">−{formatPrice(giftAppliedPaise / 100)}</Typography>
+                                            </Stack>
+                                            <Stack direction="row" justifyContent="space-between">
+                                                <Typography fontWeight={700}>Remaining to pay</Typography>
+                                                <Typography fontWeight={700}>{formatPrice(onlineDuePaise / 100)}</Typography>
+                                            </Stack>
+                                        </Stack>
+                                    )}
                                     {totalSavings > 0 && (
                                         <Typography variant="body2" color="success.main" fontWeight={600} sx={{ textAlign: 'right', mt: 0.5 }}>
                                             You save {formatPrice(totalSavings)} on this order
@@ -1486,7 +1487,7 @@ const CheckoutPage = () => {
                                 size="large"
                                 aria-describedby={hasShippingIssue ? 'checkout-shipping-error' : undefined}
                                 onClick={handlePlaceOrder}
-                                disabled={placing || (!needsLogin && (blockedDownload || noOnlinePayment || activeSection !== 3 ||
+                                disabled={placing || giftCardBusy || (!needsLogin && (splitUnavailable || blockedDownload || noOnlinePayment || activeSection !== 3 ||
                                     (hasPhysicalItems && (shippingPhoneError || shippingLoading || !shippingQuote?.quoteId ||
                                         shippingQuote.serviceable === false || !selectedAddressId))))}
                                 sx={{
@@ -1508,7 +1509,8 @@ const CheckoutPage = () => {
                                 ) : paymentMethod === 'cod' ? (
                                     (checkoutStyle.placeOrderLabel || 'Place Order')
                                 ) : (
-                                    giftCard && onlineDuePaise === 0 ? 'Pay with gift card' : 'Proceed to Pay'
+                                    giftCard && onlineDuePaise === 0 ? 'Pay with gift card'
+                                        : giftCard && showPrices ? 'Pay ' + formatPrice(onlineDuePaise / 100) : 'Proceed to Pay'
                                 )}
                             </Button>
 

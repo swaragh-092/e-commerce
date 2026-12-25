@@ -1,0 +1,147 @@
+import { useEffect, useState } from 'react';
+import api from '../services/api';
+import { getApiErrorMessage } from '../utils/apiErrors';
+import loadScript from '../utils/loadPaymentScript';
+
+const storageKey = 'digitalGiftCardPurchase';
+const accessPattern = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/([0-9a-f]{64})$/i;
+const post = async (path, body, options) => {
+  const url = '/gift-cards/' + path;
+  const response = options ? await api.post(url, body, options) : await api.post(url, body);
+  return response.data.data;
+};
+
+function getAccess() {
+  const receipt = window.location.hash.slice(1).match(accessPattern);
+  if (receipt) return { id: receipt[1], token: receipt[2] };
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storageKey));
+    if (saved && accessPattern.test(saved.id + '/' + saved.token)) return { id: saved.id, token: saved.token };
+  } catch { /* Storage can be disabled. */ }
+  return null;
+}
+
+export function useGiftCardPurchase(onPolicyChange) {
+  const [access, setAccess] = useState(getAccess);
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState('');
+  const [statusError, setStatusError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const refresh = () => {
+    setError('');
+    setRevision(value => value + 1);
+  };
+
+  useEffect(() => {
+    const readReceipt = (event) => {
+      const receipt = window.location.hash.slice(1).match(accessPattern);
+      if (!receipt) return;
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      // Initial access already came from getAccess. A same-tab link can switch purchases.
+      if (!event) return;
+      setAccess({ id: receipt[1], token: receipt[2] });
+      setStatus(null);
+      setError('');
+      setStatusError('');
+    };
+    readReceipt();
+    window.addEventListener('hashchange', readReceipt);
+    return () => window.removeEventListener('hashchange', readReceipt);
+  }, []);
+
+  // Pause polling during checkout and corrections so older results cannot undo a verification.
+  useEffect(() => {
+    if (!access || busy) return undefined;
+    const controller = new AbortController();
+    let timer;
+    const check = async () => {
+      try {
+        const result = await post('status', access, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setStatus(result);
+        setStatusError('');
+        if (result.payment === 'pending' || result.refund === 'pending'
+          || (!result.refund && result.delivery === 'pending' && (!result.dueAt || Date.parse(result.dueAt) <= Date.now()))) {
+          timer = setTimeout(check, 10000);
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) setStatusError(getApiErrorMessage(err, 'Could not check the purchase. Try again.'));
+      }
+    };
+    check();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [access, busy, revision]);
+
+  const pay = async form => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setStatusError('');
+    try {
+      const resumed = access && await post('resume', access);
+      if (resumed?.settled) {
+        setBusy(false);
+        return;
+      }
+      const Razorpay = await loadScript('https://checkout.razorpay.com/v1/checkout.js', 'Razorpay');
+      if (!Razorpay) throw new Error('Could not load Razorpay. Please try again.');
+      const order = resumed || await post('purchases', form);
+      const current = { id: order.id, token: order.token };
+      try { sessionStorage.setItem(storageKey, JSON.stringify(current)); } catch { /* Keep in memory. */ }
+      setAccess(current);
+      setStatus({ payment: 'pending', amount: order.amount });
+      new Razorpay({
+        key: order.keyId,
+        order_id: order.providerOrder,
+        amount: order.amount,
+        currency: 'INR',
+        description: 'Digital gift card',
+        prefill: { email: form?.buyerEmail || '' },
+        modal: { ondismiss: () => setBusy(false) },
+        handler: async ({ razorpay_payment_id: paymentId }) => {
+          try {
+            setStatus(await post('verify', { ...current, paymentId }));
+          } catch {
+            setStatusError('Waiting for payment confirmation. Check the status before paying again.');
+          } finally { setBusy(false); }
+        },
+      }).open();
+    } catch (err) {
+      const code = err.response?.data?.error?.code;
+      if (['GIFT_CARD_TERMS_CHANGED', 'INVALID_GIFT_CARD_AMOUNT', 'GIFT_CARD_UNAVAILABLE',
+        'INVALID_DELIVERY_DATE', 'FEATURE_DISABLED', 'PAYMENT_UNAVAILABLE'].includes(code) && !access) {
+        onPolicyChange();
+      }
+      if (code !== 'GIFT_CARD_ALREADY_PAID') {
+        setError(err.response?.data?.error?.details?.[0]?.message || getApiErrorMessage(err, 'Could not open payment. Please try again.'));
+      }
+      setBusy(false);
+    }
+  };
+
+  const correct = async recipientEmail => {
+    setBusy(true);
+    setError('');
+    try {
+      await post('recipient', { ...access, recipientEmail });
+      setStatus(previous => ({ ...previous, delivery: 'pending' }));
+      return true;
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Could not update the recipient.'));
+      return false;
+    } finally { setBusy(false); }
+  };
+
+  const reset = () => {
+    try {
+      if (JSON.parse(sessionStorage.getItem(storageKey))?.id === access.id) sessionStorage.removeItem(storageKey);
+    } catch { /* Storage can be disabled. */ }
+    setAccess(null);
+    setStatus(null);
+    setError('');
+    setStatusError('');
+  };
+
+  return { access, status, busy, error: error || statusError, pay, correct, reset, refresh };
+}

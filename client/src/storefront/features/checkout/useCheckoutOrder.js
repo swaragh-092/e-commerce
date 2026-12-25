@@ -49,7 +49,7 @@ export function useCheckoutOrder({
     hasDownloads = false, billingState = '',
     shopper: { user, guestEmail, guestCheckoutEnabled },
     shipping: { hasPhysicalItems, selectedAddress, selectedAddressId, shippingLoading, shippingQuote, shippingError },
-    payment: { paymentMethod, giftCard, storeName },
+    payment: { paymentMethod, giftCard, storeName, onInvalidGiftCard },
     coupon: { couponCode, couponResult, appliedCoupons },
     checkoutSessionId, buyNowItem, notes, setError, showGuestEmailError, refreshShippingQuote,
 }) {
@@ -247,15 +247,19 @@ export function useCheckoutOrder({
                 if (!isBuyNowFlow) await clearCart();
                 navigate('/payment/success', { state: { orderId, orderNumber, isCod: true } });
             } else if (Number.isFinite(orderTotal) && Math.round(orderTotal * 100) <= (res?.order?.giftCardAmountPaise || 0)) {
-                // Free order already settled server-side; no provider session.
-                if (!isBuyNowFlow) await clearCart();
+                // The server settled and converted the cart. Confirmation refreshes it.
+                if (!isBuyNowFlow && !res.order.giftCardAmountPaise) await clearCart();
                 navigate('/payment/success', { state: { orderId, orderNumber } });
+            } else if (res.order.giftCardAmountPaise > 0) {
+                // Keep the reservation and order ID across dismissal, retries and page reloads.
+                navigate(`/payment/${orderId}`, { replace: true });
             } else {
                 await startOnlinePayment(orderId, orderNumber);
             }
 
         } catch (err) {
             const errCode = err?.response?.data?.error?.code;
+            if (errCode === 'GIFT_CARD_INVALID') onInvalidGiftCard?.();
             if (errCode === 'SHIPPING_QUOTE_STALE' || errCode === 'SHIPPING_QUOTE_EXPIRED') {
                 notify('Delivery details updated. Refreshing shipping rates...', 'info');
                 refreshShippingQuote();

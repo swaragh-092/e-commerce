@@ -1,3 +1,4 @@
+import GiftCardBreakdown from '../../components/gift-cards/GiftCardBreakdown';
 import StorefrontImage from '../../components/storefront/StorefrontImage';
 import React, { useEffect, useState, useContext } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -258,6 +259,7 @@ const StorefrontOrderInvoicePage = () => {
               <Typography variant="h6" fontWeight={700}>Total</Typography>
               <Typography variant="h6" fontWeight={700}>{formatPrice(order.total || 0)}</Typography>
             </Box>
+            <GiftCardBreakdown order={order} />
             <BankOfferReceipt payment={order.Payment} formatPrice={formatPrice} />
           </Box>
         </Box>
