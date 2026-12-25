@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import GiftCardPage from '../../../pages/storefront/GiftCardPage';
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), open: vi.fn() }));
+vi.mock('../../../hooks/useAuth', () => ({ useAuth: () => mocks.auth }));
+vi.mock('../../../hooks/useSettings', () => ({ useSettings: () => ({ settings: { general: { storeName: 'My Shop' } } }) }));
 vi.mock('../../../services/api', () => ({ default: { get: mocks.get, post: mocks.post } }));
 vi.mock('../../../utils/loadPaymentScript', () => ({
     default: async () => class Razorpay {
@@ -14,9 +16,16 @@ vi.mock('../../../utils/loadPaymentScript', () => ({
 const access = { id: 'ae956e46-5796-43a7-9cc2-f3b9ac4bb90d', token: 'a'.repeat(64) };
 const response = (data) => ({ data: { data } });
 
+const click = name => fireEvent.click(screen.getByRole('button', { name }));
+const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const shopper = { id: 'u1', firstName: 'Ria', lastName: 'Singh', email: 'ria@example.org' };
+const active = { enabled: true, minimum: 500, maximum: 5000, validity_days: null,
+    minDeliveryDate: '2026-12-25', maxDeliveryDate: '2027-03-25' };
+
 describe('GiftCardPage', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        mocks.auth = { isAuthenticated: false, user: null };
         sessionStorage.clear();
         window.history.replaceState(null, '', '/gift-cards');
     });
@@ -34,7 +43,9 @@ describe('GiftCardPage', () => {
             ? { ...access, providerOrder: 'order_test', keyId: 'rzp_test', amount: 85000 }
             : { payment: 'pending' }));
         render(<GiftCardPage />);
-        fireEvent.change(await screen.findByLabelText(/amount in inr/i), { target: { value: '850' } });
+        fireEvent.click(await screen.findByRole('button', { name: 'Custom' }));
+        change(/amount in inr/i, '850');
+        click('Continue to delivery');
         fireEvent.change(screen.getByLabelText(/your email/i), { target: { value: 'buyer@example.org' } });
         fireEvent.change(screen.getByLabelText(/recipient email/i), { target: { value: 'recipient@example.org' } });
         fireEvent.click(screen.getByRole('button', { name: 'Review gift' }));
@@ -45,6 +56,96 @@ describe('GiftCardPage', () => {
         expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', expect.objectContaining({
             amount: 850, expectedValidityDays: 365, recipientEmail: 'recipient@example.org',
         }));
+    });
+
+    it('uses the signed-in buyer, saves the selected art and note and reviews a scheduled delivery', async () => {
+        mocks.auth = { isAuthenticated: true, user: shopper };
+        mocks.get.mockResolvedValue(response(active));
+        mocks.post.mockResolvedValue(response({ ...access, amount: 200000 }));
+        render(<GiftCardPage />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Birthday' }));
+        click('₹2,000');
+        expect(screen.getByRole('img', { name: /My Shop, Birthday gift card, ₹2,000/ })).toBeVisible();
+        click('Continue to delivery');
+        expect(screen.queryByLabelText(/your email/i)).toBeNull();
+        expect(screen.getByText('Ria Singh')).toBeVisible();
+        click('Edit name');
+        expect(screen.getByLabelText(/From .optional/)).toHaveValue('Ria Singh');
+        change(/From .optional/, 'Ria');
+        change(/Recipient email/, 'friend@example.org');
+        change(/Personal message/, 'Happy birthday!');
+        click('Schedule');
+        change(/Delivery date/, '2027-01-09');
+        click('Review gift');
+        expect(screen.getByText(/9 January 2027 from 9 a.m. IST/)).toBeVisible();
+        click('Edit details');
+        expect(screen.getByLabelText(/Personal message/)).toHaveValue('Happy birthday!');
+        click('Review gift');
+        click('Pay ₹2,000');
+        await waitFor(() => expect(mocks.open).toHaveBeenCalledOnce());
+        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', {
+            design: 'birthday', amount: 2000, buyerEmail: shopper.email, recipientEmail: 'friend@example.org',
+            expectedValidityDays: null, deliveryDate: '2027-01-09', senderName: 'Ria', message: 'Happy birthday!',
+        });
+        expect(mocks.checkout.prefill.email).toBe(shopper.email);
+    });
+
+    it('sends to myself without email fields or hidden details from another recipient', async () => {
+        mocks.auth = { isAuthenticated: true, user: shopper };
+        mocks.get.mockResolvedValue(response(active));
+        mocks.post.mockResolvedValue(response({ ...access, amount: 50000 }));
+        render(<GiftCardPage />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Continue to delivery' }));
+        change(/Recipient email/, 'friend@example.org');
+        change(/Personal message/, 'For a friend');
+        click('Schedule');
+        change(/Delivery date/, '2027-01-09');
+        click('Gift card');
+        click('Myself');
+        click('Continue to delivery');
+        expect(screen.queryByLabelText(/email/i)).toBeNull();
+        click('After payment');
+        click('Review gift');
+        expect(screen.queryByText('For a friend')).toBeNull();
+        click('Pay ₹500');
+        await waitFor(() => expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', expect.objectContaining({
+            buyerEmail: shopper.email, recipientEmail: shopper.email, senderName: '', message: '', deliveryDate: '',
+        })));
+    });
+
+    it('only requests one address for a phone-only shopper purchasing for themselves', async () => {
+        mocks.auth = { isAuthenticated: true, user: { ...shopper, email: '919999999999@phone.local' } };
+        mocks.get.mockResolvedValue(response(active));
+        render(<GiftCardPage />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Myself' }));
+        click('Continue to delivery');
+        expect(screen.getByLabelText(/Your email/)).toHaveValue('');
+        expect(screen.queryByLabelText(/Recipient email/)).toBeNull();
+        change(/Your email/, 'mail@example.org');
+        click('Review gift');
+        expect(screen.getByText('mail@example.org')).toBeVisible();
+    });
+
+    it('honors the merchant limits and clears private drafts on account changes', async () => {
+        mocks.get.mockResolvedValue(response({ ...active, minimum: 800, maximum: 1200 }));
+        mocks.auth = { isAuthenticated: true, user: shopper };
+        const { rerender } = render(<GiftCardPage />);
+        await screen.findByRole('button', { name: '₹800' });
+        expect(screen.queryByRole('button', { name: '₹500' })).toBeNull();
+        click('Custom');
+        for (const value of ['799', '849.50', '1201']) {
+            change(/amount in inr/i, value);
+            expect(screen.getByRole('button', { name: 'Continue to delivery' })).toBeDisabled();
+        }
+        change(/amount in inr/i, '999');
+        click('Continue to delivery');
+        change(/Recipient email/, 'friend@example.org');
+        mocks.auth = { isAuthenticated: false, user: shopper };
+        rerender(<GiftCardPage />);
+        click('Continue to delivery');
+        expect(screen.getByLabelText(/Recipient email/)).toHaveValue('');
+        expect(screen.getByLabelText(/Your email/)).toHaveValue('');
+        expect(screen.queryByText(shopper.email)).toBeNull();
     });
 
     it('checks a private code while sales are paused, rejecting malformed codes locally', async () => {
@@ -138,10 +239,14 @@ describe('GiftCardPage', () => {
         await screen.findByText('Purchase not found');
         fireEvent.click(screen.getByRole('button', { name: 'Back to gift cards' }));
         expect(sessionStorage.getItem('digitalGiftCardPurchase')).toBeNull();
-        fireEvent.change(await screen.findByLabelText(/amount in inr/i), { target: { value: '700' } });
+        fireEvent.click(await screen.findByRole('button', { name: 'Custom' }));
+        change(/amount in inr/i, '700');
+        click('Continue to delivery');
         fireEvent.change(screen.getByLabelText(/your email/i), { target: { value: 'buyer@example.org' } });
         fireEvent.change(screen.getByLabelText(/recipient email/i), { target: { value: 'recipient@example.org' } });
-        expect(screen.getByLabelText('Delivery date')).toHaveAttribute('max', policy.maxDeliveryDate);
+        click('Schedule');
+        expect(screen.getByLabelText(/Delivery date/)).toHaveAttribute('max', policy.maxDeliveryDate);
+        click('After payment');
         fireEvent.click(screen.getByRole('button', { name: 'Review gift' }));
         mocks.get.mockResolvedValue(response({ ...policy, validity_days: 90 }));
         fireEvent.click(screen.getByRole('button', { name: /pay.*700/i }));
