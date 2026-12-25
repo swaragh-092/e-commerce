@@ -245,7 +245,7 @@ function SupportSettingsForm({ initial }) {
       <Stack>
         <Typography variant="h6" component="h2" sx={{ mb: 1 }}>Intake and placement</Typography>
         {[
-          ['guest', 'Accept verified guest requests'], ['footer', 'Show Help in the footer'],
+          ['guest', 'Accept verified guest requests'], ['footer', 'Show Support in the footer'],
           ['account', 'Show Help in customer accounts'], ['order', 'Show Get help on order details'],
         ].map(([key, label]) => <FormControlLabel key={key} label={label}
           control={<Switch checked={form[key]} onChange={e => set(key, e.target.checked)} />} />)}

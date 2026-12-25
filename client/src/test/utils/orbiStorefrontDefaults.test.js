@@ -32,8 +32,10 @@ it('updates an installed Orbi footer and support panel while retaining edited pa
   expect(company.children.at(-1)).toEqual({
     id: 'policies', type: 'footer-pages', props: { title: 'Policies', footerPageGroup: 'Policies' },
   });
-  expect(credits.children.map(({ id }) => id)).toEqual(['copyright', 'website-credit']);
-  expect(credits.children[1].props).toEqual({
+  expect(credits.props.columns).toBe('3');
+  expect(credits.children.map(({ id }) => id)).toEqual(['copyright', 'footer-support', 'website-credit']);
+  expect(credits.children[1].props).toEqual({ label: 'Support', url: '/help' });
+  expect(credits.children[2].props).toEqual({
     label: 'Swaragh', linkPrefix: 'Designed and Developed by', url: 'https://swaragh.com',
   });
   expect(support.props.panelStyle).toBe('call-to-action');
@@ -41,4 +43,19 @@ it('updates an installed Orbi footer and support panel while retaining edited pa
   expect(support.children[1].props).toEqual({ label: 'Ask us', url: '/contact-us', linkStyle: 'button' });
   expect(upgradeOrbiStorefrontDefaults(upgraded)).toBe(upgraded);
   expect(legacy.parts['seed-footer'].blocks[1].children).toHaveLength(3);
+});
+
+it('adds Support to installed two-column credits only once and respects a moved or removed link', () => {
+  const credit = { id: 'website-credit', type: 'link', props: { label: 'Studio', url: '/studio' } };
+  const bar = { id: 'footer-links', type: 'group', props: { columns: '2', panelStyle: 'footer-links' },
+    children: [{ id: 'copyright', type: 'text' }, credit] };
+  const installed = { shell: { footer: 'seed-footer' }, parts: { 'seed-footer': { blocks: [bar] } } };
+  const upgraded = upgradeOrbiStorefrontDefaults(installed);
+  const [updated] = upgraded.parts['seed-footer'].blocks;
+  expect(updated.children).toEqual([bar.children[0], upgraded.patterns['footer-support'].blocks[0], credit]);
+  const removed = { ...installed, patterns: upgraded.patterns };
+  expect(upgradeOrbiStorefrontDefaults(removed)).toBe(removed);
+  const moved = { id: 'support', type: 'link', props: { label: 'Talk to us', url: '/help' } };
+  const custom = { ...installed, parts: { 'seed-footer': { blocks: [moved, bar] } } };
+  expect(upgradeOrbiStorefrontDefaults(custom).parts['seed-footer']).toBe(custom.parts['seed-footer']);
 });

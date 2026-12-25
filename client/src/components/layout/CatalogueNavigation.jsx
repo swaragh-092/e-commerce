@@ -3,7 +3,6 @@ import { Button } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { isExternalUrl } from '../../utils/urls';
-import { catalogueMenuPageSize } from '../../utils/menuPagination';
 
 function CatalogueLink({ item, className, onNavigate }) {
   const location = useLocation();
@@ -33,17 +32,17 @@ function CategoryEntries({ items, onNavigate }) {
   ));
 }
 
-function CategoryColumn({ group, onNavigate }) {
+function CategoryColumn({ group, limit, onNavigate }) {
   const children = group.children || [];
-  const more = children.length > catalogueMenuPageSize && group.url;
-  const visible = more ? children.slice(0, catalogueMenuPageSize) : children;
-  const rows = Math.min(7, Math.max(1, visible.length + Number(Boolean(more))));
+  const more = group.targetType === 'category' && limit != null && children.length > limit;
+  const visible = more ? children.slice(0, limit) : children;
   return (
     <div className="catalogue-mega-column">
       <CatalogueLink item={group} className="catalogue-mega-heading" onNavigate={onNavigate} />
-      {!!visible.length && <ul className="catalogue-mega-entries" style={{ '--catalogue-menu-rows': rows }}>
+      {!!visible.length && <ul className="catalogue-mega-entries">
         <CategoryEntries items={visible} onNavigate={onNavigate} />
-        {more && <li><CatalogueLink item={{ ...group, label: 'More →' }} onNavigate={onNavigate} /></li>}
+        {more && <li><RouterLink to={group.url} className="catalogue-mega-more"
+          aria-label={`View all ${group.label}`} onClick={onNavigate}>View all →</RouterLink></li>}
       </ul>}
     </div>
   );
@@ -57,6 +56,10 @@ export function DesktopCatalogueMenu({ item, linkStyles }) {
   const panel = useRef(null);
   const toggle = useRef(null);
   const focusOnOpen = useRef(false);
+  // Keep the last row close in size to the first, without reordering categories.
+  const rows = Math.ceil(item.children.length / item.menuColumns);
+  const columns = Math.ceil(item.children.length / rows);
+  const triggerStyles = { ...linkStyles, '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.12)' } };
 
   useEffect(() => { setOpen(false); }, [location.key]);
   useEffect(() => {
@@ -65,6 +68,7 @@ export function DesktopCatalogueMenu({ item, linkStyles }) {
       if (!root.current?.contains(event.target)) setOpen(false);
     };
     document.addEventListener('pointerdown', dismiss);
+    if (panel.current) panel.current.scrollTop = 0;
     if (focusOnOpen.current) {
       panel.current?.querySelector('a[href]')?.focus();
       focusOnOpen.current = false;
@@ -73,7 +77,7 @@ export function DesktopCatalogueMenu({ item, linkStyles }) {
   }, [open]);
 
   return (
-    <div ref={root} className="catalogue-mega-trigger"
+    <div ref={root} className={`catalogue-mega-trigger${columns === 1 ? ' catalogue-mega-trigger--single' : ''}`}
       onPointerEnter={(event) => { if (event.pointerType === 'mouse') setOpen(true); }}
       onPointerLeave={(event) => {
         if (event.pointerType === 'mouse' && !event.currentTarget.contains(document.activeElement)) setOpen(false);
@@ -94,17 +98,18 @@ export function DesktopCatalogueMenu({ item, linkStyles }) {
         }
       }}>
       {item.url && (
-        <Button component={RouterLink} to={item.url} sx={linkStyles} onClick={() => setOpen(false)}
+        <Button component={RouterLink} to={item.url} sx={triggerStyles} onClick={() => setOpen(false)}
           aria-current={location.pathname === item.url && !location.search ? 'page' : undefined}>
           {item.label}
         </Button>
       )}
       <Button ref={toggle} type="button" aria-label={`Open ${item.label} menu`} aria-expanded={open} aria-controls={panelId}
-        onClick={() => setOpen((value) => !value)} sx={{ ...linkStyles, ...(item.url && { p: 0, minWidth: 16 }) }}>
+        onClick={() => setOpen((value) => !value)} sx={{ ...triggerStyles, ...(item.url && { p: 0, minWidth: 16 }) }}>
         {item.url ? <ExpandMoreIcon sx={{ fontSize: 14 }} /> : item.label}
       </Button>
-      <div ref={panel} id={panelId} hidden={!open} className="catalogue-mega-panel">
-        {item.children.map((group) => <CategoryColumn key={group.id} group={group} onNavigate={() => setOpen(false)} />)}
+      <div ref={panel} id={panelId} hidden={!open} className="catalogue-mega-panel" style={{ '--catalogue-menu-columns': columns }}>
+        {item.children.map((group) => <CategoryColumn key={group.id} group={group} limit={item.menuItemLimit}
+          onNavigate={() => setOpen(false)} />)}
       </div>
     </div>
   );

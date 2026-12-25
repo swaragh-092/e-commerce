@@ -3,7 +3,7 @@
   "meta": {
     "slug": "orbi-seeds",
     "name": "Orbi Seeds",
-    "version": "1.3.2",
+    "version": "1.3.3",
     "author": "Swaragh",
     "description": "Orbi Seeds’ full editorial storefront with a seed catalogue, company pages and editable homepage sections.",
     "category": "general",
@@ -101,7 +101,9 @@
                 "props": {
                   "label": "Our Products",
                   "url": "/products",
-                  "menuSource": "catalogue-categories"
+                  "menuSource": "catalogue-categories",
+                  "menuColumns": "5",
+                  "menuItemLimit": "6"
                 }
               },
               {
@@ -233,7 +235,7 @@
             "props": {
               "width": "wide",
               "spacing": "compact",
-              "columns": "2",
+              "columns": "3",
               "tone": "accent",
               "panelStyle": "footer-links"
             },
@@ -243,6 +245,14 @@
                 "type": "text",
                 "props": {
                   "text": "Copyright © {year} Orbi Seeds. All rights reserved."
+                }
+              },
+              {
+                "id": "footer-support",
+                "type": "link",
+                "props": {
+                  "label": "Support",
+                  "url": "/help"
                 }
               },
               {
@@ -296,6 +306,20 @@
       }
     },
     "patterns": {
+      "footer-support": {
+        "label": "Support",
+        "region": "footer",
+        "blocks": [
+          {
+            "id": "footer-support",
+            "type": "link",
+            "props": {
+              "label": "Support",
+              "url": "/help"
+            }
+          }
+        ]
+      },
       "policy-links": {
         "label": "Policies",
         "region": "footer",

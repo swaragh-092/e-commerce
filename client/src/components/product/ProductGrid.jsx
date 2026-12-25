@@ -3,6 +3,7 @@ import { Button, Grid, Skeleton, Typography, Box, Card, CardMedia, CardContent, 
 import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined';
 import { Link } from 'react-router-dom';
 import ProductCard from './ProductCard';
+import DigitalProductBadge from './DigitalProductBadge';
 import { getProductImageProps, onImageError, PLACEHOLDER_PRODUCT } from '../../utils/media';
 import { useCurrency, useFeature, useFeatureVisible } from '../../hooks/useSettings';
 import { getListingVariantPricing } from '../../utils/variantPricing';
@@ -60,6 +61,10 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, fromCatalo
         );
     }
 
+    if (variant === 'single' && products.length === 1) {
+        return <ProductCard product={products[0]} fromCategory={fromCategory} fromCatalog={fromCatalog} singleResult />;
+    }
+
     if (isCompactList) {
         return (
             <Grid container spacing={1.5}>
@@ -100,9 +105,11 @@ const ProductGrid = ({ products, loading, gridCols = 4, fromCategory, fromCatalo
                                         <Typography variant="caption" color="primary" fontWeight={800} noWrap>{product.brand.name}</Typography>
                                     )}
                                     <Typography variant="subtitle1" fontWeight={900} noWrap>{product.name}</Typography>
-                                    <Typography variant="body2" color="text.secondary" noWrap>
-                                        {product.downloadEnabled ? 'Digital download' : product.shortDescription || product.categories?.[0]?.name || 'Catalog item'}
-                                    </Typography>
+                                    {product.downloadEnabled ? <DigitalProductBadge compact /> : (
+                                        <Typography variant="body2" color="text.secondary" noWrap>
+                                            {product.shortDescription || product.categories?.[0]?.name || 'Catalog item'}
+                                        </Typography>
+                                    )}
                                     {hasSale && <Chip label="Sale" size="small" color="error" sx={{ mt: 1, fontWeight: 800 }} />}
                                 </CardContent>
                                 {showPrice && (

@@ -1,17 +1,8 @@
-import { useCallback } from 'react';
 import { Link as MuiLink } from '@mui/material';
 import { Link } from 'react-router-dom';
-import { isReadOnlyStorefrontPreview } from '../../utils/previewStorage';
-import { useSettings } from '../../hooks/useSettings';
-import { support, supportGet, useSupportResource } from './supportApi';
+import { useSupportLink } from '../../hooks/useSupportLink';
 
-export default function SupportLink({ placement, orderId, ...props }) {
-  const { features } = useSettings();
-  const enabled = !isReadOnlyStorefrontPreview && features?.customerSupport === true;
-  const load = useCallback(() => supportGet(`${support}/config`), []);
-  const { data } = useSupportResource(enabled ? load : null);
-  if (!enabled || !data?.enabled || !data[placement] || (orderId && !data.orders)) return null;
-  return <MuiLink component={Link} to={orderId ? `/help?order=${encodeURIComponent(orderId)}` : '/help'} {...props}>
-    {orderId ? 'Get help' : 'Help'}
-  </MuiLink>;
+export default function SupportLink({ placement, orderId, label, ...props }) {
+  const link = useSupportLink(placement, { orderId, label });
+  return link && <MuiLink component={Link} to={link.url} {...props}>{link.label}</MuiLink>;
 }

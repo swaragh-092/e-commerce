@@ -6,6 +6,13 @@ const policyPagesBlock = {
 
 const policyPagesPattern = { label: 'Policies', region: 'footer', blocks: [policyPagesBlock] };
 
+const footerSupportBlock = { id: 'footer-support', type: 'link', props: { label: 'Support', url: '/help' } };
+const footerSupportPattern = { label: 'Support', region: 'footer', blocks: [footerSupportBlock] };
+
+function hasSupportLink(blocks) {
+  return blocks?.some(block => block.props?.url === '/help' || hasSupportLink(block.children));
+}
+
 const contactSocialUrls = {
   facebook: /^https?:\/\/(?:www\.)?facebook\.com(?:\/|$)/i,
   linkedin: /^https?:\/\/(?:www\.)?linkedin\.com(?:\/|$)/i,
@@ -55,9 +62,12 @@ export function upgradeOrbiStorefrontDefaults(document) {
   const supportLink = supportPanel?.children?.find(({ id }) => id === 'support-link');
   const updateSupport = supportPanel?.type === 'group' && !supportPanel.props?.panelStyle
     && supportLink?.type === 'link' && !supportLink.props?.linkStyle;
-  const addPoliciesPattern = !Object.hasOwn(document.patterns || {}, 'policy-links')
-    && Object.keys(document.patterns || {}).length < 28;
-  if (!stockCredit && !updateSupport && !addPoliciesPattern && pages === document.pages) return document;
+  const patterns = { ...document.patterns };
+  if (!patterns['policy-links'] && Object.keys(patterns).length < 28) patterns['policy-links'] = policyPagesPattern;
+  const addFooterSupport = !patterns['footer-support'] && Object.keys(patterns).length < 28;
+  if (addFooterSupport) patterns['footer-support'] = footerSupportPattern;
+  const patternsChanged = Object.keys(patterns).length !== Object.keys(document.patterns || {}).length;
+  if (!stockCredit && !updateSupport && !patternsChanged && pages === document.pages) return document;
 
   const parts = { ...document.parts };
   if (stockCredit) {
@@ -83,6 +93,19 @@ export function upgradeOrbiStorefrontDefaults(document) {
       block === credits ? updatedCredits : block === company ? updatedCompany : block
     )) };
   }
+  // Only upgrade the two stock credits once. The saved pattern lets a designer
+  // remove the link later or add it back in another footer group.
+  const updatedFooter = parts['seed-footer'];
+  const bar = updatedFooter?.blocks?.find(block => block.id === 'footer-links');
+  if (addFooterSupport && bar?.props?.columns === '2' && bar.children?.length === 2
+    && bar.children[0].id === 'copyright' && bar.children[1].id === 'website-credit'
+    && !hasSupportLink(updatedFooter.blocks)) {
+    const [copyright, credit] = bar.children;
+    const updatedBar = {
+      ...bar, props: { ...bar.props, columns: '3' }, children: [copyright, footerSupportBlock, credit],
+    };
+    parts['seed-footer'] = { ...updatedFooter, blocks: updatedFooter.blocks.map(block => block === bar ? updatedBar : block) };
+  }
   if (updateSupport) {
     parts['seed-support'] = {
       ...support, blocks: support.blocks.map((block) => block === supportPanel ? {
@@ -97,6 +120,6 @@ export function upgradeOrbiStorefrontDefaults(document) {
     ...document,
     parts,
     ...(pages !== document.pages && { pages }),
-    ...(addPoliciesPattern && { patterns: { ...document.patterns, 'policy-links': policyPagesPattern } }),
+    ...(patternsChanged && { patterns }),
   };
 }

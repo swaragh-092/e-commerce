@@ -1,10 +1,11 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../../context/AuthContext';
 import { SettingsContext } from '../../../context/ThemeContext';
-import SupportLink from '../../../components/support/SupportLink';
+import StorefrontFooter from '../../../components/layout/StorefrontFooter';
+import { FooterStyleEditor } from '../../../components/admin/settings/CardStyleEditors';
 import { HelpPage } from '../../../pages/storefront/SupportPage';
 import { SupportSettings } from '../../../pages/admin/SupportAdminPage';
 import api from '../../../services/api';
@@ -31,14 +32,56 @@ function view(path = '/help', user = null) {
 beforeEach(() => vi.resetAllMocks());
 
 describe('Customer support', () => {
-  it('renders the footer Help link with the default CSS variable color', async () => {
+  it('lets Store Designer customize and reset Support without changing the other footer links', async () => {
     api.get.mockResolvedValue(response(config));
+    const onChange = vi.fn();
+    const footer = { links: [{ label: 'Shop', url: '/products' }] };
+    render(<SettingsContext.Provider value={{ settings: {}, features: { customerSupport: true } }}>
+      <FooterStyleEditor value={footer} onChange={onChange} />
+    </SettingsContext.Provider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Support' }));
+    expect(screen.getByDisplayValue('/help')).toBeDisabled();
+    fireEvent.change(screen.getByDisplayValue('Support'), { target: { value: 'Support team' } });
+    expect(onChange).toHaveBeenLastCalledWith({ links: [...footer.links, { label: 'Support team', url: '/help' }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Support link' }));
+    expect(onChange).toHaveBeenLastCalledWith(footer);
+    expect(screen.getByDisplayValue('Support')).toBeInTheDocument();
+  });
+
+  it('keeps a customized support link in its configured Quick Links position', async () => {
+    api.get.mockResolvedValue(response(config));
+    const footer = { links: [
+      { label: 'Contact support', url: '/help' },
+      { label: 'Shop', url: '/products' },
+      { label: 'Help', url: '/help' },
+    ] };
     render(<MemoryRouter>
-      <SettingsContext.Provider value={{ settings: {}, features: { customerSupport: true } }}>
-        <SupportLink placement="footer" sx={{ color: 'var(--store-color-text-muted, #7a7e81)' }} />
+      <SettingsContext.Provider value={{ settings: { footer }, features: { customerSupport: true } }}>
+        <StorefrontFooter />
       </SettingsContext.Provider>
     </MemoryRouter>);
-    expect(await screen.findByRole('link', { name: 'Help', exact: true })).toHaveAttribute('href', '/help');
+    expect(await screen.findByRole('link', { name: 'Contact support' })).toHaveAttribute('href', '/help');
+    expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Contact support', 'Shop']);
+  });
+
+  it.each([
+    ['the feature is off', false, {}, config],
+    ['the footer is off', true, { enabled: false }, config],
+    ['Quick Links are hidden', true, { showLinks: false }, config],
+    ['support intake is off', true, {}, { ...config, enabled: false }],
+    ['the footer placement is off', true, {}, { ...config, footer: false }],
+  ])('hides even a configured support link when %s', async (_, customerSupport, options, supportConfig) => {
+    api.get.mockResolvedValue(response(supportConfig));
+    const footer = { ...options, links: [{ label: 'Support', url: '/help' }] };
+    await act(async () => {
+      render(<MemoryRouter>
+        <SettingsContext.Provider value={{ settings: { footer }, features: { customerSupport } }}>
+          <StorefrontFooter />
+        </SettingsContext.Provider>
+      </MemoryRouter>);
+    });
+    expect(screen.queryByRole('link', { name: 'Support' })).toBeNull();
+    if (!customerSupport || options.enabled === false || options.showLinks === false) expect(api.get).not.toHaveBeenCalled();
   });
 
   it('uses Ecommerce self-service and preselects an order from order details', async () => {
@@ -103,7 +146,7 @@ describe('Customer support', () => {
     api.put.mockImplementation((_path, value) => Promise.resolve(response(value)));
     render(<SupportSettings />);
     fireEvent.change(await screen.findByRole('textbox', { name: 'Help title' }), { target: { value: 'Need help?' } });
-    fireEvent.click(screen.getByLabelText('Show Help in the footer'));
+    fireEvent.click(screen.getByLabelText('Show Support in the footer'));
     fireEvent.click(screen.getByRole('button', { name: 'Save support settings' }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(expect.stringMatching(/\/support\/settings$/),
       { ...settings, title: 'Need help?', footer: false }));

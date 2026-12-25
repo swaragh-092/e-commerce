@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MenuService from '../../services/menuService';
+import api from '../../services/api';
+import orbi from '../../../../server/src/modules/theme/builtin/orbi-seeds.theme.json';
 
 const state = vi.hoisted(() => ({
   settings: {
@@ -18,10 +20,11 @@ const state = vi.hoisted(() => ({
   },
   categories: [],
   authenticated: false,
+  customerSupport: false,
 }));
 
 vi.mock('../../hooks/useSettings', () => ({
-  useSettings: () => ({ settings: state.settings, features: { pages: true } }),
+  useSettings: () => ({ settings: state.settings, features: { pages: true, customerSupport: state.customerSupport } }),
   useFeature: () => true,
   useFeatureVisible: () => true,
   useCurrency: () => ({ formatPrice: () => '$0' }),
@@ -59,6 +62,33 @@ const renderStoreLayout = () => render(
     </Routes>
   </MemoryRouter>,
 );
+
+describe('StoreLayout footer support', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    state.customerSupport = false;
+    delete state.settings.storefrontDesign;
+  });
+
+  it.each([
+    ['default', {}, '.MuiStack-root'],
+    ['The Spray Theory', { reactTheme: 'the-spray-theory' }, '.footer-links'],
+    ['Aster Vale', { reactTheme: 'aster-vale' }, '.av-footer-brand'],
+    ['Orbi Seeds', { document: orbi.storefrontDesign }, '.editorial-layout--footer-links'],
+  ])('renders Support once inside the footer for %s', async (_, storefrontDesign, group) => {
+    state.customerSupport = true;
+    state.settings.storefrontDesign = storefrontDesign;
+    vi.spyOn(api, 'get').mockImplementation(async path => ({
+      data: { data: path === '/support/config' ? { enabled: true, footer: true } : [] },
+    }));
+    const { container } = render(<MemoryRouter initialEntries={['/forgot-password']}><StoreLayout /></MemoryRouter>);
+    const link = await screen.findByRole('link', { name: 'Support' });
+    expect(link).toHaveAttribute('href', '/help');
+    expect(screen.getByRole('contentinfo').querySelector(group)).toContainElement(link);
+    expect(container.querySelectorAll('a[href="/help"]')).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: 'Help' })).toBeNull();
+  });
+});
 
 describe('StoreLayout responsive header settings', () => {
   beforeEach(() => {
@@ -184,6 +214,70 @@ describe('StoreLayout responsive header settings', () => {
 
     expect(container.querySelector('nav[aria-label="Main navigation"]')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open navigation menu' })).not.toBeInTheDocument();
+  });
+
+  function setOrbiHeader() {
+    const header = structuredClone(orbi.storefrontDesign.parts['seed-header']);
+    state.settings.storefrontDesign = { document: { schemaVersion: 1, shell: { header: 'nav' }, parts: { nav: header } } };
+    return header.blocks.find(block => block.type === 'native-header').children.find(link => link.id === 'products');
+  }
+
+  it('keeps the five Orbi groups in order and links to the full category after six subcategories', () => {
+    setOrbiHeader();
+    state.categories = ['Electronic Devices', 'Flowers', 'Test', 'Fruit', 'Vegetables'].map((name, i) => ({
+      name, slug: name.toLowerCase().replace(' ', '-'),
+      children: Array.from({ length: i === 4 ? 21 : 2 }, (_, j) => ({ name: `${name} ${j + 1}`, slug: `child-${i}-${j}` })),
+    }));
+    renderStoreLayout();
+    const toggle = screen.getByRole('button', { name: 'Open Our Products menu' });
+    fireEvent.keyDown(toggle, { key: 'ArrowDown' });
+    const panel = document.getElementById(toggle.getAttribute('aria-controls'));
+    expect(panel.style.getPropertyValue('--catalogue-menu-columns')).toBe('5');
+    expect([...panel.querySelectorAll('.catalogue-mega-heading')].map(el => el.textContent))
+      .toEqual(state.categories.map(category => category.name));
+    expect(within(panel).getByRole('link', { name: 'Electronic Devices' })).toHaveFocus();
+    expect(within(panel).getByRole('link', { name: 'Vegetables 6' })).toHaveAttribute('href', '/products?category=child-4-5');
+    expect(within(panel).queryByText('Vegetables 7')).toBeNull();
+    expect(within(panel).getByRole('link', { name: 'View all Vegetables' })).toHaveAttribute('href', '/products?category=vegetables');
+    panel.scrollTop = 150;
+    fireEvent.keyDown(panel, { key: 'Escape' });
+    expect(toggle).toHaveFocus();
+    expect(panel).not.toBeVisible();
+    fireEvent.click(toggle);
+    expect(panel.scrollTop).toBe(0);
+  });
+
+  it.each([
+    [{}, '4', 6],
+    [{ menuColumns: '3', menuItemLimit: '4' }, '3', 4],
+    [{ menuColumns: '2', menuItemLimit: 'all' }, '2', 9],
+  ])('balances seven categories and applies desktop menu settings %j', (options, columns, limit) => {
+    const products = setOrbiHeader();
+    products.props = { label: 'Our Products', url: '/products', menuSource: 'catalogue-categories', ...options };
+    state.categories = Array.from({ length: 7 }, (_, i) => ({ name: `Group ${i}`, slug: `group-${i}` }));
+    state.categories[0].children = Array.from({ length: 9 }, (_, i) => ({ name: `Item ${i}`, slug: `item-${i}` }));
+    renderStoreLayout();
+    const toggle = screen.getByRole('button', { name: 'Open Our Products menu' });
+    fireEvent.click(toggle);
+    const panel = document.getElementById(toggle.getAttribute('aria-controls'));
+    expect(panel.style.getPropertyValue('--catalogue-menu-columns')).toBe(columns);
+    expect(within(panel).getAllByRole('link', { name: /^Item / })).toHaveLength(limit);
+    expect(Boolean(within(panel).queryByRole('link', { name: 'View all Group 0' }))).toBe(limit < 9);
+    expect(within(panel).getByRole('link', { name: 'Group 6' })).toBeVisible();
+  });
+
+  it('preserves hand-picked menu links even when the catalogue preview is limited', () => {
+    const custom = { id: 'manual', type: 'menu-link', props: { label: 'Guides', url: '/guides' },
+      children: Array.from({ length: 5 }, (_, i) => ({
+        id: `guide-${i}`, type: 'menu-link', props: { label: `Guide ${i}`, url: `/guide-${i}` },
+      })) };
+    const products = setOrbiHeader();
+    products.props.menuItemLimit = '4';
+    products.children = [custom];
+    renderStoreLayout();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Our Products menu' }));
+    expect(screen.getByRole('link', { name: 'Guide 4' })).toHaveAttribute('href', '/guide-4');
+    expect(screen.queryByRole('link', { name: 'View all Guides' })).toBeNull();
   });
 
   it('keeps category navigation and submenu drill-down separate in the editorial drawer', async () => {

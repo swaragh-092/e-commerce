@@ -13,6 +13,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { getVariantDiscountPercent, getVariantRegularPrice, getVariantUnitPrice } from '../../utils/variantPricing';
 import CenteredLoader from '../../components/common/CenteredLoader';
 import EmptyProductList from '../../components/storefront/EmptyProductList';
+import DigitalProductBadge from '../../components/product/DigitalProductBadge';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import { getVariantOptionLabel } from '../../utils/variantOptions';
 import { variantLabelChipSx } from '../../utils/componentStyles';
@@ -184,7 +185,10 @@ const WishlistPage = () => {
                                             {product.name}
                                         </Typography>
                                         <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-                                            <Chip size="small" label={product.downloadEnabled ? (inStock ? 'Digital download' : 'Download unavailable') : (inStock ? 'In Stock' : 'Out of Stock')} color={inStock ? 'success' : 'default'} />
+                                            {product.downloadEnabled ? <>
+                                                <DigitalProductBadge compact />
+                                                {!inStock && <Chip size="small" label="Download unavailable" />}
+                                            </> : <Chip size="small" label={inStock ? 'In Stock' : 'Out of Stock'} color={inStock ? 'success' : 'default'} />}
                                             {pricingEnabled && showPrice && product?.isSaleActive && discountPercent > 0 && <Chip size="small" label={`${discountPercent}% OFF`} color="error" variant="outlined" />}
                                             {optionLabel && <Chip size="small" label={optionLabel} variant="outlined" sx={variantLabelChipSx} />}
                                         </Stack>

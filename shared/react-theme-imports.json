@@ -148,6 +148,9 @@
   "components/common/PageSEO": [
     "default"
   ],
+  "components/product/DigitalProductBadge": [
+    "default"
+  ],
   "components/layout/MenuChildrenMore": [
     "default"
   ],

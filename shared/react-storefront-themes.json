@@ -133,6 +133,13 @@
           "label": "Footer policy group",
           "default": "",
           "max": 50
+        },
+        "supportLabel": {
+          "group": "Footer",
+          "type": "text",
+          "label": "Support link label",
+          "default": "Support",
+          "max": 60
         }
       },
       "sections": {

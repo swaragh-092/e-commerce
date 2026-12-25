@@ -39,14 +39,24 @@ export function getDesignPage(document, pathname) {
   return isDesignPageSlug(slug) && Object.hasOwn(document?.pages || {}, slug) ? document.pages[slug] : null;
 }
 
+function menuLimit(key, value) {
+  const field = registry.fields[key];
+  const setting = field.values.includes(value) ? value : field.default;
+  return setting === 'all' ? null : Number(setting);
+}
+
 export function getDesignedMenu(blocks, categories) {
   const categoryItems = (items, prefix) => (items || []).filter(({ slug, name }) => slug && name).map(({ id, slug, name, children }) => ({
-    id: `${prefix}-${id || slug}`, label: name, url: `/products?category=${encodeURIComponent(slug)}`,
+    id: `${prefix}-${id || slug}`, label: name, url: `/products?category=${encodeURIComponent(slug)}`, targetType: 'category',
     children: categoryItems(children, prefix),
   }));
   return (blocks || []).filter(({ enabled, props }) => enabled !== false && props?.label).map(({ id, props, children }) => ({
     id, label: props.label, url: getStorefrontHref(props.url), targetType: props.url ? 'custom' : 'none',
     catalogue: props.menuSource === 'catalogue-categories',
+    ...(props.menuSource === 'catalogue-categories' && {
+      menuColumns: menuLimit('menuColumns', props.menuColumns),
+      menuItemLimit: menuLimit('menuItemLimit', props.menuItemLimit),
+    }),
     children: [
       ...getDesignedMenu(children, categories),
       ...(props.menuSource === 'catalogue-categories' ? categoryItems(categories, id) : []),
