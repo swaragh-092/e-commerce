@@ -144,11 +144,21 @@ async function run() {
     assert.ok(gifts.deliveryDate(available.minDeliveryDate));
     assert.ok(gifts.deliveryDate(available.maxDeliveryDate));
     payments.getRazorpayClient = async () => ({ orders: { create: async () => ({ id: 'order_designed' }) } });
-    const designed = await gifts.purchase({
+    const purchaseInput = {
         amount: 850, design: 'thanks', expectedValidityDays: available.validity_days,
         recipientEmail: 'friend@example.org', buyerEmail: 'buyer@example.org', senderName: 'Ria', message: 'Enjoy!',
-    });
+    };
+    const designed = await gifts.purchase(purchaseInput);
     assert.equal((await gifts.purchaseStatus(designed.id, designed.token)).design, 'thanks');
+    const rejectAuth = async () => { throw { statusCode: 401, error: { description: 'Authentication failed' } }; };
+    payments.getRazorpayClient = async () => ({
+        orders: { create: rejectAuth, fetchPayments: rejectAuth }, payments: { fetch: rejectAuth },
+    });
+    const failure = { statusCode: 502, code: 'GIFT_GATEWAY_AUTH_FAILED' };
+    await assert.rejects(gifts.purchase(purchaseInput), failure);
+    await assert.rejects(gifts.resume(designed), failure);
+    await assert.rejects(gifts.verify({ ...designed, paymentId: 'pay_denied' }), failure);
+    assert.ok(await gifts.one('SELECT id FROM gift_card_purchases WHERE provider_order IS NULL AND failed_at IS NOT NULL'));
     await gifts.query('UPDATE gift_card_policy SET enabled = false');
     const staff = await User.create({ email: randomUUID() + '@example.test', password: randomUUID(), role: 'admin' });
     const manual = {

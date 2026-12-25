@@ -7,7 +7,8 @@ const storageKey = 'digitalGiftCardPurchase';
 const accessPattern = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/([0-9a-f]{64})$/i;
 const post = async (path, body, options) => {
   const url = '/gift-cards/' + path;
-  const response = options ? await api.post(url, body, options) : await api.post(url, body);
+  // These routes are public or use the purchase token, not the shopper session.
+  const response = await api.post(url, body, { ...options, skipAuthRefresh: true });
   return response.data.data;
 };
 
@@ -113,7 +114,11 @@ export function useGiftCardPurchase(onPolicyChange) {
         'INVALID_DELIVERY_DATE', 'FEATURE_DISABLED', 'PAYMENT_UNAVAILABLE'].includes(code) && !access) {
         onPolicyChange();
       }
-      if (code !== 'GIFT_CARD_ALREADY_PAID') {
+      if (code === 'GIFT_GATEWAY_AUTH_FAILED' || err.response?.status === 401) {
+        setError('Gift card payments are unavailable. Please contact the store or try again later.');
+      } else if (code === 'GIFT_GATEWAY_UNAVAILABLE') {
+        setError('We couldn’t reach the payment provider. Please try again later.');
+      } else if (code !== 'GIFT_CARD_ALREADY_PAID') {
         setError(err.response?.data?.error?.details?.[0]?.message || getApiErrorMessage(err, 'Could not open payment. Please try again.'));
       }
       setBusy(false);

@@ -177,3 +177,14 @@ it('refreshes a stale CSRF token and retries a write once', async () => {
   await expect(api.post('/gift-cards/admin/issue', {})).resolves.toMatchObject({ data: { ok: true } });
   expect(sentTokens).toEqual(['old-token', 'new-token']);
 });
+
+it('does not replay a public gift purchase or clear the shopper when the gateway rejects it', async () => {
+  const refresh = vi.spyOn(axios, 'post').mockResolvedValue({ status: 200 });
+  localStorage.setItem('userProfile', JSON.stringify({ id: 'customer' }));
+  api.defaults.adapter = vi.fn(async config => { throw denied(config); });
+  await expect(api.post('/gift-cards/purchases', {}, { skipAuthRefresh: true }))
+    .rejects.toMatchObject({ response: { status: 401 } });
+  expect(api.defaults.adapter).toHaveBeenCalledOnce();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(localStorage.getItem('userProfile')).toBe(JSON.stringify({ id: 'customer' }));
+});

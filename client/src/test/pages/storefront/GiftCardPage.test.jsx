@@ -55,7 +55,7 @@ describe('GiftCardPage', () => {
         await waitFor(() => expect(mocks.open).toHaveBeenCalledOnce());
         expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', expect.objectContaining({
             amount: 850, expectedValidityDays: 365, recipientEmail: 'recipient@example.org',
-        }));
+        }), { skipAuthRefresh: true });
     });
 
     it('uses the signed-in buyer, saves the selected art and note and reviews a scheduled delivery', async () => {
@@ -86,7 +86,7 @@ describe('GiftCardPage', () => {
         expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', {
             design: 'birthday', amount: 2000, buyerEmail: shopper.email, recipientEmail: 'friend@example.org',
             expectedValidityDays: null, deliveryDate: '2027-01-09', senderName: 'Ria', message: 'Happy birthday!',
-        });
+        }, { skipAuthRefresh: true });
         expect(mocks.checkout.prefill.email).toBe(shopper.email);
     });
 
@@ -110,7 +110,7 @@ describe('GiftCardPage', () => {
         click('Pay ₹500');
         await waitFor(() => expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', expect.objectContaining({
             buyerEmail: shopper.email, recipientEmail: shopper.email, senderName: '', message: '', deliveryDate: '',
-        })));
+        }), { skipAuthRefresh: true }));
     });
 
     it('only requests one address for a phone-only shopper purchasing for themselves', async () => {
@@ -148,6 +148,24 @@ describe('GiftCardPage', () => {
         expect(screen.queryByText(shopper.email)).toBeNull();
     });
 
+    it.each([[401, 'INTERNAL_SERVER_ERROR'], [502, 'GIFT_GATEWAY_AUTH_FAILED']])(
+        'keeps the signed-in buyer on review after gateway failure %s', async (status, code) => {
+            mocks.auth = { isAuthenticated: true, user: shopper };
+            mocks.get.mockResolvedValue(response(active));
+            mocks.post.mockRejectedValue({ response: { status, data: { error: { code } } } });
+            render(<GiftCardPage />);
+            fireEvent.click(await screen.findByRole('button', { name: 'Myself' }));
+            click('Continue to delivery');
+            click('Review gift');
+            click('Pay ₹500');
+            expect(await screen.findByText(/payments are unavailable/)).toBeVisible();
+            expect(screen.getByRole('button', { name: 'Pay ₹500' })).toBeEnabled();
+            expect(mocks.post).toHaveBeenCalledOnce();
+            expect(mocks.post.mock.calls[0][2].skipAuthRefresh).toBe(true);
+            expect(mocks.open).not.toHaveBeenCalled();
+        },
+    );
+
     it('checks a private code while sales are paused, rejecting malformed codes locally', async () => {
         mocks.get.mockResolvedValue(response({ enabled: false, redeemable: true }));
         mocks.post.mockResolvedValue(response({ available: 50025, suffix: 'ABCD' }));
@@ -176,11 +194,11 @@ describe('GiftCardPage', () => {
         expect(screen.getByText(/Scheduled for/)).toHaveTextContent('9 a.m. IST');
         expect(window.location.hash).toBe('');
         expect(sessionStorage.getItem('digitalGiftCardPurchase')).toBeNull();
-        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/status', access, { signal: expect.any(AbortSignal) });
+        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/status', access, { signal: expect.any(AbortSignal), skipAuthRefresh: true });
         fireEvent.change(field, { target: { value: 'fixed@example.org' } });
         fireEvent.click(screen.getByRole('button', { name: 'Update recipient' }));
         expect(await screen.findByText(/Contact the store to arrange redelivery/)).toBeVisible();
-        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/recipient', { ...access, recipientEmail: 'fixed@example.org' });
+        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/recipient', { ...access, recipientEmail: 'fixed@example.org' }, { skipAuthRefresh: true });
         expect(screen.queryByLabelText(/Correct recipient email/)).toBeNull();
     });
 
@@ -203,7 +221,7 @@ describe('GiftCardPage', () => {
         await waitFor(() => expect(mocks.open).toHaveBeenCalledTimes(2));
         expect(mocks.checkout).toMatchObject({ currency: 'INR', amount: 85000, order_id: 'order_1' });
         await act(async () => mocks.checkout.handler({ razorpay_payment_id: 'pay_123' }));
-        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/verify', { ...access, paymentId: 'pay_123' });
+        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/verify', { ...access, paymentId: 'pay_123' }, { skipAuthRefresh: true });
         expect(screen.getByText('Gift card email sent.')).toBeVisible();
         expect(screen.queryByRole('button', { name: /Resume|Buy another/ })).toBeNull();
     });
@@ -224,7 +242,7 @@ describe('GiftCardPage', () => {
         expect(await screen.findByLabelText(/Correct recipient email/)).toBeVisible();
         expect(await screen.findByLabelText('Gift card code')).toBeVisible();
         expect(window.location.hash).toBe('');
-        expect(mocks.post).toHaveBeenLastCalledWith('/gift-cards/status', receipt, { signal: expect.any(AbortSignal) });
+        expect(mocks.post).toHaveBeenLastCalledWith('/gift-cards/status', receipt, { signal: expect.any(AbortSignal), skipAuthRefresh: true });
         expect(JSON.parse(sessionStorage.getItem('digitalGiftCardPurchase'))).toEqual(access);
     });
 
