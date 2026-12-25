@@ -15,6 +15,8 @@ export const markPaymentFailed = (orderId, data = {}) =>
 /** Admin: fetch configured payment gateways. */
 export const getPaymentGateways = () => api.get('/payments/gateways');
 
+export const verifySavedRazorpay = () => api.post('/payments/gateways/razorpay/verify');
+
 /** Admin: configure provider credentials. */
 export const configurePaymentGateway = (gatewayId, payload) =>
   api.post(`/payments/gateways/${gatewayId}/configure`, payload);

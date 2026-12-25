@@ -90,6 +90,12 @@ const getGatewayStatuses = async (req, res, next) => {
     } catch (err) { next(err); }
 };
 
+const verifySavedRazorpay = async (req, res, next) => {
+    try {
+        return success(res, await PaymentService.verifySavedRazorpay());
+    } catch (err) { next(err); }
+};
+
 const saveGatewayCredentials = async (req, res, next) => {
     try {
         const { id } = req.params;
@@ -119,4 +125,4 @@ const resolveBankOfferReview = async (req, res, next) => {
     } catch (err) { next(err); }
 };
 
-module.exports = { createOrder, verifyPayment, markFailed, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials, listBankOffers, saveBankOffer, resolveBankOfferReview };
+module.exports = { verifySavedRazorpay, createOrder, verifyPayment, markFailed, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials, listBankOffers, saveBankOffer, resolveBankOfferReview };

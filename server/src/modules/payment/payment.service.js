@@ -1903,6 +1903,16 @@ const confirmCodPayment = async (actingUserId, orderId, payload = {}) => {
 
 // ─── Gateway Status ──────────────────────────────────────────────────────────
 // Returns connection status for each gateway WITHOUT exposing the actual keys.
+const { keyMode, verifyKeys } = require('./razorpayCredentials');
+
+const verifySavedRazorpay = async () => {
+    const [id, secret] = await Promise.all([
+        getCredential('razorpay.keyId', 'RAZORPAY_KEY_ID'),
+        getCredential('razorpay.keySecret', 'RAZORPAY_KEY_SECRET'),
+    ]);
+    return verifyKeys(id, secret);
+};
+
 const getGatewayStatuses = async () => {
     const [rzpKeyId, rzpSecret, rzpWebhook, rzpMode,
            cfAppId, cfSecret, cfMode,
@@ -1935,14 +1945,13 @@ const getGatewayStatuses = async () => {
             name: 'Razorpay',
             description: 'UPI, Credit/Debit Cards, Netbanking, Wallets & EMI',
             connected: Boolean(rzpKeyId && rzpSecret),
-            mode: rzpMode || 'test',
+            mode: keyMode(rzpKeyId) || rzpMode || 'test',
             maskedKey: mask(rzpKeyId),
             hasWebhookSecret: Boolean(rzpWebhook),
             fields: [
                 { key: 'razorpay.keyId',        label: 'Key ID',         placeholder: 'rzp_live_…', envFallback: 'RAZORPAY_KEY_ID' },
                 { key: 'razorpay.keySecret',    label: 'Key Secret',     placeholder: '••••••••', secret: true, envFallback: 'RAZORPAY_KEY_SECRET' },
                 { key: 'razorpay.webhookSecret',label: 'Webhook Secret', placeholder: '••••••••', secret: true, envFallback: 'RAZORPAY_WEBHOOK_SECRET' },
-                { key: 'razorpay.mode',         label: 'Mode',           type: 'select', options: ['test', 'live'] },
             ],
         },
         {
@@ -2018,6 +2027,15 @@ const saveGatewayCredentials = async (gatewayId, credentials, actingUserId) => {
         throw new AppError('VALIDATION_ERROR', 400, 'No credentials provided');
     }
 
+    if (gatewayId === 'razorpay' && entries.some(([key]) => ['razorpay.keyId', 'razorpay.keySecret'].includes(key))) {
+        const id = credentials['razorpay.keyId'];
+        const secret = credentials['razorpay.keySecret'];
+        if (typeof id !== 'string' || typeof secret !== 'string') {
+            throw new AppError('VALIDATION_ERROR', 400, 'Update the Razorpay Key ID and Key Secret together.');
+        }
+        await verifyKeys(id.trim(), secret.trim());
+    }
+
     await sequelize.transaction(async (t) => {
         for (const [key, value] of entries) {
             if (value === null || value === undefined || String(value).trim() === '') {
@@ -2050,4 +2068,4 @@ const saveGatewayCredentials = async (gatewayId, credentials, actingUserId) => {
     return { success: true, gateway: gatewayId };
 };
 
-module.exports = { guestDownloadPayment, verifyRazorpayPayment, getCredential, getRazorpayClient, createOrder, verifyPayment, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, markPaymentFailed, markOrderPaid, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials, initiateProviderRefund, fetchProviderRefundStatus, resolveBankOfferReview };
+module.exports = { verifySavedRazorpay, guestDownloadPayment, verifyRazorpayPayment, getCredential, getRazorpayClient, createOrder, verifyPayment, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, markPaymentFailed, markOrderPaid, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials, initiateProviderRefund, fetchProviderRefundStatus, resolveBankOfferReview };
