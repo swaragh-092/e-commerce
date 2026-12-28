@@ -13,7 +13,7 @@ const validatePackageProfiles = (profiles) => {
         if (ids.has(profile.id)) throw new AppError('INVALID_SHIPPING_PACKAGES', 400, 'Package ids must be unique.');
         ids.add(profile.id);
         for (const key of ['lengthCm', 'breadthCm', 'heightCm', 'emptyWeightGrams', 'maxItems', 'maxContentsWeightGrams']) {
-            if (!Number.isFinite(Number(profile[key]))) throw new AppError('INVALID_SHIPPING_PACKAGES', 400, `Package "${profile.name}" needs a valid ${key}.`);
+            if (profile[key] == null || String(profile[key]).trim() === '' || !Number.isFinite(Number(profile[key]))) throw new AppError('INVALID_SHIPPING_PACKAGES', 400, `Package "${profile.name}" needs a valid ${key}.`);
         }
         if (['lengthCm', 'breadthCm', 'heightCm'].some((key) => Number(profile[key]) <= 0.5) ||
             Number(profile.emptyWeightGrams) < 0 || !Number.isSafeInteger(Number(profile.maxItems)) || Number(profile.maxItems) < 1 ||
@@ -72,16 +72,20 @@ const getItemDimensions = (item) => {
 
 // Cut each occupied corner out of one free cuboid. The three remainder
 // slabs never overlap. This is conservative, not an optimal bin solver.
-const placeUnits = (spaces, sides, limit) => {
+// Allow only the floating-point error from arithmetic on measured sides.
+const fitsSide = (space, side) => side - space <= Number.EPSILON * 16 * Math.max(space, side);
+
+const placeUnits = (spaces, sides, limit, layout = 0) => {
     const [a, b, c] = sides;
     const rotations = [[c,b,a], [c,a,b], [b,c,a], [b,a,c], [a,b,c], [a,c,b]];
     let placed = 0;
     while (placed < limit) {
-        const index = spaces.findIndex(([x,y,z]) => x >= a && y >= b && z >= c);
+        const index = spaces.findIndex(([x,y,z]) => fitsSide(x, a) && fitsSide(y, b) && fitsSide(z, c));
         if (index < 0) break;
         const [x,y,z] = spaces.splice(index, 1)[0];
-        const [l,w,h] = rotations.filter(([u,v,t]) => u <= x && v <= y && t <= z)
-            .sort(([i,j,k], [u,v,t]) => Math.min(x-i,y-j,z-k) - Math.min(x-u,y-v,z-t))[0];
+        const candidates = rotations.filter(([u,v,t]) => fitsSide(x,u) && fitsSide(y,v) && fitsSide(z,t))
+            .sort(([i,j,k], [u,v,t]) => Math.min(x-i,y-j,z-k) - Math.min(x-u,y-v,z-t));
+        const [l,w,h] = candidates[layout % candidates.length];
         for (const slab of [[x,y,z-h], [x,y-w,h], [x-l,w,h]]) {
             if (Math.min(...slab) > 0.5) spaces.push(slab.sort((u,v) => u-v));
         }
@@ -111,13 +115,10 @@ const getProfileItemCapacity = (profile, item, weight) => {
     const physicallyFits = itemDims.sortedSides.every((side, index) => side <= usable.sortedSides[index]);
     if (!physicallyFits) return { fits: false, capacity: 0, fit: null, mixGroup: null };
 
-    const maxByVol = itemDims.volumeCm3 > 0
-        ? Math.floor(usable.volumeCm3 / itemDims.volumeCm3)
-        : Infinity;
     const maxByWeight = Math.floor(Number(profile.maxContentsWeightGrams) / weight);
     const maxByItems = Number(profile.maxItems);
 
-    const capacity = Math.min(maxByVol, maxByWeight, maxByItems);
+    const capacity = Math.min(maxByWeight, maxByItems);
     if (capacity <= 0) return { fits: false, capacity: 0, fit: null, mixGroup: null };
 
     return {
@@ -146,11 +147,7 @@ const getAvailableInParcel = (parcel, item, weight, itemDims) => {
 
     const weightRemaining = Math.floor((parcel._maxContentsWeightGrams - parcel._contentsWeightGrams) / weight);
 
-    const volumeRemaining = itemDims.volumeCm3 > 0
-        ? Math.floor((parcel._usableVolumeCm3 - parcel._contentsVolumeCm3) / itemDims.volumeCm3)
-        : Infinity;
-
-    return Math.max(0, Math.min(itemsRemaining, weightRemaining, volumeRemaining));
+    return Math.max(0, Math.min(itemsRemaining, weightRemaining));
 };
 
 const makeParcel = (profile, mixGroup = null, volumetricDivisor = 5000) => {
@@ -192,7 +189,6 @@ const canProfileHoldParcelItems = (profile, parcel) => {
     const spaces = [usable.sortedSides];
     let totalQty = 0;
     let totalWeight = 0;
-    let totalVol = 0;
 
     for (const item of parcel.items) {
         const itemDims = getItemDimensions(item);
@@ -201,7 +197,6 @@ const canProfileHoldParcelItems = (profile, parcel) => {
         const physicallyFits = itemDims.sortedSides.every((side, index) => side <= usable.sortedSides[index]);
         if (!physicallyFits) return false;
         if (placeUnits(spaces, itemDims.sortedSides, item.quantity) !== item.quantity) return false;
-        totalVol += itemDims.volumeCm3 * item.quantity;
 
         totalQty += item.quantity;
         totalWeight += Number(item.weightGrams) * item.quantity;
@@ -209,12 +204,19 @@ const canProfileHoldParcelItems = (profile, parcel) => {
 
     if (totalQty > Number(profile.maxItems)) return false;
     if (totalWeight > Number(profile.maxContentsWeightGrams)) return false;
-    if (totalVol > usable.volumeCm3) return false;
 
     return true;
 };
 
-const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackageId = null } = {}) => {
+const fitsCourierDimensions = (parcel, provider) => {
+    const sides = [parcel.lengthCm, parcel.breadthCm, parcel.heightCm].map(Number).sort((a,b) => a-b);
+    const longest = Number(provider?.maxLengthCm) || 150;
+    const limits = [longest, Number(provider?.maxBreadthCm) || longest,
+        Number(provider?.maxHeightCm) || longest].sort((a,b) => a-b);
+    return sides.every((side, index) => side <= limits[index]);
+};
+
+const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackageId = null, provider = null } = {}) => {
     validatePackageProfiles(profiles);
 
     const physicalItems = (items || []).filter((entry) => entry.requiresShipping !== false);
@@ -249,16 +251,23 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
         String(a.item.productId).localeCompare(String(b.item.productId))
     );
 
-    const activeProfiles = profiles.filter((profile) => profile.enabled !== false);
+    const maxBillable = provider ? Math.floor((Number(provider.maxWeightKg) || 20) * 2) * 500 : Infinity;
+    const activeProfiles = profiles.filter(profile => profile.enabled !== false &&
+        (!provider || fitsCourierDimensions(profile, provider)) &&
+        Math.ceil(Number(profile.lengthCm) * Number(profile.breadthCm) * Number(profile.heightCm) /
+            volumetricDivisor * 2) * 500 <= maxBillable)
+        .map(profile => ({ ...profile, maxContentsWeightGrams: Math.min(
+            Number(profile.maxContentsWeightGrams), maxBillable - Number(profile.emptyWeightGrams)) }));
+    const allSeparate = shippingLines.every(line => line.separate);
     if (!activeProfiles.length) {
         throw new AppError('SHIPPING_PACKAGE_CATALOG_MISSING', 400, 'No active package types are configured. Enable a measured preset in Shipping → Packaging.');
     }
     const preferDefault = preferDefaultBox(defaultPackageId);
 
-    const runTrial = (targetProfileId = null, fallbackSmallest = true) => {
+    const runTrial = (targetProfileId = null, fallbackSmallest = true, layout = 0) => {
         const trialParcels = [];
         const groups = new Map();
-        for (const line of shippingLines) {
+        for (const line of layout ? [...shippingLines].reverse() : shippingLines) {
             let remaining = line.quantity;
             const group = line.mixGroup?.trim().toLowerCase() || '';
             const open = groups.get(group) || [];
@@ -267,7 +276,7 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
                 for (const parcel of open) {
                     if (!remaining) break;
                     const limit = Math.min(remaining, getAvailableInParcel(parcel, line.item, line.weight, line.itemDims));
-                    const count = placeUnits(parcel._spaces, line.itemDims.sortedSides, limit);
+                    const count = placeUnits(parcel._spaces, line.itemDims.sortedSides, limit, layout);
                     if (count) addToParcel(parcel, line.item, count, line.weight, line.itemDims.volumeCm3);
                     remaining -= count;
                 }
@@ -290,6 +299,13 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
                 selectedCandidate = candidateProfiles.find((c) => c.profile.id === targetProfileId);
             }
 
+            if (allSeparate) {
+                const billable = ({ profile, externalVolumeCm3 }) => Math.ceil(Math.max(
+                    line.weight + Number(profile.emptyWeightGrams), externalVolumeCm3 / volumetricDivisor * 1000) / 500) * 500;
+                candidateProfiles.sort((a,b) => billable(a) - billable(b) ||
+                    a.externalVolumeCm3 - b.externalVolumeCm3 || preferDefault(a.profile.id,b.profile.id));
+                selectedCandidate = candidateProfiles[0];
+            }
             if (!selectedCandidate) {
                 if (fallbackSmallest) {
                     // Smallest volume first; the merchant default box wins
@@ -316,7 +332,7 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
                 const limit = line.separate ? 1 : Math.min(remaining, selectedCandidate.capacity);
                 const parcelMixGroup = line.mixGroup?.trim() || null;
                 const parcel = makeParcel(selectedCandidate.profile, parcelMixGroup, volumetricDivisor);
-                const packedQuantity = placeUnits(parcel._spaces, line.itemDims.sortedSides, limit);
+                const packedQuantity = placeUnits(parcel._spaces, line.itemDims.sortedSides, limit, layout);
                 if (!packedQuantity) return null;
                 if (!line.separate && packedQuantity < parcel._maxItems) open.push(parcel);
                 addToParcel(parcel, line.item, packedQuantity, line.weight, line.itemDims.volumeCm3);
@@ -326,11 +342,15 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
         }
 
         // 3. Shrink finished parcels to the smallest eligible preset without increasing parcel count
-        for (const parcel of trialParcels) {
+        for (const parcel of allSeparate ? [] : trialParcels) {
             const smallerCandidates = activeProfiles.filter((p) => {
                 const curVol = getUsableDimensions(parcel._profile).volumeCm3;
                 const candVol = getUsableDimensions(p).volumeCm3;
-                return candVol < curVol && canProfileHoldParcelItems(p, parcel);
+                const gross = Number(p.emptyWeightGrams) + parcel._contentsWeightGrams;
+                const volumetric = Number(p.lengthCm) * Number(p.breadthCm) * Number(p.heightCm) / volumetricDivisor * 1000;
+                const weight = Math.ceil(Math.max(gross, volumetric) / 500) * 500;
+                return candVol < curVol && weight <= parcel.chargeableWeightGrams &&
+                    canProfileHoldParcelItems(p, parcel);
             }).sort((a, b) =>
                 getUsableDimensions(a).volumeCm3 - getUsableDimensions(b).volumeCm3 ||
                 Number(a.emptyWeightGrams) - Number(b.emptyWeightGrams) ||
@@ -360,22 +380,36 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
 
     // Keep only the best feasible trial, comparing priorities lexicographically.
     let bestParcels;
+    let bestWeight;
     let bestVolume;
     let bestTare;
     const consider = (parcels) => {
         if (!parcels || (bestParcels && parcels.length > bestParcels.length)) return;
+        const weight = parcels.reduce((sum, parcel) => sum + parcel.chargeableWeightGrams, 0);
         const volume = parcels.reduce((sum, p) => sum + p.lengthCm * p.breadthCm * p.heightCm, 0);
         const tare = parcels.reduce((sum, p) => sum + Number(p._profile.emptyWeightGrams), 0);
         if (bestParcels && parcels.length === bestParcels.length &&
-            (volume > bestVolume || (volume === bestVolume && tare >= bestTare))) return;
+            (weight > bestWeight || (weight === bestWeight &&
+                (volume > bestVolume || (volume === bestVolume && tare >= bestTare))))) return;
         bestParcels = parcels;
+        bestWeight = weight;
         bestVolume = volume;
         bestTare = tare;
     };
     consider(runTrial());
-    if (activeProfiles.length > 1) {
+    if (!allSeparate && activeProfiles.length > 1) {
         consider(runTrial(null, false));
         for (const profile of activeProfiles) consider(runTrial(profile.id));
+    }
+
+    // Try a bounded set of placements for small mixed orders where a split
+    // was proposed. Larger orders stay on the inexpensive path.
+    if (bestParcels?.length > 1 && shippingLines.length > 1 &&
+        shippingLines.reduce((sum, line) => sum + line.quantity, 0) <= 12 &&
+        shippingLines.every(line => !line.separate)) {
+        for (let layout = 1; layout <= 6 && bestParcels.length > 1; layout++) {
+            consider(runTrial(null, false, layout));
+        }
     }
 
     if (!bestParcels) {
@@ -398,5 +432,5 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
     return bestParcels;
 };
 
-module.exports = { planParcels, validatePackageProfiles };
+module.exports = { planParcels, validatePackageProfiles, fitsCourierDimensions };
 

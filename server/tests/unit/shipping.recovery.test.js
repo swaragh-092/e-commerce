@@ -119,6 +119,40 @@ describe('Booking ownership', () => {
         expect(Shipment.update).not.toHaveBeenCalled();
         expect(ShippingOperation.update).not.toHaveBeenCalled();
     });
+    it('reselects an eligible COD courier before creating a measured repack', async () => {
+        const { record, lookup, create } = booking();
+        record.status = 'queued';
+        record.requestPayload.shipment.courierCompanyId = 1;
+        record.requestPayload.order.paymentMethod = 'cod';
+        lookup.mockResolvedValue(null);
+        create.mockResolvedValue({ awbCode: 'new' });
+        const rates = vi.spyOn(Shiprocket.prototype, 'getServiceability')
+            .mockResolvedValueOnce({ serviceable: false, codAvailable: false })
+            .mockResolvedValueOnce({ serviceable: true, codAvailable: true, courierCompanyId: 2 });
+        expect(await operations.processOperation('op')).toMatchObject({ success: true });
+        expect(rates.mock.calls[0][0].courierCompanyId).toBe(1);
+        expect(rates.mock.calls[1][0].courierCompanyId).toBeUndefined();
+        expect(create).toHaveBeenCalledWith(expect.objectContaining({
+            shipment: expect.objectContaining({ courierCompanyId: 2 }),
+        }));
+    });
+
+    it('marks an uncertain create and keeps later attempts reconciliation-only', async () => {
+        const { record, lookup, create } = booking();
+        record.status = 'queued';
+        lookup.mockResolvedValue(null);
+        vi.spyOn(Shiprocket.prototype, 'getServiceability').mockResolvedValue({ serviceable: true });
+        vi.mocked(ShippingOperation.update).mockImplementation(async values => {
+            Object.assign(record, values);
+            return [1];
+        });
+        expect(await operations.processOperation('op')).toMatchObject({ success: false });
+        expect(record.responsePayload).toEqual({ reconcileOnly: true });
+        record.nextAttemptAt = null;
+        expect(await operations.processOperation('op')).toMatchObject({ success: false, terminal: true });
+        expect(create).toHaveBeenCalledTimes(1);
+    });
+
     it('excludes live leases from the processed count', async () => {
         const { record, lookup } = booking();
         record.lockedAt = new Date();

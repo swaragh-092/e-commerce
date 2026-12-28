@@ -295,14 +295,25 @@ const deriveQuantityAwareOrderShippingStatus = (orderItems = [], shipments = [],
     const totalQuantity = shippableItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
     if (totalQuantity <= 0) return fallbackStatus;
 
-    const deliveredQuantity = shipments
-        .filter((shipment) => shipment.status === 'delivered')
-        .flatMap((shipment) => shipment.items || [])
-        .reduce((sum, item) => sum + Number(item.quantity || 0), 0);
-
-    if (deliveredQuantity >= totalQuantity) return 'delivered';
-    if (deliveredQuantity > 0) return 'partially_delivered';
-    return fallbackStatus === 'delivered' ? 'partially_delivered' : fallbackStatus;
+    const dispositions = new Map(shippableItems.map(item => [
+        item.id, { ordered: Number(item.quantity), delivered: 0, returned: 0 },
+    ]));
+    for (const shipment of shipments) {
+        const disposition = shipment.status === 'delivered' ? 'delivered' : shipment.status === 'rto' ? 'returned' : null;
+        if (!disposition) continue;
+        for (const item of shipment.items || []) {
+            const line = dispositions.get(item.orderItemId);
+            if (line) line[disposition] += Number(item.quantity || 0);
+        }
+    }
+    const lines = [...dispositions.values()];
+    if (lines.every(line => line.delivered >= line.ordered)) return 'delivered';
+    if (lines.every(line => line.returned >= line.ordered && !line.delivered)) return 'rto';
+    // Mixed outcomes remain open for settlement. Carrier tracking alone
+    // cannot establish the refund or COD amount due for the returned units.
+    if (lines.some(line => line.returned > 0)) return 'partially_rto';
+    if (lines.some(line => line.delivered > 0) || fallbackStatus === 'delivered') return 'partially_delivered';
+    return fallbackStatus === 'rto' ? 'partially_rto' : fallbackStatus;
 };
 
 const syncCodPaymentIfDelivered = async (order, transaction, actingUserId = null) => {
@@ -2481,6 +2492,8 @@ const updateOrderDetails = async (orderId, payload, actorId) => sequelize.transa
     return order;
 });
 
+const { fitsCourierDimensions } = require('../shipping/shipping.packages');
+
 const calculateShipmentAmounts = ({ order, parcelItems, allocateOrderShipping, priorAllocatedTotal = 0, isFinalShipment = false }) => {
     const subtotal = Number(parcelItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 0), 0).toFixed(2));
     const orderSubtotal = Number(order.subtotal || 0);
@@ -2551,6 +2564,10 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
     const normalizedTrackingUrl = typeof payloadTrackingUrl === 'string' && payloadTrackingUrl.trim()
         ? payloadTrackingUrl.trim()
         : null;
+
+    if (items && new Set(items.map(item => item.orderItemId)).size !== items.length) {
+        throw new AppError('VALIDATION_ERROR', 400, 'Include each order item only once per shipment.');
+    }
 
     if (!items || items.length === 0) {
         throw new AppError('VALIDATION_ERROR', 400, 'At least one item is required for a shipment');
@@ -2667,10 +2684,10 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
         if (!provider && providerId !== 'manual' && order?.shippingSnapshot?.provider) {
             provider = await ShippingProvider.findOne({
                 where: {
-                    [Op.or]: [
-                        { id: order.shippingSnapshot.provider },
-                        { code: order.shippingSnapshot.provider },
-                    ],
+                    enabled: true,
+                    ...(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(order.shippingSnapshot.provider)
+                        ? { id: order.shippingSnapshot.provider }
+                        : { code: order.shippingSnapshot.provider }),
                 },
                 transaction: t,
             });
@@ -2810,6 +2827,11 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
             hasMissingMeasurements: false,
         } : computedDims;
         const totalWeightGrams = dims.totalWeightGrams;
+        if (hasShippableProducts && provider?.code === 'shiprocket' && !fitsCourierDimensions({
+            lengthCm: dims.maxL, breadthCm: dims.maxB, heightCm: dims.totalH,
+        }, provider)) {
+            throw new AppError('VALIDATION_ERROR', 400, 'The measured package exceeds the courier dimension limits.');
+        }
         if (provider?.maxWeightKg && totalWeightGrams > Number(provider.maxWeightKg) * 1000) {
             throw new AppError('VALIDATION_ERROR', 400, `This package exceeds ${provider.name}'s ${provider.maxWeightKg} kg per-package weight limit.`);
         }
@@ -3582,6 +3604,35 @@ const getFulfillmentTracking = async (orderId, userId, isAdmin) => {
 const createShipment = createFulfillment;
 
 
+// Call only while holding the order and shipment locks, on the transition
+// into confirmed pre-dispatch cancellation.
+const restoreCancelledShipmentStock = async (shipment, orderId, t, actingUserId = null) => {
+    const shipmentItems = await ShipmentItem.findAll({ where: { shipmentId: shipment.id }, transaction: t });
+    for (const shipmentItem of shipmentItems) {
+        const orderItem = await OrderItem.findOne({ where: { id: shipmentItem.orderItemId, orderId }, transaction: t });
+        if (!orderItem) continue;
+        if (orderItem.isCombo) {
+            // Combo stock is deducted at order placement, not shipment creation.
+            // Keep that allocation until the order is cancelled or returned.
+            continue;
+        }
+        if (!orderItem.productId) continue;
+        const product = await Product.findByPk(orderItem.productId, { attributes: ['id', 'requiresShipping'], transaction: t });
+        if (!product || product.requiresShipping === false) continue;
+        await restockOrderItemInventory({ item: orderItem, quantity: shipmentItem.quantity, orderId, reason: 'shipment_cancelled_before_dispatch', createdBy: actingUserId, transaction: t });
+        await InventoryService.reserve({
+            productId: orderItem.productId,
+            variantId: orderItem.variantId || null,
+            qty: Number(shipmentItem.quantity),
+            orderId,
+            orderItemId: orderItem.id,
+            createdBy: actingUserId,
+            metadata: { reason: 'replacement_after_shipment_cancellation' },
+            transaction: t,
+        });
+    }
+};
+
 const updateShipmentStatus = async (orderId, shipmentId, payload, actingUserId, auditContext = null) => {
     const { status, trackingNumber, trackingUrl, courierName, expectedDeliveryDate } = payload;
     let queuedStatus = null;
@@ -3593,8 +3644,10 @@ const updateShipmentStatus = async (orderId, shipmentId, payload, actingUserId, 
             if (!order) throw new AppError('NOT_FOUND', 404, 'Order not found');
             const shipment = await Shipment.findOne({ where: { id: shipmentId, orderId }, transaction: t, lock: Transaction.LOCK.UPDATE });
             if (!shipment) throw new AppError('NOT_FOUND', 404, 'Shipment not found');
-            const history = Array.isArray(shipment.statusHistory) ? shipment.statusHistory : [];
-            const before = history.length ? history[history.length - 1]?.status : shipment.status;
+            if (shipment.providerState === 'cancelling') {
+                throw new AppError('CONFLICT', 409, 'Carrier cancellation is already in progress.');
+            }
+            const before = shipment.status;
             if (!['created', 'packed'].includes(before)) {
                 throw new AppError('VALIDATION_ERROR', 400, 'A shipment can only be cancelled before carrier dispatch. Contact the carrier for in-transit shipments.');
             }
@@ -3603,11 +3656,15 @@ const updateShipmentStatus = async (orderId, shipmentId, payload, actingUserId, 
             if (operation?.status === 'processing') {
                 throw new AppError('CONFLICT', 409, 'Carrier booking is currently running. Wait for it to finish before cancelling.');
             }
+            if (operation?.responsePayload?.reconcileOnly && !shipment.awb) {
+                throw new AppError('CONFLICT', 409, 'Confirm the existing carrier booking before cancelling or replacing this shipment.');
+            }
             const provider = shipment.providerId ? await ShippingProvider.findByPk(shipment.providerId, { transaction: t }) : null;
             if (!provider && shipment.awb) {
                 throw new AppError('SHIPPING_CANCEL_FAILED', 409, 'The carrier configuration is missing. Restore it before cancelling this booked shipment.');
             }
             const callCarrier = Boolean(provider && provider.code !== 'manual' && shipment.awb);
+            const previousProviderState = shipment.providerState;
             const previousOperationStatus = operation?.status;
             const operationId = operation && ['queued', 'failed'].includes(previousOperationStatus) ? operation.id : null;
             if (callCarrier) {
@@ -3623,7 +3680,7 @@ const updateShipmentStatus = async (orderId, shipmentId, payload, actingUserId, 
                 provider,
                 awbCode: shipment.awb,
                 providerOrderId: shipment.providerOrderId,
-                previousProviderState: shipment.providerState,
+                previousProviderState,
                 operationId: callCarrier ? operationId : null,
                 previousOperationStatus,
             };
@@ -3634,9 +3691,20 @@ const updateShipmentStatus = async (orderId, shipmentId, payload, actingUserId, 
                     awbCode: cancellation.awbCode,
                     providerOrderId: cancellation.providerOrderId,
                 });
-                if (!response?.success) throw new Error(response?.message || 'The carrier did not confirm shipment cancellation.');
+                if (response?.success !== true) {
+                    const error = new Error(response?.message || 'The carrier did not confirm shipment cancellation.');
+                    error.cancellationUnknown = response?.outcome === 'unknown';
+                    throw error;
+                }
                 cancellationConfirmed = true;
             } catch (error) {
+                // A transport error or an unclear reply does not establish
+                // whether the remote cancellation happened. Poll for proof.
+                if (error.cancellationUnknown || (error.isAxiosError && !error.response) ||
+                    [408, 409, 429].includes(error.response?.status) || Number(error.response?.status) >= 500) {
+                    throw new AppError('SHIPPING_CANCEL_UNCONFIRMED', 502,
+                        'Carrier cancellation is pending confirmation. Check tracking before retrying.');
+                }
                 await sequelize.transaction(async (t) => {
                     const shipment = await Shipment.findByPk(shipmentId, { transaction: t, lock: Transaction.LOCK.UPDATE });
                     if (shipment?.providerState === 'cancelling') {
@@ -3663,10 +3731,7 @@ const updateShipmentStatus = async (orderId, shipmentId, payload, actingUserId, 
         });
         if (!shipment) throw new AppError('NOT_FOUND', 404, 'Shipment not found');
 
-        const latestShipmentStatus = Array.isArray(shipment.statusHistory) && shipment.statusHistory.length > 0
-            ? shipment.statusHistory[shipment.statusHistory.length - 1]?.status
-            : null;
-        const before = latestShipmentStatus || shipment.status;
+        const before = shipment.status;
         if (status === 'cancelled') {
             if (!['created', 'packed'].includes(before)) {
                 throw new AppError('VALIDATION_ERROR', 400, 'A shipment can only be cancelled before carrier dispatch. Contact the carrier for in-transit shipments.');
@@ -3724,30 +3789,7 @@ const updateShipmentStatus = async (orderId, shipmentId, payload, actingUserId, 
             await shipment.update({ providerState: 'cancelled', lastProviderError: null }, { transaction: t });
         }
         if (statusChanged && status === 'cancelled' && cancellationConfirmed) {
-            const shipmentItems = await ShipmentItem.findAll({ where: { shipmentId: shipment.id }, transaction: t });
-            for (const shipmentItem of shipmentItems) {
-                const orderItem = await OrderItem.findOne({ where: { id: shipmentItem.orderItemId, orderId }, transaction: t });
-                if (!orderItem) continue;
-                if (orderItem.isCombo) {
-                    // Combo stock is deducted at order placement, not shipment creation.
-                    // Keep that allocation until the order is cancelled or returned.
-                    continue;
-                }
-                if (!orderItem.productId) continue;
-                const product = await Product.findByPk(orderItem.productId, { attributes: ['id', 'requiresShipping'], transaction: t });
-                if (!product || product.requiresShipping === false) continue;
-                await restockOrderItemInventory({ item: orderItem, quantity: shipmentItem.quantity, orderId, reason: 'shipment_cancelled_before_dispatch', createdBy: actingUserId, transaction: t });
-                await InventoryService.reserve({
-                    productId: orderItem.productId,
-                    variantId: orderItem.variantId || null,
-                    qty: Number(shipmentItem.quantity),
-                    orderId,
-                    orderItemId: orderItem.id,
-                    createdBy: actingUserId,
-                    metadata: { reason: 'replacement_after_shipment_cancellation' },
-                    transaction: t,
-                });
-            }
+            await restoreCancelledShipmentStock(shipment, orderId, t, actingUserId);
         }
         queuedShipment = shipment.get({ plain: true });
 
@@ -4350,6 +4392,7 @@ module.exports = {
     updateFulfillmentStatus,
     createShipment,
     updateShipmentStatus,
+    restoreCancelledShipmentStock,
     createReturnRequest,
     createReplacementRequest,
     updatePutBackStatus,

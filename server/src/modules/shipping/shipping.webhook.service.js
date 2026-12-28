@@ -59,6 +59,7 @@ const ALLOWED_RETRY_TRANSITIONS = new Set([
 const isRegression = (current, incoming) => {
     if (!incoming || incoming === 'unknown' || current === incoming) return false;
     if (TERMINAL_STATUSES.has(current)) return true;
+    if (incoming === 'cancelled' && !['created', 'packed'].includes(current)) return true;
     if (ALLOWED_RETRY_TRANSITIONS.has(`${current}->${incoming}`)) return false;
     const currentRank = STATUS_RANK[current] !== undefined ? STATUS_RANK[current] : 0;
     const incomingRank = STATUS_RANK[incoming] !== undefined ? STATUS_RANK[incoming] : -1;
@@ -195,6 +196,7 @@ const processWebhook = async (providerCode, payload, headers = {}) => {
         if (statusChanged) {
             await shipment.update({
                 status: normalizedEvent.status,
+                ...(normalizedEvent.status === 'cancelled' && { providerState: 'cancelled', lastProviderError: null }),
                 statusHistory: [
                     ...(Array.isArray(shipment.statusHistory) ? shipment.statusHistory : []),
                     {
@@ -205,6 +207,10 @@ const processWebhook = async (providerCode, payload, headers = {}) => {
                     },
                 ],
             }, { transaction: t });
+        }
+
+        if (statusChanged && normalizedEvent.status === 'cancelled' && order) {
+            await OrderService.restoreCancelledShipmentStock(shipment, order.id, t);
         }
 
         const fulfillment = shipment.fulfillment || (shipment.fulfillmentId ? await Fulfillment.findByPk(shipment.fulfillmentId, { transaction: t }) : null);
@@ -252,7 +258,7 @@ const reconcileTracking = async ({ limit = 20 } = {}) => {
     const activeShipments = await sequelize.transaction(async t => {
         const rows = await Shipment.findAll({
             where: {
-                providerState: 'completed',
+                providerState: { [Op.in]: ['completed', 'cancelling'] },
                 nextPollAt: { [Op.lte]: new Date() },
                 status: {
                     [Op.in]: ['created', 'packed', 'shipped', 'in_transit', 'out_for_delivery', 'delivery_failed', 'rto_initiated', 'rto_in_transit'],
@@ -297,7 +303,8 @@ const reconcileTracking = async ({ limit = 20 } = {}) => {
                     });
                     if (!freshShipment || (freshShipment.awb && freshShipment.awb !== shipment.awb) ||
                         (shipment.orderId && freshShipment.orderId !== shipment.orderId) ||
-                        (freshShipment.providerState && freshShipment.providerState !== 'completed')) return;
+                        (freshShipment.providerState && freshShipment.providerState !== 'completed' &&
+                            !(freshShipment.providerState === 'cancelling' && tracking.status === 'cancelled'))) return;
 
                     const currentStatus = freshShipment.status || 'created';
 
@@ -317,6 +324,7 @@ const reconcileTracking = async ({ limit = 20 } = {}) => {
 
                     await freshShipment.update({
                         status: tracking.status,
+                        ...(tracking.status === 'cancelled' && { providerState: 'cancelled', lastProviderError: null }),
                         statusHistory: [
                             ...(Array.isArray(freshShipment.statusHistory) ? freshShipment.statusHistory : []),
                             {
@@ -333,6 +341,9 @@ const reconcileTracking = async ({ limit = 20 } = {}) => {
                         },
                     }, { transaction: t });
 
+                    if (tracking.status === 'cancelled' && targetOrder) {
+                        await OrderService.restoreCancelledShipmentStock(freshShipment, targetOrder.id, t);
+                    }
                     const fulfillment = freshShipment.fulfillmentId
                         ? await Fulfillment.findByPk(freshShipment.fulfillmentId, { transaction: t })
                         : null;

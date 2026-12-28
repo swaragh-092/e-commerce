@@ -94,6 +94,39 @@ describe('Customer delivery policies through quote creation and order validation
         expect(carrier).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ paymentMode: 'cod', weightGrams: 6500 }));
     });
 
+    it.each([[1500, 'wide', [1500]], [2000, 'narrow', [1000, 1000]]])(
+        're-evaluates rule weight after a courier-specific split with a %i g threshold',
+        async (weightLte, expectedProvider, expectedWeights) => {
+            settings['shipping.pricingMode'] = 'rules';
+            settings['shipping.packageProfiles'][0] = {
+                ...settings['shipping.packageProfiles'][0], lengthCm: 10, breadthCm: 10, heightCm: 10,
+            };
+            const narrow = { id: 'narrow', code: 'manual', enabled: true, maxWeightKg: 1 };
+            const wide = { id: 'wide', code: 'manual', enabled: true, maxWeightKg: 2 };
+            rules = [
+                { ...flatRule, provider: narrow, conditions: { weightLte } },
+                { ...flatRule, provider: wide },
+            ];
+            vi.mocked(ShippingProvider.findByPk).mockImplementation(async id => id === 'narrow' ? narrow : wide);
+            vi.mocked(Product.findByPk).mockResolvedValue({
+                id: 'product-1', name: 'Product', price: 1000, requiresShipping: true,
+                weightGrams: 600, lengthCm: 2, breadthCm: 2, heightCm: 2,
+            });
+            const quote = await ShippingService.createQuote('user-1', {
+                ...payload, buyNowItem: { ...payload.buyNowItem, quantity: 2 },
+            });
+            expect(quote.serviceable).toBe(true);
+            expect(savedQuote.providerId).toBe(expectedProvider);
+            expect(quote.parcelPlan.map(parcel => parcel.chargeableWeightGrams)).toEqual(expectedWeights);
+            const preview = await ShippingService.testCalculation({
+                pincode: '400002', subtotal: 2000,
+                items: [{ quantity: 2, weightGrams: 600, lengthCm: 2, breadthCm: 2, heightCm: 2 }],
+            });
+            expect(preview.decision.providerId).toBe(expectedProvider);
+            expect(preview.parcelWeightsGrams).toEqual(expectedWeights);
+        },
+    );
+
     it('keeps quotes across unrelated edits but rejects changed shipping policy revisions', async () => {
         const quote = await ShippingService.createQuote('user-1', payload);
         const order = { ...payload, shippingQuoteId: quote.quoteId };
