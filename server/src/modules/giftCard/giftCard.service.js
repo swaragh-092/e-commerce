@@ -1,4 +1,5 @@
 'use strict';
+const gateways = require('./giftCardGateways');
 
 const { createHmac, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const { sequelize } = require('../index');
@@ -42,10 +43,13 @@ async function getPolicy({ admin = false } = {}) {
             getCredential('razorpay.webhookSecret', 'RAZORPAY_WEBHOOK_SECRET'),
         ]) : [];
     const splitPaymentAvailable = Boolean(key && secret);
-    const salesAvailable = issuanceAvailable && splitPaymentAvailable && Boolean(webhook);
-    if (admin) return { ...settings, issuanceAvailable, salesAvailable, featureEnabled: enabled, inr };
+    const providers = issuanceAvailable && checkout && (admin || settings.enabled)
+        ? await gateways.available(payments) : [];
+    if (issuanceAvailable && splitPaymentAvailable && webhook) providers.unshift('razorpay');
+    const salesAvailable = providers.length > 0;
+    if (admin) return { ...settings, issuanceAvailable, salesAvailable, providers, featureEnabled: enabled, inr };
     return {
-        ...settings, enabled: settings.enabled && salesAvailable, redeemable, splitPaymentAvailable,
+        ...settings, enabled: settings.enabled && salesAvailable, redeemable, splitPaymentAvailable, providers,
         ...deliveryWindow(),
     };
 }
@@ -78,7 +82,7 @@ async function gatewayRequest(request) {
     } catch (error) {
         const denied = [401, 403].includes(error?.statusCode);
         throw new AppError(denied ? 'GIFT_GATEWAY_AUTH_FAILED' : 'GIFT_GATEWAY_UNAVAILABLE', 502,
-            denied ? 'Razorpay rejected the merchant credentials. Check the Key ID and Key Secret.'
+            denied ? 'The payment provider rejected the merchant credentials.'
                 : 'Gift card gateway request failed.');
     }
 }
@@ -100,31 +104,41 @@ async function purchase(input) {
     }
     const amount = input.amount * 100;
     const due = deliveryDate(input.deliveryDate);
+    const provider = input.provider || 'razorpay';
     const paymentSettings = await require('../settings/settings.service').getByGroup('payments');
-    if (paymentSettings.razorpayEnabled === false || paymentSettings.razorpayEnabled === 'false') {
-        throw new AppError('GIFT_CARD_UNAVAILABLE', 503, 'Gift card payments are unavailable.');
-    }
     const payments = require('../payment/payment.service');
-    const gateway = await payments.getRazorpayClient();
-    const keyId = await payments.getCredential('razorpay.keyId', 'RAZORPAY_KEY_ID');
-    if (!await payments.getCredential('razorpay.webhookSecret', 'RAZORPAY_WEBHOOK_SECRET')) {
-        throw new AppError('GIFT_CARD_UNAVAILABLE', 503, 'Gift card payments are unavailable.');
+    let gateway;
+    let keyId;
+    if (provider === 'razorpay') {
+        if (paymentSettings.razorpayEnabled === false || paymentSettings.razorpayEnabled === 'false'
+            || !await payments.getCredential('razorpay.webhookSecret', 'RAZORPAY_WEBHOOK_SECRET')) {
+            throw new AppError('GIFT_CARD_UNAVAILABLE', 503, 'Gift card payments are unavailable.');
+        }
+        gateway = await payments.getRazorpayClient();
+        keyId = await payments.getCredential('razorpay.keyId', 'RAZORPAY_KEY_ID');
+    } else if (!(await gateways.available(paymentSettings)).includes(provider)) {
+        throw new AppError('GIFT_CARD_UNAVAILABLE', 503, 'This gift card payment method is unavailable.');
     }
     await query(`INSERT INTO gift_card_purchases
         (id, token_digest, buyer_email, recipient_email, sender_name, message, amount, due_at, validity_days, design)
         VALUES ($id, $token, $buyerEmail, $recipientEmail, $senderName, $message, $amount, $due, $validity, $design)`,
     { design: 'classic', ...input, id, token: digest('gift-purchase', token), amount, due, validity: settings.validity_days });
-    let order;
+    let checkout;
     try {
-        order = await gatewayRequest(() => gateway.orders.create({
-            amount, currency: 'INR', receipt: id, notes: { giftCardPurchaseId: id },
-        }));
+        if (provider === 'razorpay') {
+            const order = await gatewayRequest(() => gateway.orders.create({
+                amount, currency: 'INR', receipt: id, notes: { giftCardPurchaseId: id },
+            }));
+            checkout = { provider, providerOrder: order.id, keyId };
+        } else {
+            checkout = await gatewayRequest(() => gateways.launch(provider, { ...input, id, amount }));
+        }
     } catch (error) {
         await query('UPDATE gift_card_purchases SET failed_at = now() WHERE id = $id AND provider_order IS NULL', { id });
         throw error;
     }
-    await query('UPDATE gift_card_purchases SET provider_order = $order WHERE id = $id', { order: order.id, id });
-    return { id, token, providerOrder: order.id, amount, keyId };
+    await query('UPDATE gift_card_purchases SET provider_order = $order WHERE id = $id', { order: checkout.providerOrder, id });
+    return { id, token, amount, ...checkout };
 }
 
 async function entry(card, kind, reference, balance, held, transaction, actor = null, reason = null) {
@@ -239,6 +253,18 @@ async function resume({ id, token }) {
     if (status.payment === 'confirmed') throw new AppError('GIFT_CARD_ALREADY_PAID', 409, 'This gift card purchase is already paid.');
     const purchase = await one('SELECT amount, provider_order FROM gift_card_purchases WHERE id = $id', { id });
     if (!purchase.provider_order) throw new AppError('PAYMENT_UNAVAILABLE', 409, 'Start a new purchase to pay for this gift card.');
+    if (gateways.providerFor(purchase.provider_order) !== 'razorpay') {
+        const result = await gateways.inspect(purchase.provider_order);
+        if (result.payment) {
+            await capture(id, result.payment);
+            return { settled: true };
+        }
+        if (result.expired) {
+            await failed(id, purchase.provider_order);
+            throw new AppError('PAYMENT_UNAVAILABLE', 409, 'This payment session expired. Start a new gift card purchase.');
+        }
+        return { id, token, amount: purchase.amount, ...result.checkout };
+    }
     const payments = require('../payment/payment.service');
     const gateway = await payments.getRazorpayClient();
     const attempts = await gatewayRequest(() => gateway.orders.fetchPayments(purchase.provider_order));
@@ -274,7 +300,7 @@ async function failed(id, order) {
 
 async function updatePurchaseRefund(purchase) {
     const result = await require('../payment/payment.service').fetchProviderRefundStatus({
-        payment: { provider: 'razorpay', transactionId: purchase.provider_payment },
+        payment: gateways.refundPayment(purchase),
         refund: { id: purchase.id, providerRefundId: purchase.provider_refund },
     });
     if (result.status === 'pending' || !result.status) return;
@@ -303,7 +329,7 @@ async function refundPurchase({ id, actor, reason }) {
     });
     try {
         const result = await require('../payment/payment.service').initiateProviderRefund({
-            payment: { provider: 'razorpay', transactionId: purchase.provider_payment },
+            payment: gateways.refundPayment(purchase),
             order: { id },
             refundId: id, amount: purchase.amount / 100, reason,
         });
@@ -317,7 +343,7 @@ async function refundPurchase({ id, actor, reason }) {
 }
 
 async function reconcilePurchaseRefunds() {
-    const purchases = await query(`SELECT id, provider_payment, provider_refund FROM gift_card_purchases
+    const purchases = await query(`SELECT id, provider_order, provider_payment, provider_refund FROM gift_card_purchases
         WHERE refund_status = 'pending' AND refund_requested_at < now() - interval '1 minute'
         ORDER BY refund_requested_at LIMIT 20`);
     for (const purchase of purchases) {

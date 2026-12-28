@@ -85,13 +85,29 @@ export function useGiftCardPurchase(onPolicyChange) {
         setBusy(false);
         return;
       }
-      const Razorpay = await loadScript('https://checkout.razorpay.com/v1/checkout.js', 'Razorpay');
-      if (!Razorpay) throw new Error('Could not load Razorpay. Please try again.');
       const order = resumed || await post('purchases', form);
       const current = { id: order.id, token: order.token };
       try { sessionStorage.setItem(storageKey, JSON.stringify(current)); } catch { /* Keep in memory. */ }
       setAccess(current);
       setStatus({ payment: 'pending', amount: order.amount });
+      if (order.provider === 'stripe') {
+        if (!order.url) throw new Error('Stripe payment session is unavailable.');
+        window.location.assign(order.url);
+        return;
+      }
+      if (order.provider === 'cashfree') {
+        if (!order.paymentSessionId) throw new Error('Cashfree payment session is unavailable.');
+        const Cashfree = await loadScript('https://sdk.cashfree.com/js/v3/cashfree.js', 'Cashfree');
+        const result = await Cashfree({ mode: order.mode }).checkout({
+          paymentSessionId: order.paymentSessionId,
+          redirectTarget: '_modal',
+        });
+        if (result?.paymentDetails) await post('resume', current);
+        setBusy(false);
+        return;
+      }
+      const Razorpay = await loadScript('https://checkout.razorpay.com/v1/checkout.js', 'Razorpay');
+      if (!Razorpay) throw new Error('Could not load Razorpay. Please try again.');
       new Razorpay({
         key: order.keyId,
         order_id: order.providerOrder,
