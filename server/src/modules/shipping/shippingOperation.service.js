@@ -12,11 +12,14 @@ const { resolveProvider } = require('./providers');
 const { resolveDispatchOrigin } = require('./shipping.service');
 const logger = require('../../utils/logger');
 
+const { mapConcurrent } = require('./shipping.pool');
+
 const MAX_LOCK_AGE_MS = 10 * 60 * 1000;
 
 const nextAttemptAt = (attempt) => new Date(Date.now() + Math.min(60, 2 ** Math.max(0, attempt)) * 60 * 1000);
 
 const enqueueCreateOperation = async ({ shipment, provider, requestPayload, transaction }) => {
+    if (provider.code === 'ekart') resolveProvider(provider);
     const idempotencyKey = `${provider.code}:${shipment.id}:create`;
     const [operation] = await ShippingOperation.findOrCreate({
         where: { idempotencyKey },
@@ -41,11 +44,13 @@ const claimOperation = async (operationId, transaction) => {
     });
     if (!operation) return null;
 
-    const lockedTooLong = operation.lockedAt && Date.now() - new Date(operation.lockedAt).getTime() > MAX_LOCK_AGE_MS;
+    const recovering = operation.status === 'processing';
+    const lockedTooLong = !operation.lockedAt || Date.now() - new Date(operation.lockedAt).getTime() > MAX_LOCK_AGE_MS;
     if (['completed', 'failed', 'cancelled'].includes(operation.status) || (operation.status === 'processing' && !lockedTooLong)) {
         return null;
     }
-    if (Number(operation.attempts || 0) >= Number(operation.maxAttempts || 8)) {
+    if (!recovering && operation.nextAttemptAt && new Date(operation.nextAttemptAt) > new Date()) return null;
+    if (!recovering && Number(operation.attempts || 0) >= Number(operation.maxAttempts || 8)) {
         await operation.update({ status: 'failed', lastError: operation.lastError || 'Maximum retry attempts reached' }, { transaction });
         return null;
     }
@@ -56,14 +61,25 @@ const claimOperation = async (operationId, transaction) => {
         lockedAt: new Date(),
         lastError: null,
     }, { transaction });
-    return operation;
+    return { operation: operation.get({ plain: true }), recovering };
+};
+
+// Attempts increase monotonically, including across manual retries. Lock in
+// cancellation order so an obsolete worker cannot commit either outcome.
+const lockAttempt = async (operation, t) => {
+    const options = { transaction: t, lock: t.LOCK.UPDATE };
+    const shipment = await Shipment.findByPk(operation.shipmentId, options);
+    const current = await ShippingOperation.findByPk(operation.id, options);
+    if (current?.status !== 'processing' || current.attempts !== operation.attempts) return null;
+    if (!shipment || shipment.status === 'cancelled' || ['cancelled', 'cancelling'].includes(shipment.providerState)) return null;
+    return shipment;
 };
 
 const processOperation = async (operationId) => {
     const claimed = await sequelize.transaction(async (t) => claimOperation(operationId, t));
     if (!claimed) return { success: false, skipped: true };
 
-    const operation = claimed.get({ plain: true });
+    const { operation, recovering } = claimed;
     let providerResult;
 
     try {
@@ -97,6 +113,9 @@ const processOperation = async (operationId) => {
             }
         }
 
+        if (recovering && !providerResult) {
+            throw new Error('Interrupted booking could not be verified. Check the carrier before retrying.');
+        }
         if (!providerResult) {
             if (typeof adapter.getServiceability === 'function') {
                 const serviceability = await adapter.getServiceability({
@@ -117,9 +136,9 @@ const processOperation = async (operationId) => {
             providerResult = await adapter.createShipment(operation.requestPayload);
         }
 
-        await sequelize.transaction(async (t) => {
-            const shipment = await Shipment.findByPk(operation.shipmentId, { transaction: t, lock: t.LOCK.UPDATE });
-            if (!shipment) throw new Error('Shipment no longer exists');
+        const committed = await sequelize.transaction(async (t) => {
+            const shipment = await lockAttempt(operation, t);
+            if (!shipment) return false;
 
             await shipment.update({
                 providerOrderId: providerResult.providerOrderId || shipment.providerOrderId,
@@ -150,16 +169,22 @@ const processOperation = async (operationId) => {
                 responsePayload: providerResult.rawResponse || providerResult,
                 lastError: null,
             }, { where: { id: operation.id }, transaction: t });
+            return true;
         });
+        if (!committed) {
+            logger.warn('[shippingOperation] Late booking result requires reconciliation', { operationId: operation.id });
+            return { success: false, skipped: true };
+        }
 
         return { success: true, operationId: operation.id, result: providerResult };
     } catch (error) {
         const attempts = Number(operation.attempts || 1);
         const message = error.response?.data?.message || error.message;
         const requiresCorrection = error.code === 'SHIPROCKET_ADDRESS_INVALID' || /\bkyc\b|Shiprocket shipment requires address line/i.test(String(message));
-        const terminal = requiresCorrection || attempts >= Number(operation.maxAttempts || 8);
+        const terminal = recovering || error.code === 'SHIPPING_SIMULATOR_DISABLED' || requiresCorrection || attempts >= Number(operation.maxAttempts || 8);
 
-        await sequelize.transaction(async (t) => {
+        const recorded = await sequelize.transaction(async (t) => {
+            if (!await lockAttempt(operation, t)) return false;
             await Shipment.update({
                 providerState: terminal ? 'failed' : 'retrying',
                 lastProviderError: message,
@@ -170,7 +195,9 @@ const processOperation = async (operationId) => {
                 lockedAt: null,
                 lastError: message,
             }, { where: { id: operation.id }, transaction: t });
+            return true;
         });
+        if (!recorded) return { success: false, skipped: true };
 
         logger.error('[shippingOperation] Provider operation failed', {
             operationId: operation.id,
@@ -186,23 +213,26 @@ const processOperation = async (operationId) => {
 const processQueued = async ({ limit = 20 } = {}) => {
     const operations = await ShippingOperation.findAll({
         where: {
-            status: 'queued',
             [Op.or]: [
-                { nextAttemptAt: null },
-                { nextAttemptAt: { [Op.lte]: new Date() } },
+                { status: 'queued', [Op.or]: [{ nextAttemptAt: null }, { nextAttemptAt: { [Op.lte]: new Date() } }] },
+                { status: 'processing', [Op.or]: [
+                    { lockedAt: null },
+                    { lockedAt: { [Op.lt]: new Date(Date.now() - MAX_LOCK_AGE_MS) } },
+                ] },
             ],
         },
         order: [['createdAt', 'ASC']],
         limit,
-        attributes: ['id'],
+        attributes: ['id', 'nextAttemptAt', 'createdAt'],
     });
 
-    let processed = 0;
-    for (const operation of operations) {
-        await processOperation(operation.id);
-        processed += 1;
+    const oldestOverdueMs = Math.max(0, ...operations.map(row =>
+        Date.now() - new Date(row.nextAttemptAt || row.createdAt).getTime()));
+    if (oldestOverdueMs > 5 * 60000) {
+        logger.warn('[shipping] Booking backlog', { oldestOverdueMs, batchSize: operations.length });
     }
-    return processed;
+    const results = await mapConcurrent(operations, 3, (operation) => processOperation(operation.id));
+    return results.filter(result => !result.skipped).length;
 };
 
 const listFailedOperations = async ({ page = 1, limit = 20, status = 'failed' } = {}) => {
@@ -287,7 +317,8 @@ const retryOperation = async (operationId) => {
         };
 
         await operation.update({
-            status: 'queued',
+            // Stale claims must reconcile first, even when retried by an admin.
+            status: operation.status === 'processing' ? 'processing' : 'queued',
             maxAttempts: Math.max(Number(operation.maxAttempts || 8), Number(operation.attempts || 0) + 8),
             requestPayload,
             nextAttemptAt: new Date(),

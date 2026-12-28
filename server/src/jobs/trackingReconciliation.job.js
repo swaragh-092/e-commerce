@@ -23,8 +23,8 @@ const runReconciliation = async () => {
 
 module.exports = {
     run: () => {
-        // Runs every 30 minutes
-        cron.schedule('*/30 * * * *', runReconciliation);
+        // Individual rows carry the refresh interval. Drain due batches every minute.
+        cron.schedule('* * * * *', runReconciliation);
     },
     runReconciliation,
 };

@@ -52,6 +52,7 @@ module.exports = (sequelize, DataTypes) => {
             type: DataTypes.STRING(50),
             defaultValue: 'pending',
         },
+        nextPollAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
         lastProviderError: DataTypes.TEXT,
         statusHistory: {
             type: DataTypes.JSONB,

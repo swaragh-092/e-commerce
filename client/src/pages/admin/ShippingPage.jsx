@@ -71,7 +71,7 @@ const ShippingPage = () => {
   const [defaultPackageId, setDefaultPackageId] = useState('');
   const [packageDialogOpen, setPackageDialogOpen] = useState(false);
   const [packageDraft, setPackageDraft] = useState(null);
-  const [deliverySettings, setDeliverySettings] = useState({ pricingMode: '', method: 'flat_rate', flatRate: '', freeThreshold: '', serviceablePincodes: '', blockedPincodes: '' });
+  const [deliverySettings, setDeliverySettings] = useState({ pricingMode: '', method: 'flat_rate', flatRate: '', freeThreshold: '', serviceablePincodes: '', blockedPincodes: '', laneOverrides: '' });
   const [savingDelivery, setSavingDelivery] = useState(false);
   const enabledRules = rules.filter((rule) => rule.enabled);
   const setDeliveryField = (key, value) => setDeliverySettings((current) => ({ ...current, [key]: value }));
@@ -89,7 +89,7 @@ const ShippingPage = () => {
       notify('Enter a non-negative delivery fee and minimum order amount.', 'warning');
       return;
     }
-    const settings = ['pricingMode', ...(deliverySettings.pricingMode === 'standard' ? ['method'] : []), 'serviceablePincodes', 'blockedPincodes', ...keys].map((key) => ({ group: 'shipping', key, value: keys.includes(key) ? Number(deliverySettings[key]) : deliverySettings[key] }));
+    const settings = ['pricingMode', ...(deliverySettings.pricingMode === 'standard' ? ['method'] : []), 'serviceablePincodes', 'blockedPincodes', 'laneOverrides', ...keys].map((key) => ({ group: 'shipping', key, value: keys.includes(key) ? Number(deliverySettings[key]) : deliverySettings[key] }));
     setSavingDelivery(true);
     try {
       await updateSettingsBulk(settings);
@@ -102,7 +102,7 @@ const ShippingPage = () => {
   };
   
   // Test Panel State
-  const [testParams, setTestParams] = useState({ pincode: '', subtotal: 0, paymentMethod: 'prepaid', weightGrams: 500 });
+  const [testParams, setTestParams] = useState({ pincode: '', subtotal: 0, paymentMethod: 'prepaid', weights: '500', items: '', state: '', city: '' });
   const [testResult, setTestResult] = useState(null);
   const [testingEngine, setTestingEngine] = useState(false);
 
@@ -635,7 +635,16 @@ const ShippingPage = () => {
         pincode: testParams.pincode,
         subtotal: Number(testParams.subtotal) || 0,
         paymentMethod: testParams.paymentMethod || 'prepaid',
-        weightGrams: Number(testParams.weightGrams) || 500,
+        state: testParams.state.trim() || undefined,
+        city: testParams.city.trim() || undefined,
+        ...(testParams.items.trim() ? {
+          items: testParams.items.trim().split(/\r?\n/).filter(line => line.trim()).map(line => {
+            const parts = line.trim().split(/\s+/);
+            if (parts.length !== 5) throw new Error('Enter five numbers per item line.');
+            const [lengthCm, breadthCm, heightCm, weightGrams, quantity] = parts.map(Number);
+            return { lengthCm, breadthCm, heightCm, weightGrams, quantity };
+          }),
+        } : { parcelWeightsGrams: testParams.weights.split(',').map(Number) }),
       };
       const res = await testShippingCalculation(payload);
       setTestResult(res.data.data);
@@ -695,6 +704,9 @@ const ShippingPage = () => {
               <Typography variant="subtitle1" fontWeight={600}>Delivery coverage</Typography>
               <Typography variant="body2" color="text.secondary">These restrictions apply to every shipping rule and courier. Leave allowed pincodes empty to allow any destination the courier serves. Blocked pincodes always take priority. Rate Zones group pincodes for pricing rules.</Typography>
               <TextField label="Allowed delivery pincodes" value={deliverySettings.serviceablePincodes} disabled={savingDelivery} onChange={(event) => setDeliveryField('serviceablePincodes', event.target.value)} helperText="Separate pincodes with commas." />
+              <TextField multiline minRows={2} label="Delivery zone overrides" value={deliverySettings.laneOverrides} disabled={savingDelivery}
+                onChange={(event) => setDeliveryField('laneOverrides', event.target.value)}
+                helperText="One route per line, e.g. 110001 400001 national. Use pickup and delivery pincodes followed by same_city, same_state, remote or national. Other routes use pincode estimates." />
               <TextField label="Blocked delivery pincodes" value={deliverySettings.blockedPincodes} disabled={savingDelivery} onChange={(event) => setDeliveryField('blockedPincodes', event.target.value)} helperText="Separate pincodes with commas." />
             </Stack>
             <Stack direction="row" spacing={2}><Button variant="contained" disabled={savingDelivery} onClick={handleSaveDelivery}>{savingDelivery ? 'Saving…' : 'Save pricing and coverage'}</Button><Button onClick={() => setTabIndex(4)}>Check which fee applies</Button></Stack>
@@ -792,7 +804,7 @@ const ShippingPage = () => {
                 <TableBody>
                   {providers.map(p => (
                     <TableRow key={p.id}>
-                      <TableCell><Chip size="small" label={p.code} /></TableCell>
+                      <TableCell><Chip size="small" label={p.code === 'ekart' ? 'Ekart simulator' : p.code} /></TableCell>
                       <TableCell sx={{ fontWeight: 600 }}>{p.name}</TableCell>
                       <TableCell>
                         {p.isDefault ? (
@@ -806,7 +818,7 @@ const ShippingPage = () => {
                           <Button 
                             size="small" 
                             variant="outlined" 
-                            disabled={!p.enabled}
+                            disabled={!p.enabled || p.simulatorBlocked}
                             onClick={() => handleSetDefaultProvider(p)}
                             sx={{ textTransform: 'none', py: 0.25, px: 1, fontSize: '0.75rem' }}
                           >
@@ -818,7 +830,7 @@ const ShippingPage = () => {
                       <TableCell>
                         <Switch 
                           checked={p.enabled} 
-                          disabled={p.isDefault}
+                          disabled={p.isDefault || (!p.enabled && p.simulatorBlocked)}
                           onChange={() => handleToggleProvider(p)} 
                         />
                       </TableCell>
@@ -984,7 +996,14 @@ const ShippingPage = () => {
                   <Stack spacing={2}>
                     <TextField label="Pincode" size="small" fullWidth value={testParams.pincode} onChange={e => setTestParams({...testParams, pincode: e.target.value})} />
                     <TextField label="Cart Subtotal" type="number" size="small" fullWidth value={testParams.subtotal} onChange={e => setTestParams({...testParams, subtotal: e.target.value})} />
-                    <TextField label="Weight (grams)" type="number" size="small" fullWidth value={testParams.weightGrams ?? 500} onChange={e => setTestParams({...testParams, weightGrams: e.target.value})} />
+                    <TextField label="State" size="small" value={testParams.state} onChange={e => setTestParams({...testParams, state: e.target.value})} />
+                    <TextField label="City" size="small" value={testParams.city} onChange={e => setTestParams({...testParams, city: e.target.value})} />
+                    <TextField label="Parcel weights in grams" size="small" fullWidth disabled={Boolean(testParams.items.trim())}
+                      value={testParams.weights} onChange={e => setTestParams({...testParams, weights: e.target.value})}
+                      helperText="Enter chargeable weights separated by commas, e.g. 500, 750." />
+                    <TextField label="Simulate packing (optional)" size="small" multiline minRows={2} fullWidth
+                      value={testParams.items} onChange={e => setTestParams({...testParams, items: e.target.value})}
+                      helperText="One item per line. Enter length, width, height (cm), weight (g) and quantity, e.g. 6 6 6 100 2. Uses saved boxes instead of the weights above." />
                     <TextField select label="Payment Method" size="small" fullWidth value={testParams.paymentMethod} onChange={e => setTestParams({...testParams, paymentMethod: e.target.value})}>
                       <MenuItem value="prepaid">Prepaid (Online)</MenuItem>
                       <MenuItem value="cod">Cash on Delivery (COD)</MenuItem>
@@ -998,10 +1017,13 @@ const ShippingPage = () => {
               <Grid item xs={12} md={6}>
                 <Paper variant="outlined" sx={{ p: 2, height: '100%', minHeight: 200 }}>
                   <Typography variant="subtitle2" mb={2}>Decision Result</Typography>
-                  {testResult ? (
+                  {testResult?.error ? <Alert severity="error">{testResult.error}</Alert> : testResult ? (
                      <Stack spacing={1}>
                        <Alert severity={testResult.decision?.serviceable ? 'success' : 'warning'}>{testResult.decision?.message}</Alert>
-                       <Typography>Customer fee: {testResult.decision?.pricingSource === 'carrier' ? 'Live quote required at checkout' : formatPrice(testResult.decision?.shippingCost || 0)}</Typography>
+                       <Typography>{testResult.packageCount} parcel(s) · {testResult.chargeableWeightGrams} g total · {testResult.zone}</Typography>
+                       <Typography>Parcel weights (g) {testResult.parcelWeightsGrams?.join(', ')} · Limit {testResult.maxWeightKg} kg each</Typography>
+                       {testResult.decision?.rateBreakdown?.codFee != null && <Typography>COD fee {formatPrice(testResult.decision.rateBreakdown.codFee)}</Typography>}
+                       <Typography>Customer fee: {!testResult.decision?.serviceable ? 'Unavailable' : testResult.decision?.pricingSource === 'carrier' ? 'Live quote required at checkout' : formatPrice(testResult.decision?.shippingCost || 0)}</Typography>
                        <Typography>{testResult.decision?.pricingReason}</Typography>
                        <Typography>Courier: {testResult.decision?.providerName}</Typography>
                        <Typography>Pickup pincode: {testResult.warehousePincode} · Delivery pincode: {testResult.deliveryPincode}</Typography>
@@ -1122,7 +1144,7 @@ const ShippingPage = () => {
               control={
                 <Switch 
                   checked={editingProvider?.isDefault || false} 
-                  disabled={editingProvider?.isDefault}
+                  disabled={editingProvider?.isDefault || editingProvider?.simulatorBlocked}
                   onChange={(e) => setEditingProvider({...editingProvider, isDefault: e.target.checked})} 
                 />
               } 
@@ -1280,7 +1302,7 @@ const ShippingPage = () => {
                 onChange={(e) => setRuleFormData({...ruleFormData, providerId: e.target.value})} 
               >
                 <MenuItem value="">Auto / Default Provider</MenuItem>
-                {providers.map(p => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
+                {providers.map(p => <MenuItem key={p.id} value={p.id} disabled={p.simulatorBlocked}>{p.name}</MenuItem>)}
               </TextField>
             </Box>
 

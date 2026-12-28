@@ -118,7 +118,7 @@ class ShiprocketProvider extends BaseShippingProvider {
         }
 
         try {
-            const { data } = await axios.post(`${this._baseUrl()}/auth/login`, { email, password });
+            const { data } = await axios.post(`${this._baseUrl()}/auth/login`, { email, password }, { timeout: 8000 });
             
             if (!data || !data.token) {
                 throw new Error(`Shiprocket auth failed: ${data?.message || 'Token missing in response'}`);
@@ -199,6 +199,7 @@ class ShiprocketProvider extends BaseShippingProvider {
         const token = await this._getToken();
         try {
             return await axios({
+                timeout: 12000,
                 ...config,
                 url: config.url.startsWith('http') ? config.url : `${this._baseUrl()}${config.url}`,
                 headers: { ...this._authHeader(token), ...(config.headers || {}) },
@@ -425,6 +426,11 @@ class ShiprocketProvider extends BaseShippingProvider {
             }
         };
 
+        // Limit distinct cold lookups per process. Cached and coalesced hits
+        // above remain available to checkout and booking during peak traffic.
+        if (inFlightRequests.size >= 12) {
+            throw Object.assign(new Error('Carrier is busy'), { code: 'CARRIER_BUSY' });
+        }
         const inFlight = executeRequest();
         inFlightRequests.set(cacheKey, inFlight);
         try {
