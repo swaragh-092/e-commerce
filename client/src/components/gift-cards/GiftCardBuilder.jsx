@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import PersonOutlineRounded from '@mui/icons-material/PersonOutlineRounded';
@@ -96,6 +96,8 @@ function Review({ gift, self, goTo, busy }) {
 
 export default function GiftCardBuilder({ policy, purchase, shopper, storeName, accountEmail, step, setStep }) {
   const [draft, setDraft] = useState(initial);
+  const [selectedProvider, setSelectedProvider] = useState('');
+  const [buyerPhone, setBuyerPhone] = useState('');
   const root = useRef(null);
   const update = changes => setDraft(prev => ({ ...prev, ...changes }));
   const goTo = next => {
@@ -109,6 +111,10 @@ export default function GiftCardBuilder({ policy, purchase, shopper, storeName, 
   const senderName = draft.senderName ?? [shopper?.firstName, shopper?.lastName].filter(Boolean).join(' ').slice(0, 100);
   const amount = draft.custom ? Number(draft.customAmount) : draft.amount ?? policy.minimum;
   const validAmount = Number.isInteger(amount) && amount >= policy.minimum && amount <= policy.maximum;
+  const providers = policy.providers || ['razorpay'];
+  const provider = providers.includes(selectedProvider) ? selectedProvider : providers[0];
+  const phone = buyerPhone.trim();
+  const validPhone = provider !== 'cashfree' || /^[6-9][0-9]{9}$/.test(phone);
   const gift = {
     amount, design: draft.design, buyerEmail,
     recipientEmail: draft.self ? buyerEmail : draft.recipientEmail.trim(),
@@ -116,6 +122,8 @@ export default function GiftCardBuilder({ policy, purchase, shopper, storeName, 
     message: draft.self ? '' : draft.message.trim(),
     deliveryDate: draft.scheduled ? draft.deliveryDate : '',
     expectedValidityDays: policy.validity_days,
+    ...(policy.providers && { provider }),
+    ...(provider === 'cashfree' && { buyerPhone: phone }),
   };
   const { busy, pay, error } = purchase;
 
@@ -141,7 +149,21 @@ export default function GiftCardBuilder({ policy, purchase, shopper, storeName, 
         {step === 2 ? (
           <>
             <Review gift={gift} self={draft.self} goTo={goTo} busy={busy} />
-            <Button variant="contained" fullWidth size="large" startIcon={<LockOutlined />} disabled={busy || !validAmount}
+            {providers.length > 1 && (
+              <TextField select fullWidth label="Payment method" value={provider} disabled={busy}
+                onChange={event => setSelectedProvider(event.target.value)} sx={{ mb: 2 }}>
+                {providers.map(name => (
+                  <MenuItem key={name} value={name}>{{ razorpay: 'Razorpay', stripe: 'Stripe', cashfree: 'Cashfree' }[name]}</MenuItem>
+                ))}
+              </TextField>
+            )}
+            {provider === 'cashfree' && (
+              <TextField fullWidth required label="Buyer mobile number" type="tel" value={buyerPhone}
+                onChange={event => setBuyerPhone(event.target.value)} disabled={busy}
+                helperText="Enter a 10-digit Indian mobile number for Cashfree." sx={{ mb: 2 }} />
+            )}
+            <Button variant="contained" fullWidth size="large" startIcon={<LockOutlined />}
+              disabled={busy || !validAmount || !validPhone || !provider}
               onClick={() => pay(gift)}>{busy ? 'Opening payment…' : 'Pay ' + inr.format(amount)}</Button>
           </>
         ) : (

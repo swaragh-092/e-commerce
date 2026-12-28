@@ -54,6 +54,8 @@ router.post('/admin/issue', ...admin(PERMISSIONS.GIFT_CARDS_ISSUE), featureGate(
 router.get('/policy', endpoint(() => service.getPolicy()));
 router.post('/purchases', limit, featureGate('payments'), featureGate('giftCards'), validate(Joi.object({
     amount: amount.required(), buyerEmail: email.required(), recipientEmail: email.required(),
+    provider: Joi.string().valid('razorpay', 'stripe', 'cashfree').default('razorpay'),
+    buyerPhone: Joi.string().pattern(/^[6-9][0-9]{9}$/).when('provider', { is: Joi.valid('cashfree').required(), then: Joi.required(), otherwise: Joi.forbidden() }),
     design: Joi.string().valid(...Object.keys(designs)).default('classic'),
     senderName: Joi.string().trim().max(100).allow('').default(''),
     message: Joi.string().trim().max(500).allow('').default(''),

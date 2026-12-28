@@ -2,12 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import GiftCardPage from '../../../pages/storefront/GiftCardPage';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), open: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), open: vi.fn(), cashfree: vi.fn() }));
 vi.mock('../../../hooks/useAuth', () => ({ useAuth: () => mocks.auth }));
 vi.mock('../../../hooks/useSettings', () => ({ useSettings: () => ({ settings: { general: { storeName: 'My Shop' } } }) }));
 vi.mock('../../../services/api', () => ({ default: { get: mocks.get, post: mocks.post } }));
 vi.mock('../../../utils/loadPaymentScript', () => ({
-    default: async () => class Razorpay {
+    default: async (_, name) => name === 'Cashfree' ? () => ({ checkout: mocks.cashfree }) : class Razorpay {
         constructor(options) { mocks.checkout = options; }
         open = mocks.open;
     },
@@ -56,6 +56,29 @@ describe('GiftCardPage', () => {
         expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', expect.objectContaining({
             amount: 850, expectedValidityDays: 365, recipientEmail: 'recipient@example.org',
         }), { skipAuthRefresh: true });
+    });
+
+    it('collects a Cashfree phone number and opens the configured session', async () => {
+        mocks.auth = { isAuthenticated: true, user: shopper };
+        mocks.get.mockResolvedValue(response({ ...active, providers: ['cashfree'] }));
+        mocks.post.mockImplementation(async url => response(url === '/gift-cards/purchases'
+            ? { ...access, provider: 'cashfree', paymentSessionId: 'test-session', mode: 'sandbox', amount: 50000 }
+            : { payment: 'pending' }));
+        mocks.cashfree.mockResolvedValue({});
+        render(<GiftCardPage />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Continue to delivery' }));
+        change(/Recipient email/, 'friend@example.org');
+        click('Review gift');
+        expect(screen.getByRole('button', { name: 'Pay ₹500' })).toBeDisabled();
+        change(/Buyer mobile number/, '9876543210');
+        click('Pay ₹500');
+        await waitFor(() => expect(mocks.cashfree).toHaveBeenCalledWith({
+            paymentSessionId: 'test-session', redirectTarget: '_modal',
+        }));
+        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', expect.objectContaining({
+            provider: 'cashfree', buyerPhone: '9876543210',
+        }), { skipAuthRefresh: true });
+        expect(mocks.open).not.toHaveBeenCalled();
     });
 
     it('uses the signed-in buyer, saves the selected art and note and reviews a scheduled delivery', async () => {
