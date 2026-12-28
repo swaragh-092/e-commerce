@@ -99,7 +99,7 @@ export function useGiftCardPurchase(onPolicyChange) {
       const current = { id: order.id, token: order.token };
       try { sessionStorage.setItem(storageKey, JSON.stringify(current)); } catch { /* Keep in memory. */ }
       setAccess(current);
-      setStatus({ payment: 'pending', amount: order.amount });
+      setStatus({ payment: 'pending', amount: order.value ?? order.amount, paidAmount: order.amount });
       if (order.provider === 'stripe') {
         if (!order.url) throw new Error('Stripe payment session is unavailable.');
         window.location.assign(order.url);

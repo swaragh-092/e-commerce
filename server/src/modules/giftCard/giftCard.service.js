@@ -87,6 +87,28 @@ async function gatewayRequest(request) {
     }
 }
 
+async function pricePurchase(amount, promoCode) {
+    const value = amount * 100;
+    if (!promoCode) return { value, paidAmount: value };
+    const promo = await one('SELECT percent_off FROM gift_card_promos WHERE code = $code AND active', { code: promoCode });
+    if (!promo) throw new AppError('INVALID_GIFT_CARD_PROMO', 400, 'This gift-card promo code is unavailable.');
+    return { value, paidAmount: value - Math.round(value * promo.percent_off / 100) };
+}
+
+async function listPurchases(email, offset) {
+    const rows = await query(`
+        SELECT p.id, p.amount, coalesce(p.paid_amount, p.amount) AS paid_amount, p.captured_at,
+            p.due_at, p.refund_status, d.status AS delivery_status,
+            CASE WHEN lower(p.recipient_email) = lower(p.buyer_email) THEN 'Self'
+                ELSE left(p.recipient_email, 1) || '•••@' || split_part(p.recipient_email, '@', 2) END AS recipient
+        FROM gift_card_purchases p LEFT JOIN gift_card_deliveries d
+          ON d.purchase_id = p.id AND d.kind = 'recipient'
+        WHERE lower(p.buyer_email) = lower($email) AND p.captured_at IS NOT NULL AND NOT p.issued_manually
+        ORDER BY p.created_at DESC, p.id DESC LIMIT 26 OFFSET $offset
+    `, { email, offset });
+    return { purchases: rows.slice(0, 25), hasNext: rows.length > 25 };
+}
+
 async function purchase(input) {
     const settings = await policy();
     if (!settings.enabled) throw new AppError('GIFT_CARD_UNAVAILABLE', 403, 'Gift card sales are paused.');
@@ -102,7 +124,10 @@ async function purchase(input) {
     if (String(shop.currency || 'INR').toUpperCase() !== 'INR') {
         throw new AppError('GIFT_CARD_UNAVAILABLE', 403, 'This merchant does not sell INR gift cards.');
     }
-    const amount = input.amount * 100;
+    const { value, paidAmount: amount } = await pricePurchase(input.amount, input.promoCode);
+    if (input.promoCode && input.expectedPaidAmount !== amount) {
+        throw new AppError('GIFT_CARD_PRICE_CHANGED', 409, 'The gift card price changed. Apply the promo code again.');
+    }
     const due = deliveryDate(input.deliveryDate);
     const provider = input.provider || 'razorpay';
     const paymentSettings = await require('../settings/settings.service').getByGroup('payments');
@@ -120,9 +145,9 @@ async function purchase(input) {
         throw new AppError('GIFT_CARD_UNAVAILABLE', 503, 'This gift card payment method is unavailable.');
     }
     await query(`INSERT INTO gift_card_purchases
-        (id, token_digest, buyer_email, recipient_email, sender_name, message, amount, due_at, validity_days, design)
-        VALUES ($id, $token, $buyerEmail, $recipientEmail, $senderName, $message, $amount, $due, $validity, $design)`,
-    { design: 'classic', ...input, id, token: digest('gift-purchase', token), amount, due, validity: settings.validity_days });
+        (id, token_digest, buyer_email, recipient_email, sender_name, message, amount, paid_amount, promo_code, due_at, validity_days, design)
+        VALUES ($id, $token, $buyerEmail, $recipientEmail, $senderName, $message, $value, $amount, $promoCode, $due, $validity, $design)`,
+    { design: 'classic', ...input, id, token: digest('gift-purchase', token), value, amount, promoCode: input.promoCode || null, due, validity: settings.validity_days });
     let checkout;
     try {
         if (provider === 'razorpay') {
@@ -138,7 +163,7 @@ async function purchase(input) {
         throw error;
     }
     await query('UPDATE gift_card_purchases SET provider_order = $order WHERE id = $id', { order: checkout.providerOrder, id });
-    return { id, token, amount, ...checkout };
+    return { id, token, amount, value, ...checkout };
 }
 
 async function entry(card, kind, reference, balance, held, transaction, actor = null, reason = null) {
@@ -210,7 +235,7 @@ async function capture(id, payment) {
     return sequelize.transaction(async (transaction) => {
         const purchase = await one('SELECT * FROM gift_card_purchases WHERE id = $id FOR UPDATE', { id }, transaction);
         if (!purchase || !payment.id || !payment.order_id || payment.order_id !== purchase.provider_order || payment.currency !== 'INR'
-            || Number(payment.amount) !== purchase.amount || payment.status !== 'captured') {
+            || Number(payment.amount) !== (purchase.paid_amount ?? purchase.amount) || payment.status !== 'captured') {
             throw new AppError('INVALID_GIFT_CARD_PAYMENT', 400, 'Gift card payment could not be verified.');
         }
         if (purchase.provider_payment === payment.id) return;
@@ -228,12 +253,12 @@ async function capture(id, payment) {
 
 async function purchaseStatus(id, token) {
     const verified = validBuyerToken(id, token);
-    const status = await one(`SELECT p.amount, p.design, p.captured_at, p.failed_at, p.refund_status, p.provider_order, p.due_at, d.status AS delivery_status, d.sent_at
+    const status = await one(`SELECT p.amount, p.paid_amount, p.design, p.captured_at, p.failed_at, p.refund_status, p.provider_order, p.due_at, d.status AS delivery_status, d.sent_at
         FROM gift_card_purchases p LEFT JOIN gift_card_deliveries d ON d.purchase_id = p.id AND d.kind = 'recipient'
         WHERE p.id = $id AND (p.token_digest = $token OR $verified)`, { id, token: digest('gift-purchase', token), verified });
     if (!status) throw new AppError('NOT_FOUND', 404, 'Gift card purchase not found.');
     return { payment: status.captured_at ? 'confirmed' : status.provider_order && !status.failed_at ? 'pending' : 'failed',
-        amount: status.amount, design: status.design,
+        amount: status.amount, paidAmount: status.paid_amount ?? status.amount, design: status.design,
         canChangeRecipient: verified && Boolean(status.delivery_status) && !status.sent_at && !status.refund_status,
         recipientSent: Boolean(status.sent_at),
         refund: status.refund_status, delivery: status.delivery_status, dueAt: status.due_at };
@@ -251,7 +276,7 @@ async function verify({ id, token, paymentId }) {
 async function resume({ id, token }) {
     const status = await purchaseStatus(id, token);
     if (status.payment === 'confirmed') throw new AppError('GIFT_CARD_ALREADY_PAID', 409, 'This gift card purchase is already paid.');
-    const purchase = await one('SELECT amount, provider_order FROM gift_card_purchases WHERE id = $id', { id });
+    const purchase = await one('SELECT coalesce(paid_amount, amount) AS amount, provider_order FROM gift_card_purchases WHERE id = $id', { id });
     if (!purchase.provider_order) throw new AppError('PAYMENT_UNAVAILABLE', 409, 'Start a new purchase to pay for this gift card.');
     if (gateways.providerFor(purchase.provider_order) !== 'razorpay') {
         const result = await gateways.inspect(purchase.provider_order);
@@ -331,7 +356,7 @@ async function refundPurchase({ id, actor, reason }) {
         const result = await require('../payment/payment.service').initiateProviderRefund({
             payment: gateways.refundPayment(purchase),
             order: { id },
-            refundId: id, amount: purchase.amount / 100, reason,
+            refundId: id, amount: (purchase.paid_amount ?? purchase.amount) / 100, reason,
         });
         await query(`UPDATE gift_card_purchases SET refund_status = $status, provider_refund = $provider
             WHERE id = $id AND refund_status = 'pending'`,
@@ -432,7 +457,7 @@ async function deliverOne() {
         let messageId = null;
         try {
             const recipient = record.kind === 'recipient';
-            const value = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format((recipient ? record.balance : record.amount) / 100);
+            const value = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format((recipient ? record.balance : (record.paid_amount ?? record.amount)) / 100);
             const baseUrl = require('../auth/authRedirects').getClientBaseUrl();
             messageId = 'gift-' + record.kind + '-' + record.id + '-' + randomBytes(16).toString('hex') + '@' + new URL(baseUrl).hostname;
             const statusLink = baseUrl + '/gift-cards#' + record.id + '/' + buyerToken(record.id);
@@ -493,4 +518,4 @@ async function changeDelivery({ id, token, actor, recipientEmail, reason }) {
     });
 }
 
-module.exports = { getPolicy, issueManually, recordBounce, dispute, resume, purchaseForProviderOrder, verify, failed, refundPurchase, reconcilePurchaseRefunds, restore, refundAllocation, changeDelivery, query, one, policy, purchase, purchaseStatus, capture, findCard, reserve, settle, deliverOne, deliveryDate, digest, entry, createCard };
+module.exports = { pricePurchase, listPurchases, getPolicy, issueManually, recordBounce, dispute, resume, purchaseForProviderOrder, verify, failed, refundPurchase, reconcilePurchaseRefunds, restore, refundAllocation, changeDelivery, query, one, policy, purchase, purchaseStatus, capture, findCard, reserve, settle, deliverOne, deliveryDate, digest, entry, createCard };

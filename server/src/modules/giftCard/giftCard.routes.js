@@ -51,9 +51,30 @@ router.post('/admin/issue', ...admin(PERMISSIONS.GIFT_CARDS_ISSUE), featureGate(
         reason: Joi.string().trim().min(3).max(250).required(),
     })), endpoint((req) => service.issueManually({ ...req.validated, actor: req.user.id }, { ipAddress: req.ip, userAgent: req.get('user-agent') })));
 
+const promoCode = Joi.string().trim().uppercase().pattern(/^[A-Z0-9-]{3,32}$/);
+router.get('/my-purchases', authenticate, validate(Joi.object({
+    offset: Joi.number().integer().min(0).max(100000).default(0),
+}), 'query'), endpoint(req => {
+    if (!req.user.emailVerified) throw new AppError('BUYER_EMAIL_VERIFICATION_REQUIRED', 403, 'Verify your account email to see your gift card purchases.');
+    return service.listPurchases(req.user.email, req.query.offset);
+}));
+router.post('/promo-quote', limit, featureGate('giftCards'), validate(Joi.object({
+    amount: amount.required(), promoCode: promoCode.required(),
+})), endpoint(req => service.pricePurchase(req.validated.amount, req.validated.promoCode)));
+router.get('/admin/promos', ...admin(PERMISSIONS.GIFT_CARDS_READ), endpoint(() =>
+    service.query('SELECT code, percent_off, active FROM gift_card_promos ORDER BY code')));
+router.put('/admin/promos', ...admin(PERMISSIONS.GIFT_CARDS_MANAGE), validate(Joi.object({
+    code: promoCode.required(), percentOff: Joi.number().integer().min(1).max(90).required(), active: Joi.boolean().required(),
+})), auditLog('GiftCardPromo', { entityId: () => '1', changes: req => ({ percentOff: req.validated.percentOff, active: req.validated.active }) }),
+endpoint(req => service.one(`INSERT INTO gift_card_promos (code, percent_off, active)
+    VALUES ($code, $percentOff, $active) ON CONFLICT (code) DO UPDATE
+    SET percent_off = EXCLUDED.percent_off, active = EXCLUDED.active
+    RETURNING code, percent_off, active`, req.validated)));
+
 router.get('/policy', endpoint(() => service.getPolicy()));
 router.post('/purchases', limit, featureGate('payments'), featureGate('giftCards'), validate(Joi.object({
     amount: amount.required(), buyerEmail: email.required(), recipientEmail: email.required(),
+    promoCode, expectedPaidAmount: Joi.number().integer().positive(),
     provider: Joi.string().valid('razorpay', 'stripe', 'cashfree').default('razorpay'),
     buyerPhone: Joi.string().pattern(/^[6-9][0-9]{9}$/).when('provider', { is: Joi.valid('cashfree').required(), then: Joi.required(), otherwise: Joi.forbidden() }),
     design: Joi.string().valid(...Object.keys(designs)).default('classic'),
@@ -105,7 +126,7 @@ router.get('/admin/health', ...admin(PERMISSIONS.GIFT_CARDS_READ), endpoint(() =
         FROM gift_card_ledger WHERE card_id = c.id)) AS ledger_discrepancies`)));
 router.get('/admin/cards', ...admin(PERMISSIONS.GIFT_CARDS_READ), validate(Joi.object({
     search: Joi.string().trim().max(36).pattern(/^[0-9a-f-]+$/i).allow('').default(''),
-}), 'query'), endpoint((req) => service.query(`SELECT p.id, p.amount, p.issued_manually, p.captured_at, p.failed_at, p.refund_status, p.provider_refund, p.provider_order, p.due_at,
+}), 'query'), endpoint((req) => service.query(`SELECT p.id, p.amount, coalesce(p.paid_amount, p.amount) AS paid_amount, p.issued_manually, p.captured_at, p.failed_at, p.refund_status, p.provider_refund, p.provider_order, p.due_at,
     c.id AS card_id, c.suffix, c.balance, c.held, c.expires_at, c.suspended, d.status AS delivery_status, d.attempts AS delivery_attempts, d.sent_at,
     (p.provider_payment IS NOT NULL AND p.refund_status IS NULL AND c.balance = p.amount AND c.held = 0
         AND NOT EXISTS (SELECT 1 FROM gift_card_ledger l WHERE l.card_id = c.id AND l.kind IN ('capture', 'replace'))) AS refundable
