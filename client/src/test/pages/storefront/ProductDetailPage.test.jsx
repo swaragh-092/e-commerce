@@ -118,6 +118,37 @@ describe('product profile details', () => {
     expect(screen.getByText('Orange-fleshed muskmelon.')).toBeVisible();
   });
 
+  it('groups the brand and product tags with the other characteristics and keeps their destinations distinct', async () => {
+    getProduct.mockResolvedValue({ data: { product: {
+      id: 'laptop', slug: 'laptop', name: 'OmniBook', type: 'simple',
+      attributes: [{ id: 'ram', customName: 'RAM', customValue: '8GB' }],
+      brand: { name: 'HP', slug: 'hp' },
+      tags: [{ name: 'HP Inc', slug: 'hp-inc' }, { name: 'Work & study', slug: 'work-study' }],
+      description: '<p>Lightweight laptop.</p>',
+    } } });
+    renderProductPage('laptop', { storefrontDesign: { document: {
+      schemaVersion: 1, routes: { product: 'profile' },
+      templates: { profile: { route: 'product', blocks: [
+        { id: 'purchase', type: 'product-purchase', props: { purchaseStyle: 'editorial' } },
+        { id: 'details', type: 'product-details', props: { detailStyle: 'profile' } },
+      ] } },
+    } } }, { brands: true, tags: true });
+
+    const panel = (await screen.findByRole('heading', { name: 'Characteristics' })).closest('section');
+    const details = screen.getByText('RAM').closest('dl');
+    expect(panel).toContainElement(details);
+    const brand = screen.getByRole('link', { name: 'Browse products by HP' });
+    expect(brand).toHaveAttribute('href', '/brands/hp');
+    expect(brand.closest('dd').previousElementSibling).toHaveTextContent('Brand');
+    expect(details).toContainElement(brand);
+    const tag = screen.getByRole('link', { name: 'Browse products tagged HP Inc' });
+    expect(tag).toHaveAttribute('href', '/tags/hp-inc');
+    expect(tag.closest('dd').previousElementSibling).toHaveTextContent('Product tags');
+    expect(details).toContainElement(tag);
+    expect(screen.getByText('Work & study')).toHaveAttribute('href', '/tags/work-study');
+    expect(screen.getAllByText('HP Inc')).toHaveLength(1);
+  });
+
   it('shows the format and size for the selected download variant', async () => {
     const variant = (id, name, format, sizeBytes) => ({
       id, unlimitedStock: true, price: 100, downloadFile: { format, sizeBytes },
@@ -153,6 +184,29 @@ describe('product layout settings', () => {
   const features = { pricing: true, showPrice: true, cart: true, checkout: true };
   afterEach(() => vi.unstubAllGlobals());
 
+  it('keeps a tag discoverable without attributes or a visible brand, ahead of the description', async () => {
+    getProduct.mockResolvedValue({ data: {
+      ...item, description: 'Sample description', brand: { name: 'Hidden brand', slug: 'hidden' },
+      tags: [{ name: 'HP Inc', slug: 'hp-inc' }],
+    } });
+    renderProductPage('sample', {}, { brands: false, tags: true });
+    const tag = await screen.findByRole('link', { name: 'Browse products tagged HP Inc' });
+    expect(tag.closest('dl')).toContainElement(screen.getByText('Product tags'));
+    expect(tag.compareDocumentPosition(screen.getByText('Sample description')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('Hidden brand')).toBeNull();
+  });
+
+  it('omits the whole specifications block when there are no usable details or links', async () => {
+    getProduct.mockResolvedValue({ data: {
+      ...item, brand: { name: 'Retired', slug: 'retired', isActive: false },
+      tags: [{ name: 'No link' }, { name: ' ', slug: 'empty' }],
+    } });
+    renderProductPage('sample', {}, { brands: true, tags: true });
+    expect(await screen.findByRole('heading', { name: item.name })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: /Specifications|Product information/ })).toBeNull();
+    expect(screen.queryByText(/Product tags|Retired|No link/)).toBeNull();
+  });
+
   it.each([true, false])('uses file readiness even with leftover stock and hidden badges (ready = %s)', async (ready) => {
     getProduct.mockResolvedValue({ data: { product: {
       ...item, unit: 'pc', downloadEnabled: true, requiresShipping: false, unlimitedStock: ready,
@@ -166,6 +220,8 @@ describe('product layout settings', () => {
       expect(screen.getByText('PDF file · 7.9 KB')).toBeVisible();
       expect(screen.getByText('Download after payment')).toBeVisible();
       expect(screen.getByText('No physical item will be shipped.')).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Add to Cart' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Buy Now' })).toBeEnabled();
       expect(screen.getByRole('button', { name: 'Buy Now' })).toBeEnabled();
     } else {
       expect(screen.getByText('This download is currently unavailable.')).toBeVisible();

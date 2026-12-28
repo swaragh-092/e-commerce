@@ -14,6 +14,7 @@ import {
     Alert, Box, Breadcrumbs, Button, Chip, Container, Divider, Grid, IconButton, Link, Skeleton, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import RemoveIcon from '@mui/icons-material/Remove';
 import CartIcon from '@mui/icons-material/ShoppingCart';
 import FlashOnIcon from '@mui/icons-material/FlashOn';
@@ -57,6 +58,22 @@ import { getProductShareImage } from '../../utils/seo/productShareImage';
 import { getBadgeChipProps, variantLabelChipSx } from '../../utils/componentStyles';
 import StorefrontButton from '../../components/storefront/StorefrontButton';
 
+function ProductBrowseLink({ to, label, children }) {
+    return (
+        <Link component={RouterLink} to={to} aria-label={label} color="inherit" underline="always"
+            sx={{
+                display: 'inline-flex', alignItems: 'center', gap: 0.5, maxWidth: '100%',
+                minHeight: { xs: 32, sm: 24 }, my: { xs: -0.5, sm: 0 }, fontWeight: 600, overflowWrap: 'anywhere',
+                textUnderlineOffset: '0.2em', textDecorationColor: 'currentColor',
+                '&:hover': { textDecorationThickness: '2px' },
+                '&:focus-visible': { outline: '2px solid currentColor', outlineOffset: 2, borderRadius: '2px' },
+            }}>
+            {children}
+            <ArrowForwardRoundedIcon fontSize="inherit" />
+        </Link>
+    );
+}
+
 const ProductDetailPage = () => {
     const { slug } = useParams();
     const seoMetadata = useStorefrontSeo()?.metadata;
@@ -77,6 +94,7 @@ const ProductDetailPage = () => {
     const showPricePreference = useFeature('showPrice');
     const showPrice = pricingEnabled && showPricePreference;
     const wishlistEnabled = useFeature('wishlist');
+    const brandsEnabled = useFeature('brands');
     const enquiryEnabled = useFeature('enquiry');
     const pp = settings?.productPage || {};
     const theme = useTheme();
@@ -406,6 +424,33 @@ const ProductDetailPage = () => {
         fontSize: { xs: '0.875rem', sm: '0.9375rem' }, lineHeight: 1.35, fontWeight: 700, overflowWrap: 'anywhere',
     };
 
+    const specifications = [...displayAttributes];
+    const { brand } = product;
+    if (brandsEnabled && brand?.name?.trim() && brand.slug?.trim() && brand.isActive !== false) {
+        specifications.unshift({
+            id: 'product-brand',
+            displayLabel: 'Brand',
+            displayValue: <ProductBrowseLink to={`/brands/${encodeURIComponent(brand.slug)}`} label={`Browse products by ${brand.name}`}>
+                {brand.name}
+            </ProductBrowseLink>,
+        });
+    }
+    const tags = Array.isArray(product.tags) ? product.tags.filter(tag => tag?.name?.trim() && tag.slug?.trim()) : [];
+    if (tags.length) {
+        specifications.push({
+            id: 'product-tags',
+            displayLabel: 'Product tags',
+            fullWidth: tags.length > 1,
+            displayValue: <Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: { xs: 1.5, sm: 0.5 } }}>
+                {tags.map(tag => (
+                    <ProductBrowseLink key={tag.slug} to={`/tags/${encodeURIComponent(tag.slug)}`} label={`Browse products tagged ${tag.name}`}>
+                        {tag.name}
+                    </ProductBrowseLink>
+                ))}
+            </Box>,
+        });
+    }
+
     const content = {
         title: <Box sx={{
             display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 0.5,
@@ -611,34 +656,36 @@ const ProductDetailPage = () => {
 
         'before-specifications': (!orderedDetails || (isComposedProduct && !ReactProductPage)) && renderProductBlocks('before-specifications'),
 
-        specifications: displayAttributes.length > 0 && (
+        specifications: specifications.length > 0 && (
              <>
-                 <Typography variant="h6" component="h2" fontWeight={900} gutterBottom>{editorialDetails ? 'Characteristics' : 'Specifications'}</Typography>
+                 <Typography variant="h6" component="h2" fontWeight={900} gutterBottom>
+                     {displayAttributes.length ? (editorialDetails ? 'Characteristics' : 'Specifications') : 'Product information'}
+                 </Typography>
                  {editorialDetails && isComposedProduct ? (
                      <dl className="editorial-product-characteristics">
-                         {displayAttributes.map(({ id, displayLabel, displayValue }) => (
-                             <div key={id}>
+                         {specifications.map(({ id, displayLabel, displayValue, fullWidth }) => (
+                             <div key={id} className={fullWidth ? 'editorial-product-tags' : undefined}>
                                  <dt>{displayLabel}</dt>
                                  <dd>{displayValue}</dd>
                              </div>
                          ))}
                      </dl>
                  ) : (
-                     <Box sx={{ display: 'grid', mb: 1.5 }}>
-                         {displayAttributes.map(({ id, displayLabel, displayValue }) => (
+                     <Box component="dl" sx={{ display: 'grid', m: 0, mb: 1.5 }}>
+                         {specifications.map(({ id, displayLabel, displayValue }) => (
                              <Box
                                  key={id}
                                  sx={{
                                      display: 'grid',
                                      gridTemplateColumns: 'min(38%, 160px) minmax(0, 1fr)', overflowWrap: 'anywhere',
-                                     gap: 1,
+                                     gap: 1, alignItems: 'baseline',
                                      py: 1,
                                      borderBottom: '1px solid',
                                      borderColor: 'divider',
                                  }}
                              >
-                                 <Typography variant="body2" color="text.secondary">{displayLabel}</Typography>
-                                 <Typography variant="body2" fontWeight={500}>{displayValue}</Typography>
+                                 <Typography component="dt" variant="body2" color="text.secondary">{displayLabel}</Typography>
+                                 <Typography component="dd" variant="body2" fontWeight={500} sx={{ m: 0 }}>{displayValue}</Typography>
                              </Box>
                          ))}
                      </Box>
@@ -731,21 +778,8 @@ const ProductDetailPage = () => {
         />
     );
 
-    const productExtras = (
-        <>
-            {Array.isArray(product.tabs) && product.tabs.length > 0 && (
-                <ProductTabsAccordion
-                    productId={product.id}
-                    tabs={product.tabs}
-                />
-            )}
-
-            {product.tags?.length > 0 && (
-                <Box sx={{ mt: 3, display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                    {product.tags.map(t => <Chip key={t.id} label={t.name} size="small" variant="outlined" component={RouterLink} to={`/tags/${encodeURIComponent(t.slug)}`} clickable />)}
-                </Box>
-            )}
-        </>
+    const productTabs = Array.isArray(product.tabs) && product.tabs.length > 0 && (
+        <ProductTabsAccordion productId={product.id} tabs={product.tabs} />
     );
 
     const renderReviews = (placement) => showReviews && reviewPlacement === placement && (
@@ -804,7 +838,7 @@ const ProductDetailPage = () => {
                     {content.specifications && <section>{content.specifications}</section>}
                     {content.description && <section>{content.description}</section>}
                 </div> : <>{content.specifications}{content.description}</>}
-                {content['after-details']}{productExtras}
+                {content['after-details']}{productTabs}
             </>,
             'product-reviews': renderReviews('details'),
             'product-related': productRelated,
@@ -838,7 +872,7 @@ const ProductDetailPage = () => {
                             purchase: order ? null : renderDetails(['price', 'before-options', 'variants', 'purchase']),
                             details: <>{order
                                 ? renderDetails(order.slice(firstDetail), { allowInsertion: true })
-                                : renderDetails(['before-specifications', 'specifications', 'description', 'after-details'])}{productExtras}</>,
+                                : renderDetails(['before-specifications', 'specifications', 'description', 'after-details'])}{productTabs}</>,
                             reviews: slots['product-reviews'], recommendations: slots['product-related'],
                         }}
                         fallback={<Container>{Object.entries(slots).map(([name, node]) => <Box key={name}>{node}</Box>)}</Container>}
@@ -898,7 +932,7 @@ const ProductDetailPage = () => {
                 <Grid item xs={12} md={layoutGrid.details} sx={isGalleryTopLayout ? { maxWidth: { md: 780 }, mx: 'auto', width: '100%' } : undefined}>
                     <Box data-store-section={designerPreview ? productInfo?.id : undefined} sx={{ overflowWrap: 'anywhere' }}>
                         {renderDetails(inlineDetails, { allowInsertion: true, insertFirst: true })}
-                        {productExtras}
+                        {productTabs}
                         {renderReviews('details')}
                     </Box>
                 </Grid>

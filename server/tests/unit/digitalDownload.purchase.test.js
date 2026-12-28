@@ -2,14 +2,96 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { Setting, sequelize } = require('../../src/modules');
+const { Product, Setting, sequelize } = require('../../src/modules');
 const downloads = require('../../src/modules/digitalDownload/digitalDownload.service');
+const productController = require('../../src/modules/product/product.controller');
+const settings = require('../../src/modules/settings/settings.service');
+const { PERMISSIONS } = require('../../src/config/permissions');
 
 beforeEach(() => vi.spyOn(Setting, 'findOne').mockResolvedValue(null));
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+});
+
+const staff = { permissions: [PERMISSIONS.PRODUCTS_READ] };
+const book = {
+  id: 'book', slug: 'book', type: 'simple', status: 'published', isEnabled: true,
+  downloadEnabled: true, requiresShipping: false, price: 599, quantity: 0,
+};
+
+async function readBook(user, overrides = {}) {
+  vi.spyOn(settings, 'getFeatures').mockResolvedValue({ features: { pricing: true } });
+  vi.spyOn(Product, 'findOne').mockResolvedValue({ ...book, ...overrides });
+  const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+  const next = vi.fn();
+  await productController.getBySlug({ user, params: { slug: book.slug } }, res, next);
+  expect(next).not.toHaveBeenCalled();
+  return res.json.mock.calls[0][0].data;
+}
+
+it.each([['guest', undefined], ['staff', staff]])('returns the same ready PDF on the product page for %s', async (_, user) => {
+  Setting.findOne.mockResolvedValue({ value: { buyerAccess: true, checkout: true } });
+  vi.spyOn(sequelize, 'query').mockResolvedValue([[
+    { productId: book.id, variantId: null, filename: 'book.pdf', sizeBytes: 8090 },
+  ]]);
+  const product = await readBook(user);
+  expect(product.unlimitedStock).toBe(true);
+  expect(product.downloadFile).toEqual({ format: 'PDF', sizeBytes: 8090 });
+});
+
+it('keeps disabled sales unavailable for staff even with leftover physical stock', async () => {
+  Setting.findOne.mockResolvedValue({ value: { buyerAccess: true, checkout: false } });
+  const query = vi.spyOn(sequelize, 'query');
+  const product = await readBook(staff, { quantity: 4 });
+  expect(product.unlimitedStock).toBe(false);
+  expect(product.downloadFile).toBeUndefined();
+  expect(query).not.toHaveBeenCalled();
+});
+
+it('shows only the editions with active files to staff browsing a variable product', async () => {
+  Setting.findOne.mockResolvedValue({ value: { buyerAccess: true, checkout: true } });
+  vi.spyOn(sequelize, 'query').mockResolvedValue([[
+    { productId: book.id, variantId: 'pdf', filename: 'book.pdf', sizeBytes: 8090 },
+  ]]);
+  const product = await readBook(staff, {
+    type: 'variable', variants: [{ id: 'pdf' }, { id: 'epub', stockQty: 9 }],
+  });
+  expect(product.variants[0]).toMatchObject({ unlimitedStock: true, downloadFile: { format: 'PDF' } });
+  expect(product.variants[1].unlimitedStock).toBe(false);
+  expect(product.variants[1].downloadFile).toBeUndefined();
+});
+
+it('uses the same availability on product cards without sending file details or including drafts in the lookup', async () => {
+  Setting.findOne.mockResolvedValue({ value: { buyerAccess: true, checkout: true } });
+  vi.spyOn(settings, 'getFeatures').mockResolvedValue({ features: { pricing: true } });
+  vi.spyOn(settings, 'getByGroup').mockResolvedValue({});
+  vi.spyOn(Product, 'findAndCountAll').mockResolvedValue({
+    count: 2, rows: [book, { ...book, id: 'draft', status: 'draft' }],
+  });
+  vi.spyOn(Product, 'findOne').mockResolvedValue(null);
+  vi.spyOn(Product, 'findAll').mockResolvedValue([]);
+  vi.spyOn(Product, 'count').mockResolvedValue(0);
+  const query = vi.spyOn(sequelize, 'query').mockResolvedValue([[{ productId: book.id, variantId: null }]]);
+  const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+  const next = vi.fn();
+  await productController.list({ user: staff, query: {} }, res, next);
+  expect(next).not.toHaveBeenCalled();
+  expect(query.mock.calls[0][1].bind.ids).toEqual([book.id]);
+  const [live, draft] = res.json.mock.calls[0][0].data;
+  expect(live.unlimitedStock).toBe(true);
+  expect(live.downloadFile).toBeUndefined();
+  expect(draft.unlimitedStock).toBeFalsy();
+});
+
+it.each([{ status: 'draft' }, { isEnabled: false }])('does not offer downloads in a staff preview of %j', async (overrides) => {
+  Setting.findOne.mockResolvedValue({ value: { buyerAccess: true, checkout: true } });
+  const query = vi.spyOn(sequelize, 'query');
+  const product = await readBook(staff, overrides);
+  expect(product.unlimitedStock).toBeFalsy();
+  expect(product.downloadFile).toBeUndefined();
+  expect(query).not.toHaveBeenCalled();
 });
 
 it('leaves legacy checkout alone when download checkout is disabled', async () => {
