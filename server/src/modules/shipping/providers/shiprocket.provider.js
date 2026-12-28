@@ -3,6 +3,7 @@
 const axios = require('axios');
 const crypto = require('crypto');
 const Joi = require('joi');
+const { fitsCourierDimensions } = require('../shipping.packages');
 const BaseShippingProvider = require('./base.provider');
 const shippingPhone = require('../../../../../shared/shipping-phone.json');
 const mobilePattern = new RegExp(shippingPhone.mobilePattern);
@@ -86,6 +87,93 @@ const { decryptCredentials, decryptSecret } = require('../shipping.crypto');
  * deployment may additionally cache the token in Redis, but must still keep
  * the 401 retry because providers can revoke tokens early.
  */
+const numericStatusMap = {
+    1: 'created',          // AWB_ASSIGNED
+    2: 'packed',           // LABEL_GENERATED
+    3: 'packed',           // PICKUP_SCHEDULED
+    4: 'packed',           // PICKUP_QUEUED
+    5: 'packed',           // MANIFEST_GENERATED
+    6: 'shipped',          // SHIPPED
+    7: 'delivered',        // DELIVERED
+    8: 'cancelled',        // CANCELLED
+    9: 'rto_initiated',    // RTO_INITIATED
+    10: 'rto',             // RTO_DELIVERED
+    11: 'created',         // PENDING
+    12: 'delivery_failed', // LOST
+    13: 'unknown',         // PICKUP_ERROR
+    14: 'rto_initiated',   // RTO_ACKNOWLEDGED
+    15: 'packed',          // PICKUP_RESCHEDULED
+    16: 'unknown',         // CANCELLATION_REQUESTED (not yet cancelled)
+    17: 'out_for_delivery',// OUT_FOR_DELIVERY
+    18: 'in_transit',      // IN_TRANSIT
+    19: 'packed',          // OUT_FOR_PICKUP
+    20: 'unknown',         // PICKUP_EXCEPTION
+    21: 'delivery_failed', // UNDELIVERED
+    22: 'in_transit',      // DELAYED
+    23: 'unknown',         // PARTIAL_DELIVERED
+    24: 'delivery_failed', // DESTROYED
+    25: 'delivery_failed', // DAMAGED
+    26: 'unknown',         // FULFILLED (not proof of customer delivery)
+    27: 'packed',          // PICKUP_BOOKED
+    38: 'in_transit',      // REACHED_DESTINATION_HUB
+    39: 'in_transit',      // MISROUTED
+    40: 'rto_in_transit',  // RTO_NDR
+    41: 'rto_in_transit',  // RTO_OFD
+    42: 'in_transit',      // PICKED_UP
+    43: 'unknown',         // SELF_FULFILLED
+    44: 'delivery_failed', // DISPOSED_OFF
+    45: 'cancelled',       // CANCELLED_BEFORE_DISPATCHED
+    46: 'rto_in_transit',  // RTO_IN_TRANSIT
+    47: 'unknown',         // QC_FAILED
+    48: 'in_transit',      // REACHED_WAREHOUSE
+    49: 'in_transit',      // CUSTOM_CLEARED
+    50: 'in_transit',      // IN_FLIGHT
+    51: 'in_transit',      // HANDOVER_TO_COURIER
+    52: 'created',         // SHIPMENT_BOOKED
+    54: 'in_transit',      // IN_TRANSIT_OVERSEAS
+    55: 'in_transit',      // CONNECTION_ALIGNED
+    56: 'in_transit',      // REACHED_OVERSEAS_WAREHOUSE
+    57: 'in_transit',      // CUSTOM_CLEARED_OVERSEAS
+    59: 'packed',          // BOX_PACKING
+    60: 'created',         // FC_ALLOCATED
+    61: 'created',         // PICKLIST_GENERATED
+    62: 'created',         // READY_TO_PACK
+    63: 'packed',          // PACKED
+    67: 'packed',          // FC_MANIFEST_GENERATED
+    68: 'packed',          // PROCESSED_AT_WAREHOUSE
+    71: 'unknown',         // HANDOVER_EXCEPTION
+    72: 'unknown',         // PACKED_EXCEPTION
+    75: 'rto_initiated',   // RTO_LOCK
+    76: 'unknown',         // UNTRACEABLE
+    77: 'unknown',         // ISSUE_RELATED_TO_THE_RECIPIENT
+    78: 'rto_in_transit',  // REACHED_BACK_AT_SELLER_CITY
+};
+
+const statusMap = {
+    'PACKED': 'packed',
+    'PICKUP SCHEDULED': 'packed',
+    'UNDELIVERED': 'delivery_failed',
+    'DELIVERY FAILED': 'delivery_failed',
+    'SHIPPED': 'shipped',
+    'PICKED UP': 'in_transit',
+    'IN TRANSIT': 'in_transit',
+    'OUT FOR DELIVERY': 'out_for_delivery',
+    'DELIVERED': 'delivered',
+    'CANCELLED': 'cancelled',
+    'RTO INITIATED': 'rto_initiated',
+    'RTO IN TRANSIT': 'rto_in_transit',
+    'RTO DELIVERED': 'rto',
+    'RTO OFD': 'rto_in_transit',
+    'RTO NDR': 'rto_in_transit',
+    'REACHED DESTINATION HUB': 'in_transit',
+    'REACHED DESTINATION': 'in_transit',
+    'PICKUP COMPLETE': 'shipped',
+    'DELIVERY DELAYED': 'in_transit',
+    'LOST': 'delivery_failed',
+    'DAMAGED': 'delivery_failed',
+};
+
+
 class ShiprocketProvider extends BaseShippingProvider {
     constructor(providerRecord) {
         super(providerRecord);
@@ -250,7 +338,7 @@ class ShiprocketProvider extends BaseShippingProvider {
             };
         }
         const maxDim = Number(this.record?.maxLengthCm) || 150;
-        if ((lengthCm && lengthCm > maxDim) || (breadthCm && breadthCm > maxDim) || (heightCm && heightCm > maxDim)) {
+        if (!fitsCourierDimensions({ lengthCm: lengthCm || 0, breadthCm: breadthCm || 0, heightCm: heightCm || 0 }, this.record)) {
             return {
                 serviceable: false,
                 codAvailable: false,
@@ -308,9 +396,10 @@ class ShiprocketProvider extends BaseShippingProvider {
 
                 const available = res.data?.data?.available_courier_companies || [];
                 let serviceable = available.length > 0;
-                let codAvailable = available.some(c => c.cod === 1);
+                let codAvailable = available.some(c => Number(c.cod) === 1);
                 const pinnedCourier = courierCompanyId == null ? null : available.find((courier) => Number(courier.courier_company_id) === Number(courierCompanyId));
-                const recommended = pinnedCourier || available.find((courier) => courier.is_recommended) || available[0] || null;
+                const eligible = paymentMode === 'cod' ? available.filter(courier => Number(courier.cod) === 1) : available;
+                const recommended = pinnedCourier || eligible.find(courier => courier.is_recommended) || eligible[0] || null;
                 if (courierCompanyId != null && !pinnedCourier) {
                     const result = {
                         serviceable: false,
@@ -608,8 +697,9 @@ class ShiprocketProvider extends BaseShippingProvider {
                         method: 'get',
                         url: `/orders?search=${encodeURIComponent(searchId)}`,
                     });
-                    const orders = Array.isArray(checkRes?.data?.data) ? checkRes.data.data : (Array.isArray(checkRes?.data) ? checkRes.data : []);
-                    existingOrder = orders.find(o => String(o.channel_order_id) === searchId || String(o.id) === searchId) || null;
+                    const orders = checkRes?.data?.data ?? checkRes?.data;
+                    if (!Array.isArray(orders)) throw new Error('Carrier booking lookup returned an unrecognized response.');
+                    existingOrder = orders.find(o => String(o.channel_order_id) === searchId) || null;
                     if (existingOrder) break;
                 } catch (searchErr) {
                     const searchStatus = searchErr.response?.status || searchErr.status;
@@ -627,7 +717,8 @@ class ShiprocketProvider extends BaseShippingProvider {
                         method: 'get',
                         url: `/orders/show/${encodeURIComponent(rawTargetOrderId)}`,
                     });
-                    existingOrder = showRes?.data?.data || showRes?.data;
+                    const candidate = showRes?.data?.data || showRes?.data;
+                    if (String(candidate?.channel_order_id) === rawTargetOrderId) existingOrder = candidate;
                 } catch (showErr) {
                     const showStatus = showErr.response?.status || showErr.status;
                     if (showStatus !== 404) {
@@ -918,7 +1009,7 @@ class ShiprocketProvider extends BaseShippingProvider {
             shipping_charges: Number(order.shippingCost || 0),
             total_discount: Number(order.discountAmount || 0),
             tax: Number(order.tax || 0),
-            order_total: Number(order.total || order.subtotal || 0),
+            order_total: Number(order.total ?? order.subtotal ?? 0),
             length: Number(shipment.lengthCm || this.settings.defaultLengthCm || 10),
             breadth: Number(shipment.breadthCm || this.settings.defaultBreadthCm || 10),
             height: Number(shipment.heightCm || this.settings.defaultHeightCm || 10),
@@ -1038,11 +1129,13 @@ class ShiprocketProvider extends BaseShippingProvider {
 
         // Shiprocket documents a successful cancellation with HTTP 204 and no
         // body; also accept its body-based success responses for older accounts.
-        const success = response?.status === 204 || Boolean(data.success) || data.status === 'cancelled' || data.code === 200;
+        const success = response?.status === 204 || data.success === true ||
+            (data.success == null && data.status === 'cancelled');
 
         return {
             success,
-            message: data.message || (success ? 'Cancelled' : 'Cancellation failed'),
+            outcome: success ? 'confirmed' : data.success === false ? 'rejected' : 'unknown',
+            message: data.message || (success ? 'Cancelled' : 'Cancellation was not confirmed'),
             rawResponse: data,
         };
     }
@@ -1063,89 +1156,6 @@ class ShiprocketProvider extends BaseShippingProvider {
 
         // Shipment status codes from https://apidocs.shiprocket.in/ (Tracking).
         // Preserve the local state when a carrier state has no safe equivalent.
-        const numericStatusMap = {
-            1: 'created',          // AWB_ASSIGNED
-            2: 'packed',           // LABEL_GENERATED
-            3: 'packed',           // PICKUP_SCHEDULED
-            4: 'packed',           // PICKUP_QUEUED
-            5: 'packed',           // MANIFEST_GENERATED
-            6: 'shipped',          // SHIPPED
-            7: 'delivered',        // DELIVERED
-            8: 'cancelled',        // CANCELLED
-            9: 'rto_initiated',    // RTO_INITIATED
-            10: 'rto',             // RTO_DELIVERED
-            11: 'created',         // PENDING
-            12: 'delivery_failed', // LOST
-            13: 'unknown',         // PICKUP_ERROR
-            14: 'rto_initiated',   // RTO_ACKNOWLEDGED
-            15: 'packed',          // PICKUP_RESCHEDULED
-            16: 'unknown',         // CANCELLATION_REQUESTED (not yet cancelled)
-            17: 'out_for_delivery',// OUT_FOR_DELIVERY
-            18: 'in_transit',      // IN_TRANSIT
-            19: 'packed',          // OUT_FOR_PICKUP
-            20: 'unknown',         // PICKUP_EXCEPTION
-            21: 'delivery_failed', // UNDELIVERED
-            22: 'in_transit',      // DELAYED
-            23: 'unknown',         // PARTIAL_DELIVERED
-            24: 'delivery_failed', // DESTROYED
-            25: 'delivery_failed', // DAMAGED
-            26: 'unknown',         // FULFILLED (not proof of customer delivery)
-            27: 'packed',          // PICKUP_BOOKED
-            38: 'in_transit',      // REACHED_DESTINATION_HUB
-            39: 'in_transit',      // MISROUTED
-            40: 'rto_in_transit',  // RTO_NDR
-            41: 'rto_in_transit',  // RTO_OFD
-            42: 'in_transit',      // PICKED_UP
-            43: 'unknown',         // SELF_FULFILLED
-            44: 'delivery_failed', // DISPOSED_OFF
-            45: 'cancelled',       // CANCELLED_BEFORE_DISPATCHED
-            46: 'rto_in_transit',  // RTO_IN_TRANSIT
-            47: 'unknown',         // QC_FAILED
-            48: 'in_transit',      // REACHED_WAREHOUSE
-            49: 'in_transit',      // CUSTOM_CLEARED
-            50: 'in_transit',      // IN_FLIGHT
-            51: 'in_transit',      // HANDOVER_TO_COURIER
-            52: 'created',         // SHIPMENT_BOOKED
-            54: 'in_transit',      // IN_TRANSIT_OVERSEAS
-            55: 'in_transit',      // CONNECTION_ALIGNED
-            56: 'in_transit',      // REACHED_OVERSEAS_WAREHOUSE
-            57: 'in_transit',      // CUSTOM_CLEARED_OVERSEAS
-            59: 'packed',          // BOX_PACKING
-            60: 'created',         // FC_ALLOCATED
-            61: 'created',         // PICKLIST_GENERATED
-            62: 'created',         // READY_TO_PACK
-            63: 'packed',          // PACKED
-            67: 'packed',          // FC_MANIFEST_GENERATED
-            68: 'packed',          // PROCESSED_AT_WAREHOUSE
-            71: 'unknown',         // HANDOVER_EXCEPTION
-            72: 'unknown',         // PACKED_EXCEPTION
-            75: 'rto_initiated',   // RTO_LOCK
-            76: 'unknown',         // UNTRACEABLE
-            77: 'unknown',         // ISSUE_RELATED_TO_THE_RECIPIENT
-            78: 'rto_in_transit',  // REACHED_BACK_AT_SELLER_CITY
-        };
-
-        const statusMap = {
-            'PACKED': 'packed',
-            'SHIPPED': 'shipped',
-            'PICKED UP': 'in_transit',
-            'IN TRANSIT': 'in_transit',
-            'OUT FOR DELIVERY': 'out_for_delivery',
-            'DELIVERED': 'delivered',
-            'CANCELLED': 'cancelled',
-            'RTO INITIATED': 'rto_initiated',
-            'RTO IN TRANSIT': 'rto_in_transit',
-            'RTO DELIVERED': 'rto',
-            'RTO OFD': 'rto_in_transit',
-            'RTO NDR': 'rto_in_transit',
-            'REACHED DESTINATION HUB': 'in_transit',
-            'REACHED DESTINATION': 'in_transit',
-            'PICKUP COMPLETE': 'shipped',
-            'DELIVERY DELAYED': 'in_transit',
-            'LOST': 'delivery_failed',
-            'DAMAGED': 'delivery_failed',
-        };
-
         const events = activities.map(e => {
             const numStatus = Number(e['sr-status'] || e.status);
             const rawLabel = e['sr-status-label'] || (!Number.isNaN(numStatus) && numericStatusMap[numStatus]) || e.status || '';
@@ -1171,16 +1181,8 @@ class ShiprocketProvider extends BaseShippingProvider {
 
         let mappedStatus = 'unknown';
         for (const candidate of candidateStatuses) {
-            const num = Number(candidate);
-            if (!Number.isNaN(num) && numericStatusMap[num]) {
-                mappedStatus = numericStatusMap[num];
-                break;
-            }
-            const normalizedText = String(candidate).toUpperCase().trim();
-            if (statusMap[normalizedText]) {
-                mappedStatus = statusMap[normalizedText];
-                break;
-            }
+            mappedStatus = this._normalizeStatus(candidate);
+            if (mappedStatus !== 'unknown' || Object.hasOwn(numericStatusMap, String(candidate).trim())) break;
         }
 
         return {
@@ -1257,7 +1259,6 @@ class ShiprocketProvider extends BaseShippingProvider {
             '';
 
         const providerEventId = payload.scan_id ||
-            payload.sr_status_id ||
             payload.event_id ||
             payload.id ||
             null;
@@ -1285,18 +1286,9 @@ class ShiprocketProvider extends BaseShippingProvider {
     }
 
     _normalizeStatus(srStatus) {
-        const s = String(srStatus || '').toLowerCase().replace(/[-_]/g, ' ').trim();
-        if (s.includes('rto') && s.includes('delivered')) return 'rto';
-        if (s.includes('rto') && s.includes('transit')) return 'rto_in_transit';
-        if (s.includes('rto') || s.includes('return')) return 'rto_initiated';
-        if (s.includes('delivered')) return 'delivered';
-        if (s.includes('out for delivery')) return 'out_for_delivery';
-        if (s.includes('packed')) return 'packed';
-        if (s.includes('pickup') || s.includes('picked up')) return 'in_transit';
-        if (s.includes('in transit') || s.includes('transit') || s.includes('shipped') || s.includes('reached')) return 'in_transit';
-        if (s.includes('cancel')) return 'cancelled';
-        if (s.includes('failed') || s.includes('undelivered')) return 'delivery_failed';
-        return 'unknown';
+        const label = String(srStatus ?? '').toUpperCase().replace(/[-_]/g, ' ').trim();
+        if (Object.hasOwn(numericStatusMap, label)) return numericStatusMap[label];
+        return Object.hasOwn(statusMap, label) ? statusMap[label] : 'unknown';
     }
 }
 

@@ -81,6 +81,8 @@ const processOperation = async (operationId) => {
 
     const { operation, recovering } = claimed;
     let providerResult;
+    let creationStarted = false;
+    const reconcileOnly = recovering || operation.responsePayload?.reconcileOnly === true;
 
     try {
         const provider = await ShippingProvider.findByPk(operation.providerId);
@@ -98,7 +100,7 @@ const processOperation = async (operationId) => {
             const existing = await adapter.checkShipmentExists({
                 providerRequestId: operation.requestPayload.shipment?.providerRequestId,
                 orderNumber: operation.requestPayload.order?.orderNumber,
-                courierCompanyId: operation.requestPayload.shipment?.courierCompanyId,
+                courierCompanyId: operation.responsePayload?.courierCompanyId ?? operation.requestPayload.shipment?.courierCompanyId,
                 pincode: operation.requestPayload.address?.postalCode,
                 pickupPincode: dispatchOrigin.pincode || null,
                 weightGrams: operation.requestPayload.shipment?.actualWeightGrams || 500,
@@ -113,12 +115,12 @@ const processOperation = async (operationId) => {
             }
         }
 
-        if (recovering && !providerResult) {
+        if (reconcileOnly && !providerResult) {
             throw new Error('Interrupted booking could not be verified. Check the carrier before retrying.');
         }
         if (!providerResult) {
             if (typeof adapter.getServiceability === 'function') {
-                const serviceability = await adapter.getServiceability({
+                const inputs = {
                     pincode: operation.requestPayload.address?.postalCode,
                     pickupPincode: dispatchOrigin.pincode || null,
                     weightGrams: operation.requestPayload.shipment?.actualWeightGrams || 500,
@@ -127,14 +129,28 @@ const processOperation = async (operationId) => {
                     lengthCm: operation.requestPayload.shipment?.lengthCm,
                     breadthCm: operation.requestPayload.shipment?.breadthCm,
                     heightCm: operation.requestPayload.shipment?.heightCm,
-                    courierCompanyId: operation.requestPayload.shipment?.courierCompanyId,
-                });
+                };
+                const parcel = operation.requestPayload.shipment;
+                const cod = inputs.paymentMode === 'cod';
+                const eligible = result => result.serviceable && (!cod || result.codAvailable);
+                let serviceability = await adapter.getServiceability({ ...inputs, courierCompanyId: parcel?.courierCompanyId });
+                // Measured repacks can invalidate a saved courier selection.
+                // Only try another courier before the remote booking exists.
+                if (!eligible(serviceability) && parcel?.courierCompanyId) {
+                    serviceability = await adapter.getServiceability(inputs);
+                }
+                if (parcel && eligible(serviceability)) {
+                    parcel.courierCompanyId = serviceability.courierCompanyId || null;
+                }
                 if (!serviceability.serviceable || (operation.requestPayload.order?.paymentMethod === 'cod' && !serviceability.codAvailable)) {
                     throw new Error(`Shipping provider cannot fulfill this shipment: ${serviceability.reason || 'unserviceable destination'}`);
                 }
             }
+            creationStarted = true;
             providerResult = await adapter.createShipment(operation.requestPayload);
         }
+
+        if (!providerResult?.awbCode) throw new Error('Carrier did not confirm an AWB.');
 
         const committed = await sequelize.transaction(async (t) => {
             const shipment = await lockAttempt(operation, t);
@@ -181,7 +197,8 @@ const processOperation = async (operationId) => {
         const attempts = Number(operation.attempts || 1);
         const message = error.response?.data?.message || error.message;
         const requiresCorrection = error.code === 'SHIPROCKET_ADDRESS_INVALID' || /\bkyc\b|Shiprocket shipment requires address line/i.test(String(message));
-        const terminal = recovering || error.code === 'SHIPPING_SIMULATOR_DISABLED' || requiresCorrection || attempts >= Number(operation.maxAttempts || 8);
+        const uncertain = reconcileOnly || (creationStarted && !requiresCorrection);
+        const terminal = reconcileOnly || error.code === 'SHIPPING_SIMULATOR_DISABLED' || requiresCorrection || attempts >= Number(operation.maxAttempts || 8);
 
         const recorded = await sequelize.transaction(async (t) => {
             if (!await lockAttempt(operation, t)) return false;
@@ -194,6 +211,12 @@ const processOperation = async (operationId) => {
                 nextAttemptAt: terminal ? null : nextAttemptAt(attempts),
                 lockedAt: null,
                 lastError: message,
+                ...(uncertain && { responsePayload: {
+                    reconcileOnly: true,
+                    ...(operation.requestPayload.shipment?.courierCompanyId && {
+                        courierCompanyId: operation.requestPayload.shipment.courierCompanyId,
+                    }),
+                } }),
             }, { where: { id: operation.id }, transaction: t });
             return true;
         });

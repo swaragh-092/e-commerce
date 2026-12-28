@@ -256,6 +256,10 @@ const ShippingPage = () => {
       return;
     }
     const next = { ...packageDraft };
+    if (next.emptyWeightGrams == null || String(next.emptyWeightGrams).trim() === '') {
+      notify('Enter the measured empty package weight.', 'warning');
+      return;
+    }
     delete next.allowMixedContents;
     // Legacy per-product fit rules are no longer supported: planning is proven
     // purely by measured dimensions, so stored fit matrices are dropped on save.

@@ -26,13 +26,13 @@ const { getVariantUnitPrice } = require('../product/product.pricing');
 const { resolveProvider } = require('./providers');
 const { validateDefaultPackage } = require('./shipping.package');
 const { parseLanes } = require('./shipping.settings');
-const { planParcels } = require('./shipping.packages');
+const { planParcels, fitsCourierDimensions } = require('./shipping.packages');
 
 const QUOTE_TTL_MINUTES = Number(process.env.SHIPPING_QUOTE_TTL_MINUTES || 10);
 const EMPTY_HASH = hashObject(null);
 // Single planner revision for staged rollout (`shipping.packingVersion`).
 // Historical quotes keep whatever version is stored in their snapshot.
-const PACKING_VERSION = 'placement_v2';
+const PACKING_VERSION = 'placement_v4';
 
 function stableStringify(value) {
     if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -910,7 +910,7 @@ const providerSupportsDecision = (provider, { paymentMethod }) => {
     return true;
 };
 
-const calculateRuleDecision = async ({ subtotal, chargeableWeightGrams = 0, packageCount = 1, parcelWeightsGrams = [], zone = 'national', addressSnapshot, paymentMethod, fallbackProvider }, snapshot) => {
+const calculateRuleDecision = async ({ subtotal, chargeableWeightGrams = 0, packageCount = 1, parcelWeightsGrams = [], zone = 'national', addressSnapshot, paymentMethod, fallbackProvider, parcels, replan }, snapshot) => {
     const country = lower(addressSnapshot?.country || 'india');
     const isIndia = country === 'india' || country === 'in';
     // Intended delivery area guard (Edge Case 7): store rules are intended for domestic delivery; avoid accidentally allowing delivery outside India
@@ -935,31 +935,40 @@ const calculateRuleDecision = async ({ subtotal, chargeableWeightGrams = 0, pack
 
     const defaultProvider = fallbackProvider || await getDefaultProvider();
 
-    const orderChargeableWeightGrams = parcelWeightsGrams.length
-        ? parcelWeightsGrams.reduce((sum, weight) => sum + Number(weight || 0), 0)
-        : chargeableWeightGrams;
-    const matchedRule = rules.find((rule) => {
-        const effectiveProvider = rule.provider || defaultProvider;
-        if (effectiveProvider && effectiveProvider.maxWeightKg) {
-            const maxWeightGrams = Number(effectiveProvider.maxWeightKg) * 1000;
-            const parcelWeights = parcelWeightsGrams.length ? parcelWeightsGrams : [chargeableWeightGrams];
-            if (parcelWeights.some((weight) => weight > maxWeightGrams)) {
-                return false;
-            }
+    let selected;
+    const plans = new Map();
+    for (const rule of rules) {
+        const provider = rule.provider || defaultProvider;
+        if (!providerSupportsDecision(provider, { paymentMethod }) ||
+            (paymentMethod === 'cod' && rule.codAllowed === false) ||
+            (rule.zone && !zoneMatches(rule.zone, addressSnapshot))) continue;
+
+        const limit = (Number(provider.maxWeightKg) || 20) * 1000;
+        let plan = parcels;
+        let weights = parcelWeightsGrams.length ? parcelWeightsGrams : [chargeableWeightGrams];
+        if (plan?.some(parcel => parcel.chargeableWeightGrams > limit ||
+            !fitsCourierDimensions(parcel, provider)) && replan) {
+            if (!plans.has(provider)) plans.set(provider, replan(provider));
+            plan = plans.get(provider);
+            if (!plan) continue;
+            weights = plan.map(parcel => parcel.chargeableWeightGrams);
         }
-        return (!rule.zone || zoneMatches(rule.zone, addressSnapshot)) &&
-            conditionsMatch(rule.conditions || {}, { subtotal, chargeableWeightGrams: orderChargeableWeightGrams, addressSnapshot, paymentMethod }, rule.conditionType || 'all') &&
-            providerSupportsDecision(effectiveProvider, { paymentMethod });
-    });
+        if (weights.some(weight => weight > limit) ||
+            plan?.some(parcel => !fitsCourierDimensions(parcel, provider))) continue;
 
-    if (!matchedRule) return null;
+        const weight = weights.reduce((sum, value) => sum + Number(value || 0), 0);
+        if (!conditionsMatch(rule.conditions || {}, { subtotal, chargeableWeightGrams: weight, addressSnapshot, paymentMethod },
+            rule.conditionType || 'all')) continue;
+        selected = { rule, provider, plan, weight, weights };
+        break;
+    }
+    if (!selected) return null;
 
-    const provider = matchedRule.provider || defaultProvider;
-    if (snapshot && provider?.settings?.pickupPincode) {
+    const { rule: matchedRule, provider, plan, weight: orderChargeableWeightGrams, weights: parcelWeights } = selected;
+    if (snapshot && provider.settings?.pickupPincode) {
         zone = detectDeliveryZone(provider.settings.pickupPincode, addressSnapshot.postalCode, settings['shipping.laneOverrides']);
     }
 
-    const parcelWeights = parcelWeightsGrams.length ? parcelWeightsGrams : [chargeableWeightGrams];
     let totalFreight;
     let rateBreakdown;
     let codFee;
@@ -1018,7 +1027,8 @@ const calculateRuleDecision = async ({ subtotal, chargeableWeightGrams = 0, pack
         pricingSource: 'rules',
         pricingReason: `Shipping rule: ${matchedRule.name}`,
         // Expose breakdown for quote snapshot
-        rateBreakdown: { ...rateBreakdown, packageCount, chargeableWeightGrams, zone },
+        rateBreakdown: { ...rateBreakdown, packageCount: plan?.length ?? packageCount, chargeableWeightGrams: orderChargeableWeightGrams, zone },
+        ...(plan !== parcels && { selectedParcelPlan: plan }),
         paymentMethod,
     };
 };
@@ -1131,6 +1141,29 @@ const quotePolicyHash = settings => hashObject({
             'tax.sgstRate', 'tax.igstRate'].includes(key))),
 });
 
+const replanForProvider = (items, settings, provider) => {
+    try {
+        return planParcels(items, settings['shipping.packageProfiles'], {
+            provider,
+            volumetricDivisor: Number(settings['shipping.volumetricDivisor'] || 5000),
+            defaultPackageId: settings['shipping.defaultPackageId'],
+        });
+    } catch (error) {
+        if (!['SHIPPING_PACKAGE_CATALOG_MISSING', 'SHIPPING_PACKAGE_CAPACITY_EXCEEDED'].includes(error.code)) throw error;
+        return null;
+    }
+};
+
+const planForDefaultProvider = (parcels, items, settings, provider) => {
+    if (!['standard', 'carrier'].includes(settings['shipping.pricingMode'])) return parcels;
+    const weightLimit = (Number(provider.maxWeightKg) || 20) * 1000;
+    if (parcels?.some(parcel => parcel.chargeableWeightGrams > weightLimit ||
+        !fitsCourierDimensions(parcel, provider))) {
+        return replanForProvider(items, settings, provider) || parcels;
+    }
+    return parcels;
+};
+
 const createQuote = async (userId, payload, previewPin) => {
     const quoteStarted = Date.now();
     const checkoutSessionId = payload.checkoutSessionId || uuidv4();
@@ -1160,13 +1193,14 @@ const createQuote = async (userId, payload, previewPin) => {
     const deliveryPincode  = String(context.addressSnapshot.postalCode || '').trim();
 
     const volumetricDivisor = Number(settings['shipping.volumetricDivisor'] || 5000);
+    context.parcelPlan = planForDefaultProvider(context.parcelPlan, context.items, settings, fallbackProvider);
     const parcelWeightsGrams = context.parcelPlan?.length
         ? context.parcelPlan.map((parcel) => parcel.chargeableWeightGrams)
         : [];
     const chargeableWeightGrams = parcelWeightsGrams.length
         ? parcelWeightsGrams.reduce((sum, weight) => sum + Number(weight || 0), 0)
         : computeChargeableWeight(context.packageDims, volumetricDivisor);
-    const quoteParcels = context.isAllDigital ? [] : context.parcelPlan?.length ? context.parcelPlan : [{
+    let quoteParcels = context.isAllDigital ? [] : context.parcelPlan?.length ? context.parcelPlan : [{
         packageId: 'single-order-package',
         packageName: 'Order package',
         lengthCm: context.packageDims.maxL,
@@ -1218,12 +1252,19 @@ const createQuote = async (userId, payload, previewPin) => {
         chargeableWeightGrams,
         packageCount: quoteParcels.length,
         parcelWeightsGrams: quoteParcels.map((parcel) => parcel.chargeableWeightGrams),
+        parcels: quoteParcels,
+        replan: provider => replanForProvider(context.items, settings, provider),
         zone,
         addressSnapshot: context.addressSnapshot,
         paymentMethod,
         isAllDigital: context.isAllDigital,
         packageDims: context.packageDims,
     }, settings);
+
+    if (decision.selectedParcelPlan) {
+        quoteParcels = decision.selectedParcelPlan;
+        delete decision.selectedParcelPlan;
+    }
 
     const selectedProvider = decision.providerId === fallbackProvider.id
         ? fallbackProvider
@@ -1249,8 +1290,6 @@ const createQuote = async (userId, payload, previewPin) => {
     // Validate every planned parcel independently against courier limits.
     const maxWeightKg = Number(selectedProvider?.maxWeightKg) || 20;
     const maxWeightGrams = maxWeightKg * 1000;
-    const maxDimCm = Number(selectedProvider?.maxLengthCm) || 150;
-    const dims = context.packageDims;
 
     const overweightParcel = quoteParcels.find((parcel) => parcel.chargeableWeightGrams > maxWeightGrams);
     if (overweightParcel) {
@@ -1260,12 +1299,12 @@ const createQuote = async (userId, payload, previewPin) => {
             codAvailable: false,
             message: `Package "${overweightParcel.packageName}" weighs ${(overweightParcel.chargeableWeightGrams / 1000).toFixed(1)} kg and exceeds the courier's ${maxWeightKg} kg limit. Review the package fit or choose a different package.`,
         };
-    } else if (quoteParcels.some((parcel) => Math.max(parcel.lengthCm, parcel.breadthCm, parcel.heightCm) > maxDimCm)) {
+    } else if (quoteParcels.some((parcel) => !fitsCourierDimensions(parcel, selectedProvider))) {
         decision = {
             ...decision,
             serviceable: false,
             codAvailable: false,
-            message: `Package dimensions exceed courier maximum allowed limit (${maxDimCm}cm). Please contact support.`,
+            message: `Package dimensions exceed the courier limits. Please contact support.`,
         };
     }
 
@@ -1621,27 +1660,35 @@ const testCalculation = async ({ pincode, subtotal = 0, paymentMethod = 'razorpa
     const defaultProvider = await getDefaultProvider();
     const origin = await resolveDispatchOrigin(defaultProvider, settings);
     const warehousePincode = origin.pincode;
-    const parcels = items?.length ? planParcels(items.map((item, i) => ({ ...item, productId: String(i) })),
-        settings['shipping.packageProfiles'] || [], {
-            volumetricDivisor: Number(settings['shipping.volumetricDivisor'] || 5000),
-            defaultPackageId: settings['shipping.defaultPackageId'],
-        }) : null;
-    const weights = parcels ? parcels.map(p => p.chargeableWeightGrams)
+    const measuredItems = items?.map((item, index) => ({ ...item, productId: String(index) }));
+    let parcels = measuredItems?.length ? planParcels(measuredItems, settings['shipping.packageProfiles'] || [], {
+        volumetricDivisor: Number(settings['shipping.volumetricDivisor'] || 5000),
+        defaultPackageId: settings['shipping.defaultPackageId'],
+    }) : null;
+    parcels = planForDefaultProvider(parcels, measuredItems, settings, defaultProvider);
+    let weights = parcels ? parcels.map(p => p.chargeableWeightGrams)
         : parcelWeightsGrams.length ? parcelWeightsGrams : [Number(weightGrams || 500)];
-    const chargeableWeightGrams = weights.reduce((sum, weight) => sum + weight, 0);
     const zone = detectDeliveryZone(warehousePincode, addressSnapshot.postalCode, settings['shipping.laneOverrides']);
-    const packageCount = weights.length;
-
     let decision = await calculateDeliveryDecision({
         fallbackProvider: defaultProvider,
         subtotal: Number(subtotal || 0),
-        chargeableWeightGrams,
-        packageCount,
+        chargeableWeightGrams: weights.reduce((sum, weight) => sum + weight, 0),
+        packageCount: weights.length,
         parcelWeightsGrams: weights,
+        parcels,
+        replan: provider => replanForProvider(measuredItems, settings, provider),
         zone,
         addressSnapshot,
         paymentMethod: normalizedPaymentMethod,
     }, settings);
+
+    if (decision.selectedParcelPlan) {
+        parcels = decision.selectedParcelPlan;
+        weights = parcels.map(parcel => parcel.chargeableWeightGrams);
+        delete decision.selectedParcelPlan;
+    }
+    const packageCount = weights.length;
+    const chargeableWeightGrams = weights.reduce((sum, weight) => sum + weight, 0);
 
     decision = applyStorewidePincodeCoverage(decision, addressSnapshot.postalCode, {
         allowedPincodes: settings['shipping.serviceablePincodes'],
@@ -1662,13 +1709,12 @@ const testCalculation = async ({ pincode, subtotal = 0, paymentMethod = 'razorpa
         decision = { ...decision, serviceable: false, codAvailable: false, shippingCost: 0, message: workflow.message };
     }
     const overweight = weights.find(weight => weight > maxWeightGrams);
-    const maxDim = Number(selectedProvider?.maxLengthCm) || 150;
-    if (overweight || parcels?.some(p => Math.max(p.lengthCm, p.breadthCm, p.heightCm) > maxDim)) {
+    if (overweight || parcels?.some(p => !fitsCourierDimensions(p, selectedProvider))) {
         decision.serviceable = false;
         decision.codAvailable = false;
         decision.message = overweight
             ? `A parcel weighs ${overweight} g and exceeds courier maximum limit of ${maxWeightKg} kg per parcel.`
-            : `A parcel exceeds the ${maxDim} cm courier limit.`;
+            : `A parcel exceeds the courier dimension limits.`;
     }
 
     return {
@@ -1838,6 +1884,10 @@ const validateQuoteForOrder = async (userId, payload) => {
 
 
         quote = serializeQuote(found);
+    }
+
+    if (!quote.serviceable) {
+        throw new AppError('SHIPPING_UNAVAILABLE', 400, quote.message || 'Delivery is not available for this address');
     }
 
     if (payload.paymentMethod === 'cod' && quote.codAvailable === false) {
