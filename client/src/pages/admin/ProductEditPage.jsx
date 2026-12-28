@@ -1,5 +1,5 @@
 import { PRODUCT_LAYOUT_OPTIONS } from '../../utils/designRegistry';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   Box,
@@ -543,6 +543,13 @@ const ProductEditPage = () => {
   const discountAmount = hasValidDiscount ? priceNum - salePriceNum : 0;
   const discountPercent = hasValidDiscount ? Math.round(((priceNum - salePriceNum) / priceNum) * 100) : 0;
 
+  const handleVariantPrimarySelected = useCallback(() => {
+    setFormData((previous) => ({
+      ...previous,
+      images: previous.images.map((image) => ({ ...image, isPrimary: false })),
+    }));
+  }, []);
+
   const handleVariantStockChange = useCallback((total, count, fallbackQuantity, totalCount, rows) => {
     setVariantStockTotal(total);
     if (totalCount !== undefined) setVariantCount(totalCount);
@@ -811,11 +818,11 @@ const ProductEditPage = () => {
 
   // Build a flat list of every category node with depth + full breadcrumb path.
   // e.g. { id, name, depth: 2, path: 'Vegetable › Roots › Beetroot' }
-  const flatCatFiles = walkCategoryTree(categories, (category, { depth, path }) => ({
+  const flatCatFiles = useMemo(() => walkCategoryTree(categories, (category, { depth, path }) => ({
     ...category,
     depth,
     path,
-  }));
+  })), [categories]);
   const previewPrice = getProductBasePrice(formData, new Date());
   const previewPriceLabel = previewPrice < Number(formData.price) ? 'Active sale price' : 'MRP';
   const storefrontState = getProductStorefrontState(formData);
@@ -1709,10 +1716,7 @@ const ProductEditPage = () => {
                       canManageVariants={canUpdateProducts}
                       onStockTotalChange={handleVariantStockChange}
                       globalPrimaryVersion={globalPrimaryVersion}
-                      onVariantPrimarySelected={() => setFormData((prev) => ({
-                        ...prev,
-                        images: prev.images.map((img) => ({ ...img, isPrimary: false })),
-                      }))}
+                      onVariantPrimarySelected={handleVariantPrimarySelected}
                     />
                   </Box>
                 )}
