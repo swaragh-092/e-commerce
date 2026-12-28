@@ -44,3 +44,24 @@ it('normalizes a new policy group before saving', async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ policy_group: 'test' })));
 });
+
+it('uses a single server-side search list and distinguishes uncategorized products', async () => {
+    api.get.mockImplementation(async (path, config) => {
+        if (!path.endsWith('/products')) return { data: { data: [] } };
+        const red = { id: 'red', name: 'Red Shirt', sku: 'RED-1', status: 'published', category_state: 'uncategorized' };
+        const green = { id: 'green', name: 'Green Shirt', status: 'draft', category_state: 'needs-primary' };
+        return { data: { data: {
+            products: config.params.search === 'red' ? [red] : [red, green], hasNext: false,
+        } } };
+    });
+    render(<MemoryRouter initialEntries={['/admin/trust-cards?view=products']}><Page /></MemoryRouter>);
+    expect(await screen.findByText('Green Shirt')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Assign category for Red Shirt' }))
+        .toHaveAttribute('href', '/admin/products/red/edit');
+    expect(screen.getByText('Draft · Needs primary category')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search by product name or SKU' }), { target: { value: 'red' } });
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/trust-cards/products',
+        { params: { search: 'red', category: 'all', status: 'all', offset: 0 } }));
+    expect(await screen.findByText('Red Shirt')).toBeInTheDocument();
+    expect(screen.queryByText('Green Shirt')).toBeNull();
+});
