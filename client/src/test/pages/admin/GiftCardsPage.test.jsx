@@ -3,8 +3,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import GiftCardsPage from '../../../pages/admin/GiftCardsPage';
 import { PERMISSIONS } from '../../../utils/permissions';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), hasPermission: vi.fn() }));
-vi.mock('../../../services/api', () => ({ default: { get: mocks.get, post: mocks.post } }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), hasPermission: vi.fn() }));
+vi.mock('../../../services/api', () => ({ default: { get: mocks.get, post: mocks.post, put: mocks.put } }));
 vi.mock('../../../hooks/useAuth', () => ({ useAuth: () => ({ hasPermission: mocks.hasPermission }) }));
 
 beforeEach(() => {
@@ -98,4 +98,15 @@ it('keeps full bearer codes out of admin search query strings', async () => {
     expect(field).toHaveValue('1234');
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/gift-cards/admin/cards', { params: { search: '1234' } }));
+});
+
+it('saves an active gift-card-only promo from the admin form', async () => {
+    mocks.hasPermission.mockImplementation(permission => permission === PERMISSIONS.GIFT_CARDS_MANAGE);
+    mocks.put.mockResolvedValue({ data: { data: { code: 'GIFT10', percent_off: 10, active: true } } });
+    render(<GiftCardsPage />);
+    fireEvent.change(await screen.findByLabelText(/Promo code/i), { target: { value: 'gift10' } });
+    fireEvent.change(screen.getByLabelText(/Percent off/i), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save promo' }));
+    expect(await screen.findByText('GIFT10 · 10% off · Active')).toBeVisible();
+    expect(mocks.put).toHaveBeenCalledWith('/gift-cards/admin/promos', { code: 'GIFT10', percentOff: 10, active: true });
 });

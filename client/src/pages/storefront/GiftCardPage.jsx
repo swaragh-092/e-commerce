@@ -32,6 +32,9 @@ function PurchaseStatus({ purchase, salesEnabled, accountEmail, onClose }) {
         {status ? 'Payment ' + status.payment : error ? 'Purchase status unavailable' : 'Checking payment…'}
       </Typography>
       {status?.amount > 0 && <Typography variant="h6">{formatGiftMoney(status.amount)}</Typography>}
+      {status?.paidAmount != null && status.paidAmount !== status.amount && (
+        <Typography variant="body2">Amount paid {formatGiftMoney(status.paidAmount)}</Typography>
+      )}
       <Typography variant="body2" color="text.secondary">Purchase reference {access.id}</Typography>
       {status?.refund ? <Alert severity="info">Refund {status.refund}. This gift card has been disabled.</Alert> : (
         <>

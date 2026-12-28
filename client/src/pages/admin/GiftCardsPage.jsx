@@ -1,3 +1,4 @@
+import GiftCardPromos from './GiftCardPromos';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material';
 import api from '../../services/api';
@@ -125,6 +126,7 @@ export default function GiftCardsPage() {
             {policy?.issuanceAvailable && policy.salesAvailable === false && (
                 <Alert severity="warning">Storefront sales require Razorpay to be enabled with credentials and a webhook secret. Staff can still issue gift cards.</Alert>
             )}
+            {policy && <GiftCardPromos canManage={canManage} />}
             {policy && (
                 <Paper variant="outlined" sx={{ p: 2 }}>
                     <Stack component="form" spacing={2} onSubmit={(event) => {
@@ -195,7 +197,7 @@ export default function GiftCardsPage() {
                                             {row.expires_at ? 'Expires ' + date(row.expires_at) : 'No expiry'}
                                         </Typography>}
                                     </TableCell>
-                                    <TableCell>{money(row.amount)}</TableCell>
+                                    <TableCell>{money(row.amount)}{row.paid_amount != null && row.paid_amount !== row.amount && <Typography variant="caption" display="block">Paid {money(row.paid_amount)}</Typography>}</TableCell>
                                     <TableCell>{money(row.balance)}</TableCell>
                                     <TableCell>{money(row.held)}</TableCell>
                                     <TableCell>

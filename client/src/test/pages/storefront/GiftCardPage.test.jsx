@@ -81,6 +81,26 @@ describe('GiftCardPage', () => {
         expect(mocks.open).not.toHaveBeenCalled();
     });
 
+    it('applies a gift-card promo to the payment while showing the full value', async () => {
+        mocks.auth = { isAuthenticated: true, user: shopper };
+        mocks.get.mockResolvedValue(response(active));
+        mocks.post.mockImplementation(async url => response(url.endsWith('/promo-quote')
+            ? { value: 50000, paidAmount: 45000 }
+            : { ...access, amount: 45000, value: 50000 }));
+        render(<GiftCardPage />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Continue to delivery' }));
+        change(/Recipient email/, 'friend@example.org');
+        click('Review gift');
+        change('Gift card promo code', 'gift10');
+        click('Apply');
+        expect(await screen.findByText('Gift card value ₹500.00')).toBeVisible();
+        click('Pay ₹450.00');
+        await waitFor(() => expect(mocks.open).toHaveBeenCalledOnce());
+        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', expect.objectContaining({
+            amount: 500, expectedPaidAmount: 45000, promoCode: 'GIFT10',
+        }), { skipAuthRefresh: true });
+    });
+
     it('uses the signed-in buyer, saves the selected art and note and reviews a scheduled delivery', async () => {
         mocks.auth = { isAuthenticated: true, user: shopper };
         mocks.get.mockResolvedValue(response(active));
