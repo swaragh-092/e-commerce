@@ -122,6 +122,18 @@ const shippingTestSchema = Joi.object({
     subtotal: Joi.number().min(0).default(0),
     paymentMethod: Joi.string().valid('razorpay', 'stripe', 'payu', 'cashfree', 'cod', 'prepaid', 'PREPAID', 'COD').default('razorpay'),
     weightGrams: Joi.number().min(0).optional().default(500),
+    parcelWeightsGrams: Joi.array().items(Joi.number().positive()).min(1).max(100),
+    state: Joi.string().max(100),
+    city: Joi.string().max(100),
+    items: Joi.array().max(50).min(1).items(Joi.object({
+        lengthCm: Joi.number().greater(0.5).required(),
+        breadthCm: Joi.number().greater(0.5).required(),
+        heightCm: Joi.number().greater(0.5).required(),
+        weightGrams: Joi.number().positive().required(),
+        quantity: Joi.number().integer().min(1).max(50).required(),
+        packingMode: Joi.string().valid('separate', 'normal'),
+        mixGroup: Joi.string().max(100),
+    })),
     country: Joi.string().optional().default('India'),
 });
 

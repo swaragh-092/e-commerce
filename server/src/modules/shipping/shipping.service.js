@@ -21,16 +21,18 @@ const {
 } = require('../index');
 const AuditService = require('../audit/audit.service');
 const AppError = require('../../utils/AppError');
+const logger = require('../../utils/logger');
 const { getVariantUnitPrice } = require('../product/product.pricing');
 const { resolveProvider } = require('./providers');
 const { validateDefaultPackage } = require('./shipping.package');
+const { parseLanes } = require('./shipping.settings');
 const { planParcels } = require('./shipping.packages');
 
 const QUOTE_TTL_MINUTES = Number(process.env.SHIPPING_QUOTE_TTL_MINUTES || 10);
 const EMPTY_HASH = hashObject(null);
 // Single planner revision for staged rollout (`shipping.packingVersion`).
 // Historical quotes keep whatever version is stored in their snapshot.
-const PACKING_VERSION = 'volume_v1';
+const PACKING_VERSION = 'placement_v2';
 
 function stableStringify(value) {
     if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -182,18 +184,7 @@ const calculateShippingTax = (shippingCost, { originState = '', destinationState
 
 const lower = (value) => String(value || '').trim().toLowerCase();
 
-const mapConcurrent = async (items, concurrency, fn) => {
-    const results = new Array(items.length);
-    let index = 0;
-    const workers = new Array(Math.min(concurrency, items.length)).fill(0).map(async () => {
-        while (index < items.length) {
-            const current = index++;
-            results[current] = await fn(items[current], current);
-        }
-    });
-    await Promise.all(workers);
-    return results;
-};
+const { mapConcurrent, withDeadline } = require('./shipping.pool');
 
 // Variant dimensions inherit from the product only when the whole tuple is
 // absent. A partial tuple or a zero/negative/NaN override fails fast instead
@@ -400,17 +391,21 @@ const computeChargeableWeight = (dims, divisor = 5000) => {
  *
  * @param {string} warehousePincode - configured in settings.warehousePincode
  * @param {string} deliveryPincode
- * @param {string[]} remotePrefixes - 2-char pin prefixes for remote zones (NE + J&K)
+ * @param {string} lanes - merchant-defined exact lane overrides
  * @returns {'same_city'|'same_state'|'remote'|'national'}
  */
-const detectDeliveryZone = (warehousePincode, deliveryPincode, remotePrefixes = []) => {
+const detectDeliveryZone = (warehousePincode, deliveryPincode, lanes) => {
     const w = String(warehousePincode || '').trim();
     const d = String(deliveryPincode  || '').trim();
     if (!w || !d) return 'national';
 
+    const override = parseLanes(lanes).get(w + d);
+    if (override) return override;
+    if (w === d) return 'same_city';
+
     // Remote zones: NE India (78-79, 83) + J&K (19)
     const defaultRemote = ['78', '79', '83', '19'];
-    const remoteSet = [...defaultRemote, ...remotePrefixes];
+    const remoteSet = defaultRemote;
     if (remoteSet.some((prefix) => d.startsWith(prefix))) return 'remote';
 
     // Same city: first 4 digits match (sub-district level)
@@ -540,7 +535,7 @@ const buildCartSnapshot = (items) => items.map((item) => ({
     requiresShipping: item.requiresShipping ?? item.product?.requiresShipping ?? true,
 })).sort((a, b) => `${a.productId}:${a.variantId || ''}`.localeCompare(`${b.productId}:${b.variantId || ''}`));
 
-const buildCheckoutContext = async (userId, payload, previewPin) => {
+const buildCheckoutContext = async (userId, payload, previewPin, settings) => {
     let checkoutItems = [];
 
     if (payload.buyNowItem?.productId) {
@@ -662,7 +657,7 @@ const buildCheckoutContext = async (userId, payload, previewPin) => {
     const couponCodes = normalizeCouponCodes(payload);
 
     // Compute package dimensions from products, including packaging tare weight (Edge Case 5)
-    const shippingSettings = await getSettingMap(['shipping']);
+    const shippingSettings = settings || await getSettingMap(['shipping']);
     const packagingTare = Number(shippingSettings['shipping.packagingWeightGrams'] ?? 50);
     const packageProfiles = Array.isArray(shippingSettings['shipping.packageProfiles'])
         ? shippingSettings['shipping.packageProfiles']
@@ -711,8 +706,8 @@ const buildCheckoutContext = async (userId, payload, previewPin) => {
     };
 };
 
-const calculateManualDecision = async ({ subtotal, chargeableWeightGrams = 0, parcelWeightsGrams = [], addressSnapshot, paymentMethod }) => {
-    const settings = await getSettingMap(['shipping', 'general']);
+const calculateManualDecision = async ({ subtotal, chargeableWeightGrams = 0, parcelWeightsGrams = [], addressSnapshot, paymentMethod, fallbackProvider }, snapshot) => {
+    const settings = snapshot || await getSettingMap(['shipping', 'general']);
     const shippingMethod = settings['shipping.method'] || 'flat_rate';
     const flatRate = Number(settings['shipping.flatRate'] ?? 0);
     const freeThreshold = Number(settings['shipping.freeThreshold'] ?? 0);
@@ -730,7 +725,7 @@ const calculateManualDecision = async ({ subtotal, chargeableWeightGrams = 0, pa
     const isIndia = country === 'india' || country === 'in';
     const isStandardPincode = /^\d{6}$/.test(postalCode);
 
-    const defaultProvider = await getDefaultProvider();
+    const defaultProvider = fallbackProvider || await getDefaultProvider();
     const maxWeightKg = Number(defaultProvider?.maxWeightKg) || 20;
     const maxWeightGrams = maxWeightKg * 1000;
     const weightsToCheck = parcelWeightsGrams.length ? parcelWeightsGrams : [chargeableWeightGrams];
@@ -915,7 +910,7 @@ const providerSupportsDecision = (provider, { paymentMethod }) => {
     return true;
 };
 
-const calculateRuleDecision = async ({ subtotal, chargeableWeightGrams = 0, packageCount = 1, parcelWeightsGrams = [], zone = 'national', addressSnapshot, paymentMethod }) => {
+const calculateRuleDecision = async ({ subtotal, chargeableWeightGrams = 0, packageCount = 1, parcelWeightsGrams = [], zone = 'national', addressSnapshot, paymentMethod, fallbackProvider }, snapshot) => {
     const country = lower(addressSnapshot?.country || 'india');
     const isIndia = country === 'india' || country === 'in';
     // Intended delivery area guard (Edge Case 7): store rules are intended for domestic delivery; avoid accidentally allowing delivery outside India
@@ -923,7 +918,7 @@ const calculateRuleDecision = async ({ subtotal, chargeableWeightGrams = 0, pack
         return null;
     }
 
-    const settings = await getSettingMap(['general']);
+    const settings = snapshot || await getSettingMap(['general']);
     const currency = String(settings['general.currency'] || 'INR').toUpperCase();
     const rules = await ShippingRule.findAll({
         where: { enabled: true },
@@ -938,7 +933,7 @@ const calculateRuleDecision = async ({ subtotal, chargeableWeightGrams = 0, pack
         ],
     });
 
-    const defaultProvider = await getDefaultProvider();
+    const defaultProvider = fallbackProvider || await getDefaultProvider();
 
     const orderChargeableWeightGrams = parcelWeightsGrams.length
         ? parcelWeightsGrams.reduce((sum, weight) => sum + Number(weight || 0), 0)
@@ -960,6 +955,9 @@ const calculateRuleDecision = async ({ subtotal, chargeableWeightGrams = 0, pack
     if (!matchedRule) return null;
 
     const provider = matchedRule.provider || defaultProvider;
+    if (snapshot && provider?.settings?.pickupPincode) {
+        zone = detectDeliveryZone(provider.settings.pickupPincode, addressSnapshot.postalCode, settings['shipping.laneOverrides']);
+    }
 
     const parcelWeights = parcelWeightsGrams.length ? parcelWeightsGrams : [chargeableWeightGrams];
     let totalFreight;
@@ -1050,7 +1048,7 @@ const calculateDeliveryDecision = async (params, settings) => {
         };
     }
     if (mode === 'carrier') {
-        const provider = await getDefaultProvider();
+        const provider = params.fallbackProvider || await getDefaultProvider();
         let decision = {
             serviceable: provider?.code === 'shiprocket' && provider.enabled,
             shippingCost: 0,
@@ -1075,9 +1073,9 @@ const calculateDeliveryDecision = async (params, settings) => {
         }
         return { ...decision, pricingMode: mode };
     }
-    let decision = mode === 'standard' ? null : await calculateRuleDecision(params);
+    let decision = mode === 'standard' ? null : await calculateRuleDecision(params, settings);
     if (!decision) {
-        decision = await calculateManualDecision(params);
+        decision = await calculateManualDecision(params, settings);
         if (mode === 'rules') {
             decision = { ...decision, serviceable: false, shippingCost: 0, codAvailable: false, pricingSource: 'rules', pricingReason: 'No matching shipping rule', message: 'Delivery is not available for this order.' };
         }
@@ -1124,13 +1122,25 @@ const serializeQuote = (quote) => {
     };
 };
 
+const quotePolicyHash = settings => hashObject({
+    packingVersion: PACKING_VERSION,
+    production: process.env.NODE_ENV === 'production',
+    values: Object.fromEntries(Object.entries(settings).filter(([key]) =>
+        key.startsWith('shipping.') || ['general.currency', 'general.state', 'tax.rate', 'tax.inclusive',
+            'tax.originState', 'tax.enableCGST', 'tax.enableSGST', 'tax.enableIGST', 'tax.cgstRate',
+            'tax.sgstRate', 'tax.igstRate'].includes(key))),
+});
+
 const createQuote = async (userId, payload, previewPin) => {
+    const quoteStarted = Date.now();
     const checkoutSessionId = payload.checkoutSessionId || uuidv4();
     const paymentMethod = payload.paymentMethod || 'razorpay';
-    const context = await buildCheckoutContext(userId, payload, previewPin);
 
     // ── Single warehouse origin for pricing and serviceability (Edge Case 2) ──
     const settings = await getSettingMap(['shipping', 'general', 'tax', ...(previewPin ? ['payments'] : [])]);
+    const context = await buildCheckoutContext(userId, payload, previewPin, settings);
+    const contextMs = Date.now() - quoteStarted;
+    const policyHash = quotePolicyHash(settings);
     if (previewPin) {
         const enabled = settings['payments.codEnabled'];
         if (context.isAllDigital || enabled === false || enabled === 'false') return { status: 'disabled' };
@@ -1166,7 +1176,7 @@ const createQuote = async (userId, payload, previewPin) => {
         chargeableWeightGrams: computeChargeableWeight(context.packageDims, volumetricDivisor),
         items: context.cartSnapshot.filter((item) => item.requiresShipping),
     }];
-    const zone = detectDeliveryZone(initialOrigin.pincode, deliveryPincode);
+    const zone = detectDeliveryZone(initialOrigin.pincode, deliveryPincode, settings['shipping.laneOverrides']);
 
     const guestSessionId = payload.sessionId || payload.checkoutSessionId || context.sessionId;
     const idempotencyKey = hashObject({
@@ -1176,7 +1186,7 @@ const createQuote = async (userId, payload, previewPin) => {
         addressHash: context.addressHash,
         paymentMethod,
         couponHash: context.couponHash,
-        pricingHash: hashObject(settings),
+        pricingHash: policyHash,
         coverageHash: hashObject({
             allowedPincodes: normalizeList(settings['shipping.serviceablePincodes']),
             blockedPincodes: normalizeList(settings['shipping.blockedPincodes']),
@@ -1203,6 +1213,7 @@ const createQuote = async (userId, payload, previewPin) => {
     if (existing && new Date(existing.expiresAt) > new Date()) return serializeQuote(existing);
 
     let decision = await calculateDeliveryDecision({
+        fallbackProvider,
         subtotal: context.subtotal,
         chargeableWeightGrams,
         packageCount: quoteParcels.length,
@@ -1217,6 +1228,7 @@ const createQuote = async (userId, payload, previewPin) => {
     const selectedProvider = decision.providerId === fallbackProvider.id
         ? fallbackProvider
         : await ShippingProvider.findByPk(decision.providerId || fallbackProvider.id);
+    if (lower(selectedProvider?.code) === 'ekart') resolveProvider(selectedProvider);
     const selectedOrigin = await resolveDispatchOrigin(selectedProvider, settings);
 
     const workflow = resolveWorkflow({
@@ -1260,9 +1272,11 @@ const createQuote = async (userId, payload, previewPin) => {
     let liveProviderResponse = null;
     if (decision.serviceable && !context.isAllDigital && selectedProvider?.code === 'shiprocket' && selectedProvider.enabled) {
         try {
+            const carrierStarted = Date.now();
             const providerAdapter = resolveProvider(selectedProvider);
 
-            const parcelQuotes = await mapConcurrent(quoteParcels, 3, async (parcel, index) => {
+            const parcelQuotes = await withDeadline(15000, signal => mapConcurrent(quoteParcels, 3, async (parcel, index) => {
+                signal.throwIfAborted();
                 const parcelDeclaredValue = Array.isArray(parcel.items) && parcel.items.length
                     ? parcel.items.reduce((sum, it) => sum + (Number(it.unitPrice || it.currentPrice || 0) * Number(it.quantity || 1)), 0)
                     : Math.round(context.subtotal / quoteParcels.length);
@@ -1294,12 +1308,18 @@ const createQuote = async (userId, payload, previewPin) => {
                     estimatedDeliveryDays: res.estimatedDeliveryDays || null,
                     reason: res.reason || null,
                 };
-            });
+            }));
 
+            if (Date.now() - quoteStarted > 3000) {
+                logger.warn('[shipping] Slow delivery quote', {
+                    contextMs, carrierMs: Date.now() - carrierStarted,
+                    totalMs: Date.now() - quoteStarted, parcelCount: quoteParcels.length,
+                });
+            }
             const allParcelsServiceable = parcelQuotes.every((pq) => pq.serviceable);
             const allParcelsCod = parcelQuotes.every((pq) => pq.codAvailable);
             const totalCarrierCost = normalizeMoney(parcelQuotes.reduce((sum, pq) => sum + (Number(pq.rate) || 0), 0));
-            const estDeliveryDays = Math.max(...parcelQuotes.map((pq) => Number(pq.estimatedDeliveryDays) || 0).filter(Boolean)) || null;
+            const estDeliveryDays = Math.max(0, ...parcelQuotes.map(pq => Number(pq.estimatedDeliveryDays) || 0)) || null;
             const courierNames = [...new Set(parcelQuotes.map((pq) => pq.courierName).filter(Boolean))];
             const primaryCourier = courierNames.length === 1 ? courierNames[0] : (courierNames.join(', ') || null);
             const primaryCourierId = parcelQuotes[0]?.courierCompanyId || null;
@@ -1364,6 +1384,9 @@ const createQuote = async (userId, payload, previewPin) => {
                 };
             }
         } catch (error) {
+            logger.warn('[shipping] Carrier check failed', {
+                reason: error.code || error.name, parcelCount: quoteParcels.length,
+            });
             // Edge Case 1 & 3: Tell customers delivery checking is temporarily unavailable, do not leak internal errors
             throw new AppError('SHIPPING_UNAVAILABLE', 503, 'Delivery checking is temporarily unavailable. Please retry shortly.');
         }
@@ -1408,14 +1431,14 @@ const createQuote = async (userId, payload, previewPin) => {
     if (hasUnmeasuredItems) {
         quoteWarnings.push('Some items lack measured shipping dimensions; the recommendation relies on merchant-confirmed legacy fit rules and is low-confidence.');
     } else {
-        quoteWarnings.push('Volume-based recommendation is an estimate; warehouse staff must confirm actual packed measurements before booking.');
+        quoteWarnings.push('Package placement is an estimate; warehouse staff must confirm actual packed measurements before booking.');
     }
     if (quoteParcels.length > 1 && pricingBasis === 'merchant_rule') {
         quoteWarnings.push('Multiple packages share one merchant-priced delivery fee; actual carrier costs may exceed the customer fee.');
     }
     decision.pricingBasis = pricingBasis;
 
-    // Preserve historical quotes while releasing their key for a fresh checkout quote.
+    // Keep expired quote rows for orders that reference them and release the active key.
     if (existing) {
         await ShippingQuote.update({ idempotencyKey: hashObject({ expiredQuoteId: existing.id }) }, {
             where: { ...quoteWhere, id: existing.id, expiresAt: { [Op.lte]: new Date() } },
@@ -1459,7 +1482,7 @@ const createQuote = async (userId, payload, previewPin) => {
                 confidence: 'estimated',
                 warnings: quoteWarnings,
                 pricingBasis,
-                shippingSettingsHash: hashObject(settings),
+                shippingSettingsHash: policyHash,
                 coverageHash: hashObject({
                     allowedPincodes: normalizeList(settings['shipping.serviceablePincodes']),
                     blockedPincodes: normalizeList(settings['shipping.blockedPincodes']),
@@ -1492,6 +1515,7 @@ const listProviders = async () => {
         if (data.settings) delete data.settings.webhookHeaderValue;
         return {
             ...data,
+            simulatorBlocked: lower(provider.code) === 'ekart' && process.env.NODE_ENV === 'production',
             webhookConfigured: Boolean(provider.webhookSecret),
         };
     });
@@ -1504,6 +1528,8 @@ const updateProvider = async (id, payload) => {
         const provider = await ShippingProvider.findByPk(id, { transaction: t });
         if (!provider) throw new AppError('NOT_FOUND', 404, 'Shipping provider not found');
         
+        if (lower(provider.code) === 'ekart' && (payload.enabled || payload.isDefault)) resolveProvider(provider);
+
         // Disallow un-defaulting directly without choosing another default
         if (payload.isDefault === false && provider.isDefault) {
             throw new AppError('BAD_REQUEST', 400, 'Cannot unset default status. Please set another provider as default instead.');
@@ -1582,10 +1608,12 @@ const testProviderConnection = async (id) => {
     return adapter.testConnection();
 };
 
-const testCalculation = async ({ pincode, subtotal = 0, paymentMethod = 'razorpay', weightGrams = 500, country = 'India' }) => {
+const testCalculation = async ({ pincode, subtotal = 0, paymentMethod = 'razorpay', weightGrams = 500, parcelWeightsGrams = [], items, country = 'India', state, city }) => {
     const addressSnapshot = {
         postalCode: String(pincode || '').trim(),
         country: country || 'India',
+        state,
+        city,
     };
     const rawMethod = String(paymentMethod || 'razorpay').toLowerCase();
     const normalizedPaymentMethod = rawMethod === 'prepaid' ? 'razorpay' : rawMethod;
@@ -1593,14 +1621,23 @@ const testCalculation = async ({ pincode, subtotal = 0, paymentMethod = 'razorpa
     const defaultProvider = await getDefaultProvider();
     const origin = await resolveDispatchOrigin(defaultProvider, settings);
     const warehousePincode = origin.pincode;
-    const chargeableWeightGrams = Number(weightGrams || 500);
-    const zone = detectDeliveryZone(warehousePincode, addressSnapshot.postalCode);
-    const packageCount = 1;
+    const parcels = items?.length ? planParcels(items.map((item, i) => ({ ...item, productId: String(i) })),
+        settings['shipping.packageProfiles'] || [], {
+            volumetricDivisor: Number(settings['shipping.volumetricDivisor'] || 5000),
+            defaultPackageId: settings['shipping.defaultPackageId'],
+        }) : null;
+    const weights = parcels ? parcels.map(p => p.chargeableWeightGrams)
+        : parcelWeightsGrams.length ? parcelWeightsGrams : [Number(weightGrams || 500)];
+    const chargeableWeightGrams = weights.reduce((sum, weight) => sum + weight, 0);
+    const zone = detectDeliveryZone(warehousePincode, addressSnapshot.postalCode, settings['shipping.laneOverrides']);
+    const packageCount = weights.length;
 
     let decision = await calculateDeliveryDecision({
+        fallbackProvider: defaultProvider,
         subtotal: Number(subtotal || 0),
         chargeableWeightGrams,
         packageCount,
+        parcelWeightsGrams: weights,
         zone,
         addressSnapshot,
         paymentMethod: normalizedPaymentMethod,
@@ -1619,15 +1656,27 @@ const testCalculation = async ({ pincode, subtotal = 0, paymentMethod = 'razorpa
         : await ShippingProvider.findByPk(decision.providerId || defaultProvider.id);
     const maxWeightKg = Number(selectedProvider?.maxWeightKg) || 20;
     const maxWeightGrams = maxWeightKg * 1000;
-    if (chargeableWeightGrams > maxWeightGrams) {
+    if (lower(selectedProvider?.code) === 'ekart') resolveProvider(selectedProvider);
+    const workflow = resolveWorkflow({ parcelCount: packageCount, provider: selectedProvider });
+    if (workflow.status === 'blocked' && decision.serviceable) {
+        decision = { ...decision, serviceable: false, codAvailable: false, shippingCost: 0, message: workflow.message };
+    }
+    const overweight = weights.find(weight => weight > maxWeightGrams);
+    const maxDim = Number(selectedProvider?.maxLengthCm) || 150;
+    if (overweight || parcels?.some(p => Math.max(p.lengthCm, p.breadthCm, p.heightCm) > maxDim)) {
         decision.serviceable = false;
         decision.codAvailable = false;
-        decision.message = `Package weight (${(chargeableWeightGrams / 1000).toFixed(1)}kg) exceeds courier maximum limit (${maxWeightKg}kg). Until parcel splitting is enabled, please reduce item quantity or contact support.`;
+        decision.message = overweight
+            ? `A parcel weighs ${overweight} g and exceeds courier maximum limit of ${maxWeightKg} kg per parcel.`
+            : `A parcel exceeds the ${maxDim} cm courier limit.`;
     }
 
     return {
-        zone,
-        warehousePincode,
+        zone: decision.rateBreakdown?.zone || zone,
+        warehousePincode: selectedProvider?.settings?.pickupPincode || warehousePincode,
+        parcelWeightsGrams: weights,
+        maxWeightKg,
+        parcels,
         deliveryPincode: addressSnapshot.postalCode,
         packageCount,
         chargeableWeightGrams,
@@ -1745,7 +1794,7 @@ const validateQuoteForOrder = async (userId, payload) => {
         const currentSettings = await getSettingMap(['shipping', 'general', 'tax']);
         if (found.inputSnapshot) {
             const savedSettingsHash = found.inputSnapshot?.shippingSettingsHash;
-            if (!savedSettingsHash || savedSettingsHash !== hashObject(currentSettings)) {
+            if (!savedSettingsHash || savedSettingsHash !== quotePolicyHash(currentSettings)) {
                 throw new AppError('SHIPPING_QUOTE_STALE', 400, 'Delivery settings changed. Please refresh shipping.');
             }
             const currentCoverageHash = hashObject({
@@ -1758,7 +1807,7 @@ const validateQuoteForOrder = async (userId, payload) => {
             }
         }
 
-        const context = await buildCheckoutContext(userId, payload);
+        const context = await buildCheckoutContext(userId, payload, undefined, currentSettings);
         const destinationPincode = context.addressSnapshot?.postalCode;
         const coverageDecision = applyStorewidePincodeCoverage(
             { serviceable: true, codAvailable: found.codAvailable },
@@ -1783,6 +1832,10 @@ const validateQuoteForOrder = async (userId, payload) => {
         ) {
             throw new AppError('SHIPPING_QUOTE_STALE', 400, 'Shipping quote no longer matches your cart or address');
         }
+        if (!found.inputSnapshot) {
+            throw new AppError('SHIPPING_QUOTE_STALE', 400, 'Please refresh your shipping quote.');
+        }
+
 
         quote = serializeQuote(found);
     }

@@ -94,6 +94,15 @@ describe('Customer delivery policies through quote creation and order validation
         expect(carrier).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ paymentMode: 'cod', weightGrams: 6500 }));
     });
 
+    it('keeps quotes across unrelated edits but rejects changed shipping policy revisions', async () => {
+        const quote = await ShippingService.createQuote('user-1', payload);
+        const order = { ...payload, shippingQuoteId: quote.quoteId };
+        settings['general.storeName'] = 'Updated name';
+        await expect(ShippingService.validateQuoteForOrder('user-1', order)).resolves.toBeTruthy();
+        settings['shipping.policyRevision'] = 'changed';
+        await expect(ShippingService.validateQuoteForOrder('user-1', order)).rejects.toMatchObject({ code: 'SHIPPING_QUOTE_STALE' });
+    });
+
     it('renews an expired quote without changing the original quote ID or reusing another owner’s quote', async () => {
         const first = await ShippingService.createQuote('user-1', payload);
         const expired = { ...savedQuote, expiresAt: new Date(0) };

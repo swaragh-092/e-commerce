@@ -70,12 +70,24 @@ const getItemDimensions = (item) => {
     };
 };
 
-const areMixGroupsCompatible = (groupA, groupB) => {
-    const a = typeof groupA === 'string' && groupA.trim() ? groupA.trim().toLowerCase() : null;
-    const b = typeof groupB === 'string' && groupB.trim() ? groupB.trim().toLowerCase() : null;
-    if (!a && !b) return true; // Both are general goods without restrictions -> compatible
-    if (a && b && a === b) return true; // Same explicit mix group -> compatible
-    return false; // Incompatible mix groups -> must remain separate
+// Cut each occupied corner out of one free cuboid. The three remainder
+// slabs never overlap. This is conservative, not an optimal bin solver.
+const placeUnits = (spaces, sides, limit) => {
+    const [a, b, c] = sides;
+    const rotations = [[c,b,a], [c,a,b], [b,c,a], [b,a,c], [a,b,c], [a,c,b]];
+    let placed = 0;
+    while (placed < limit) {
+        const index = spaces.findIndex(([x,y,z]) => x >= a && y >= b && z >= c);
+        if (index < 0) break;
+        const [x,y,z] = spaces.splice(index, 1)[0];
+        const [l,w,h] = rotations.filter(([u,v,t]) => u <= x && v <= y && t <= z)
+            .sort(([i,j,k], [u,v,t]) => Math.min(x-i,y-j,z-k) - Math.min(x-u,y-v,z-t))[0];
+        for (const slab of [[x,y,z-h], [x,y-w,h], [x-l,w,h]]) {
+            if (Math.min(...slab) > 0.5) spaces.push(slab.sort((u,v) => u-v));
+        }
+        placed++;
+    }
+    return placed;
 };
 
 // Sort tiebreak only: prefer the merchant default box when two candidates
@@ -154,6 +166,7 @@ const makeParcel = (profile, mixGroup = null, volumetricDivisor = 5000) => {
         volumetricWeightGrams: (Number(profile.lengthCm) * Number(profile.breadthCm) * Number(profile.heightCm) / volumetricDivisor) * 1000,
         chargeableWeightGrams: 0,
         items: [],
+        _spaces: [usable.sortedSides],
         _contentsWeightGrams: 0,
         _contentsVolumeCm3: 0,
         _usableVolumeCm3: usable.volumeCm3,
@@ -176,6 +189,7 @@ const addToParcel = (parcel, item, quantity, weight, volumeCm3) => {
 
 const canProfileHoldParcelItems = (profile, parcel) => {
     const usable = getUsableDimensions(profile);
+    const spaces = [usable.sortedSides];
     let totalQty = 0;
     let totalWeight = 0;
     let totalVol = 0;
@@ -186,6 +200,7 @@ const canProfileHoldParcelItems = (profile, parcel) => {
         if (!itemDims.hasValidDims) return false;
         const physicallyFits = itemDims.sortedSides.every((side, index) => side <= usable.sortedSides[index]);
         if (!physicallyFits) return false;
+        if (placeUnits(spaces, itemDims.sortedSides, item.quantity) !== item.quantity) return false;
         totalVol += itemDims.volumeCm3 * item.quantity;
 
         totalQty += item.quantity;
@@ -216,25 +231,14 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
         const isSeparate = entry.packingMode === 'separate' || entry.product?.packingMode === 'separate';
         const itemDims = getItemDimensions(entry);
 
-        if (isSeparate) {
-            for (let i = 0; i < quantity; i++) {
-                shippingLines.push({
-                    item: { ...entry, quantity: 1 },
-                    weight,
-                    quantity: 1,
-                    itemDims,
-                    mixGroup: `__separate_${entry.productId}_${entry.variantId || 'novar'}_unit${i + 1}`,
-                });
-            }
-        } else {
-            shippingLines.push({
-                item: { ...entry },
-                weight,
-                quantity,
-                itemDims,
-                mixGroup: entry.mixGroup || null,
-            });
-        }
+        shippingLines.push({
+            separate: isSeparate,
+            item: entry,
+            weight,
+            quantity,
+            itemDims,
+            mixGroup: entry.mixGroup || null,
+        });
     }
 
     // Sort lines by unit volume descending, then weight descending, then productId
@@ -253,66 +257,68 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
 
     const runTrial = (targetProfileId = null, fallbackSmallest = true) => {
         const trialParcels = [];
+        const groups = new Map();
         for (const line of shippingLines) {
             let remaining = line.quantity;
+            const group = line.mixGroup?.trim().toLowerCase() || '';
+            const open = groups.get(group) || [];
+            if (!line.separate) {
+                groups.set(group, open);
+                for (const parcel of open) {
+                    if (!remaining) break;
+                    const limit = Math.min(remaining, getAvailableInParcel(parcel, line.item, line.weight, line.itemDims));
+                    const count = placeUnits(parcel._spaces, line.itemDims.sortedSides, limit);
+                    if (count) addToParcel(parcel, line.item, count, line.weight, line.itemDims.volumeCm3);
+                    remaining -= count;
+                }
+            }
+            if (!remaining) continue;
+            // 2. Open a new parcel from the measured preset catalog.
+            // There is no legacy single-box fallback: every candidate is
+            // a merchant-measured preset, so the plan never invents a fit.
+            const candidateProfiles = activeProfiles.flatMap((p) => {
+                const res = getProfileItemCapacity(p, line.item, line.weight);
+                return res.fits ? [{ profile: p, ...res }] : [];
+            });
+
+            if (!candidateProfiles.length) {
+                return null; // Cannot pack this line in this trial
+            }
+
+            let selectedCandidate = null;
+            if (targetProfileId) {
+                selectedCandidate = candidateProfiles.find((c) => c.profile.id === targetProfileId);
+            }
+
+            if (!selectedCandidate) {
+                if (fallbackSmallest) {
+                    // Smallest volume first; the merchant default box wins
+                    // exact ties so the warehouse sees a familiar box.
+                    candidateProfiles.sort((a, b) =>
+                        a.usableVolumeCm3 - b.usableVolumeCm3 ||
+                        Number(a.profile.emptyWeightGrams) - Number(b.profile.emptyWeightGrams) ||
+                        preferDefault(a.profile.id, b.profile.id) ||
+                        String(a.profile.id).localeCompare(String(b.profile.id))
+                    );
+                } else {
+                    // Largest volume first
+                    candidateProfiles.sort((a, b) =>
+                        b.usableVolumeCm3 - a.usableVolumeCm3 ||
+                        b.capacity - a.capacity ||
+                        preferDefault(a.profile.id, b.profile.id) ||
+                        String(a.profile.id).localeCompare(String(b.profile.id))
+                    );
+                }
+                selectedCandidate = candidateProfiles[0];
+            }
+
             while (remaining > 0) {
-                // 1. Try to fit into existing compatible open parcels
-                const existingCompatible = trialParcels.flatMap((parcel) => {
-                    if (!areMixGroupsCompatible(parcel._mixGroup, line.mixGroup)) return [];
-                    const available = getAvailableInParcel(parcel, line.item, line.weight, line.itemDims);
-                    return available > 0 ? [{ parcel, available }] : [];
-                }).sort((a, b) => b.available - a.available);
-
-                if (existingCompatible.length) {
-                    const { parcel, available } = existingCompatible[0];
-                    const packedQuantity = Math.min(remaining, available);
-                    addToParcel(parcel, line.item, packedQuantity, line.weight, line.itemDims.volumeCm3);
-                    remaining -= packedQuantity;
-                    continue;
-                }
-
-                // 2. Open a new parcel from the measured preset catalog.
-                // There is no legacy single-box fallback: every candidate is
-                // a merchant-measured preset, so the plan never invents a fit.
-                const candidateProfiles = activeProfiles.flatMap((p) => {
-                    const res = getProfileItemCapacity(p, line.item, line.weight);
-                    return res.fits ? [{ profile: p, ...res }] : [];
-                });
-
-                if (!candidateProfiles.length) {
-                    return null; // Cannot pack this line in this trial
-                }
-
-                let selectedCandidate = null;
-                if (targetProfileId) {
-                    selectedCandidate = candidateProfiles.find((c) => c.profile.id === targetProfileId);
-                }
-
-                if (!selectedCandidate) {
-                    if (fallbackSmallest) {
-                        // Smallest volume first; the merchant default box wins
-                        // exact ties so the warehouse sees a familiar box.
-                        candidateProfiles.sort((a, b) =>
-                            a.usableVolumeCm3 - b.usableVolumeCm3 ||
-                            Number(a.profile.emptyWeightGrams) - Number(b.profile.emptyWeightGrams) ||
-                            preferDefault(a.profile.id, b.profile.id) ||
-                            String(a.profile.id).localeCompare(String(b.profile.id))
-                        );
-                    } else {
-                        // Largest volume first
-                        candidateProfiles.sort((a, b) =>
-                            b.usableVolumeCm3 - a.usableVolumeCm3 ||
-                            b.capacity - a.capacity ||
-                            preferDefault(a.profile.id, b.profile.id) ||
-                            String(a.profile.id).localeCompare(String(b.profile.id))
-                        );
-                    }
-                    selectedCandidate = candidateProfiles[0];
-                }
-
-                const packedQuantity = Math.min(remaining, selectedCandidate.capacity);
+                const limit = line.separate ? 1 : Math.min(remaining, selectedCandidate.capacity);
                 const parcelMixGroup = line.mixGroup?.trim() || null;
                 const parcel = makeParcel(selectedCandidate.profile, parcelMixGroup, volumetricDivisor);
+                const packedQuantity = placeUnits(parcel._spaces, line.itemDims.sortedSides, limit);
+                if (!packedQuantity) return null;
+                if (!line.separate && packedQuantity < parcel._maxItems) open.push(parcel);
                 addToParcel(parcel, line.item, packedQuantity, line.weight, line.itemDims.volumeCm3);
                 trialParcels.push(parcel);
                 remaining -= packedQuantity;
@@ -352,43 +358,34 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
         return trialParcels;
     };
 
-    // Run trial evaluations:
-    // Trial 1: Smallest box first
-    // Trial 2: Largest box first
-    // Trial 3+: Try each available preset as target preference
-    const trials = [];
-    const trialSmall = runTrial(null, true);
-    if (trialSmall) trials.push(trialSmall);
-
-    const trialLarge = runTrial(null, false);
-    if (trialLarge) trials.push(trialLarge);
-
-    for (const profile of activeProfiles) {
-        const trialProfile = runTrial(profile.id, true);
-        if (trialProfile) trials.push(trialProfile);
+    // Keep only the best feasible trial, comparing priorities lexicographically.
+    let bestParcels;
+    let bestVolume;
+    let bestTare;
+    const consider = (parcels) => {
+        if (!parcels || (bestParcels && parcels.length > bestParcels.length)) return;
+        const volume = parcels.reduce((sum, p) => sum + p.lengthCm * p.breadthCm * p.heightCm, 0);
+        const tare = parcels.reduce((sum, p) => sum + Number(p._profile.emptyWeightGrams), 0);
+        if (bestParcels && parcels.length === bestParcels.length &&
+            (volume > bestVolume || (volume === bestVolume && tare >= bestTare))) return;
+        bestParcels = parcels;
+        bestVolume = volume;
+        bestTare = tare;
+    };
+    consider(runTrial());
+    if (activeProfiles.length > 1) {
+        consider(runTrial(null, false));
+        for (const profile of activeProfiles) consider(runTrial(profile.id));
     }
 
-    if (!trials.length) {
+    if (!bestParcels) {
         const firstItem = shippingLines[0]?.item;
         throw new AppError('SHIPPING_PACKAGE_CAPACITY_EXCEEDED', 400, `No configured package is confirmed to fit ${firstItem?.name || 'one of the products'} at the ordered quantity. Check its recorded measurements and the enabled package dimensions and capacity.`, { productId: firstItem?.productId, variantId: firstItem?.variantId || null });
     }
 
-    // Score trials:
-    // Primary: parcel count (fewer boxes always wins)
-    // Secondary: total external volume
-    // Tertiary: total tare weight
-    const scorePlan = (parcels) => {
-        const count = parcels.length;
-        const totalExternalVol = parcels.reduce((sum, p) => sum + (p.lengthCm * p.breadthCm * p.heightCm), 0);
-        const totalTare = parcels.reduce((sum, p) => sum + Number(p._profile?.emptyWeightGrams || 0), 0);
-        return (count * 10_000_000) + totalExternalVol + (totalTare / 1000);
-    };
-
-    trials.sort((a, b) => scorePlan(a) - scorePlan(b));
-    const bestParcels = trials[0];
-
     bestParcels.forEach((parcel, index) => {
         parcel.parcelId = `parcel-${index + 1}`;
+        delete parcel._spaces;
         delete parcel._contentsWeightGrams;
         delete parcel._contentsVolumeCm3;
         delete parcel._usableVolumeCm3;

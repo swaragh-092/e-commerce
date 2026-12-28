@@ -32,7 +32,7 @@ import { getSessionId } from '../../services/cartService';
 import api from '../../services/api';
 import { userService } from '../../services/userService';
 import { validateCoupon, getEligibleCoupons } from '../../services/couponService';
-import { calculateShipping } from '../../services/shippingService';
+import { useShippingQuote } from '../../hooks/useShippingQuote';
 import { getProductById } from '../../services/productService';
 import PageSEO from '../../components/common/PageSEO';
 import { getCartItemUnitPrice } from '../../utils/variantPricing';
@@ -331,11 +331,6 @@ const CheckoutPage = () => {
 
     // Notes & Payment
     const [notes, setNotes] = useState('');
-    const [shippingQuote, setShippingQuote] = useState(null);
-    const [shippingLoading, setShippingLoading] = useState(false);
-    const [shippingError, setShippingError] = useState('');
-    const [shippingErrorStatus, setShippingErrorStatus] = useState(null);
-    const [shippingErrorCode, setShippingErrorCode] = useState(null);
     const [shippingRetryTrigger, setShippingRetryTrigger] = useState(0);
 
     // Address dialog
@@ -444,6 +439,34 @@ const CheckoutPage = () => {
     const shippingMethod = settings?.shipping?.method || 'flat_rate';
     const freeThreshold = parseFloat(settings?.shipping?.freeThreshold ?? 0);
     const shippingPhoneError = selectedAddress ? getShippingPhoneError(selectedAddress.phone) : '';
+    const itemSignature = useMemo(() => (
+        items.map((item) => `${item?.productId || item?.product?.id}:${item?.variantId || item?.variant?.id || 'base'}:${normalizeBuyNowQuantity(item?.quantity)}`).join('|')
+    ), [items]);
+    const appliedCouponCodes = useMemo(() => appliedCoupons.map((coupon) => coupon.code).sort().join('|'), [appliedCoupons]);
+
+    const { quote: shippingQuote, loading: shippingLoading, error: quoteError } = useShippingQuote(
+        hasPhysicalItems && selectedAddressId && !shippingPhoneError && items.length ? {
+            shippingAddressId: selectedAddressId,
+            checkoutSessionId,
+            paymentMethod,
+            ...(couponCode && couponResult && !couponResult.error && { couponCode }),
+            ...(appliedCouponCodes && { couponCodes: appliedCouponCodes.split('|') }),
+            ...(isBuyNowFlow && { buyNowItem: {
+                productId: buyNowItem.productId,
+                variantId: buyNowItem.variantId || null,
+                quantity: buyNowItem.quantity,
+            } }),
+        } : null,
+        [user?.id, selectedAddress?.updatedAt, selectedAddress?.postalCode, itemSignature, shippingRetryTrigger, subtotal]
+    );
+    const shippingErrorCode = quoteError?.response?.data?.error?.code;
+    const shippingErrorStatus = quoteError ? quoteError.response?.status || 500 : null;
+    const shippingError = quoteError
+        ? (checkoutPackagingError.codes.includes(shippingErrorCode)
+            ? checkoutPackagingError.message
+            : getApiErrorMessage(quoteError, 'Could not calculate delivery for this address.'))
+        : shippingQuote && !shippingQuote.serviceable
+            ? shippingQuote.message || 'Delivery is not available for this address.' : '';
     const shippingCost = hasPhysicalItems ? Number(shippingQuote?.shippingCost ?? 0) : 0;
 
     const shippingDiscount = couponResult?.freeShipping ? shippingCost : Number(couponResult?.shippingDiscount || 0);
@@ -488,85 +511,17 @@ const CheckoutPage = () => {
     const onlineDuePaise = totalPaise - giftAppliedPaise;
     const splitUnavailable = giftCard && onlineDuePaise > 0 && (giftPolicy?.splitPaymentAvailable === false
         || !enabledPaymentMethods.some(method => method.id === 'razorpay'));
-    const itemSignature = useMemo(() => (
-        items.map((item) => `${item?.productId || item?.product?.id}:${item?.variantId || item?.variant?.id || 'base'}:${normalizeBuyNowQuantity(item?.quantity)}`).join('|')
-    ), [items]);
-    const appliedCouponCodes = useMemo(() => appliedCoupons.map((coupon) => coupon.code).sort().join('|'), [appliedCoupons]);
-
     const isShippingSetupError = checkoutPackagingError.codes.includes(shippingErrorCode);
     const hasShippingIssue = hasPhysicalItems && Boolean(shippingError || shippingQuote?.serviceable === false);
     const isTemporaryShippingError = !isShippingSetupError && (shippingErrorStatus === 503 ||
         (typeof shippingError === 'string' && shippingError.toLowerCase().includes('temporarily')));
 
     useEffect(() => {
-        if (!hasPhysicalItems || !selectedAddressId || shippingPhoneError || items.length === 0) {
-            setShippingQuote(null);
-            setShippingLoading(false);
-            setShippingError('');
-            setShippingErrorStatus(null);
-            setShippingErrorCode(null);
-            return undefined;
+        if (!isShippingSetupError && (quoteError || (shippingQuote && !shippingQuote.serviceable))) {
+            setActiveSection(1);
+            setCompletedSections(prev => prev.filter(section => section !== 1));
         }
-
-        let cancelled = false;
-        // A gift card can change COD to prepaid. Block submission during the quote debounce too.
-        setShippingLoading(true);
-        const timer = setTimeout(async () => {
-            setShippingError('');
-            setShippingErrorStatus(null);
-            setShippingErrorCode(null);
-            try {
-                const response = await calculateShipping({
-                    shippingAddressId: selectedAddressId,
-                    checkoutSessionId,
-                    sessionId: getSessionId(),
-                    paymentMethod,
-                    ...(couponCode && couponResult && !couponResult.error && { couponCode }),
-                    ...(appliedCouponCodes && { couponCodes: appliedCouponCodes.split('|') }),
-                    ...(isBuyNowFlow && {
-                        buyNowItem: {
-                            productId: buyNowItem.productId,
-                            variantId: buyNowItem.variantId || null,
-                            quantity: buyNowItem.quantity,
-                        },
-                    }),
-                });
-                if (cancelled) return;
-                const quote = response.data?.data || null;
-                setShippingQuote(quote);
-                setShippingErrorStatus(null);
-                setShippingErrorCode(null);
-                if (!quote?.serviceable) {
-                    setShippingError(quote?.message || 'Delivery is not available for this address.');
-                    // Reopen address section so user can select or add another address
-                    setActiveSection(1);
-                    setCompletedSections((prev) => prev.filter((s) => s !== 1));
-                }
-            } catch (err) {
-                if (!cancelled) {
-                    setShippingQuote(null);
-                    const status = err.response?.status;
-                    const code = err.response?.data?.error?.code;
-                    setShippingErrorCode(code || null);
-                    setShippingErrorStatus(status || 500);
-                    setShippingError(checkoutPackagingError.codes.includes(code)
-                        ? checkoutPackagingError.message
-                        : getApiErrorMessage(err, 'Could not calculate delivery for this address.'));
-                    if (!checkoutPackagingError.codes.includes(code)) {
-                        setActiveSection(1);
-                        setCompletedSections((prev) => prev.filter((s) => s !== 1));
-                    }
-                }
-            } finally {
-                if (!cancelled) setShippingLoading(false);
-            }
-        }, 350);
-
-        return () => {
-            cancelled = true;
-            clearTimeout(timer);
-        };
-    }, [selectedAddressId, shippingPhoneError, hasPhysicalItems, checkoutSessionId, paymentMethod, couponCode, couponResult, appliedCouponCodes, itemSignature, isBuyNowFlow, buyNowItem, shippingRetryTrigger]);
+    }, [quoteError, shippingQuote, isShippingSetupError]);
 
     useEffect(() => {
         if (!shippingQuote?.expiresAt || !shippingQuote?.quoteId) return undefined;

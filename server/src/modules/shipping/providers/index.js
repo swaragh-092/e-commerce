@@ -38,6 +38,9 @@ const AppError = require('../../../utils/AppError');
  */
 const resolveProvider = (providerRecord) => {
     const code = (providerRecord?.code || 'default').toLowerCase();
+    if (code === 'ekart' && process.env.NODE_ENV === 'production') {
+        throw new AppError('SHIPPING_SIMULATOR_DISABLED', 503, 'Ekart simulation is unavailable in production.');
+    }
     const AdapterClass = PROVIDER_MAP[code];
     if (!AdapterClass) {
         logger.error(`[ShippingProviderRegistry] Unknown or unmapped shipping provider code: "${code}".`);
