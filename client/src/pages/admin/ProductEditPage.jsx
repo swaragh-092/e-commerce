@@ -1847,6 +1847,11 @@ const ProductEditPage = () => {
                       label="Ship each unit separately (never combine in a single box)"
                       sx={{ mb: 1, display: 'block' }}
                     />
+                    {formData.packingMode === 'separate' && (
+                      <Typography variant="body2" color="text.secondary">
+                        Each unit requires its own parcel. With carrier pricing, checkout adds the delivery rate for every parcel.
+                      </Typography>
+                    )}
                     <TextField
                       fullWidth
                       label="Weight (grams)"

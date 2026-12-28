@@ -1365,7 +1365,10 @@ const CheckoutPage = () => {
                                             <Typography variant="body2" color="text.secondary">Delivery Charges</Typography>
                                             {!shippingLoading && !shippingError && shippingQuote?.serviceable && shippingQuote.parcelPlan?.length > 0 && (
                                                 <Typography variant="caption" color="text.secondary">
-                                                    {shippingQuote.parcelPlan.length} {shippingQuote.parcelPlan.length === 1 ? 'parcel' : 'parcels'} for this order
+                                                    {shippingQuote.parcelPlan.length} {shippingQuote.parcelPlan.length === 1 ? 'parcel' : 'parcels'}
+                                                    {shippingQuote.pricingBasis === 'separate_shipments' && shippingQuote.pricingSource === 'carrier'
+                                                        ? ' · carrier rates added together'
+                                                        : ' for this order'}
                                                 </Typography>
                                             )}
                                         </Box>

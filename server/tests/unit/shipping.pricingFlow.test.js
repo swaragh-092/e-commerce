@@ -59,6 +59,41 @@ describe('Customer delivery policies through quote creation and order validation
     });
     afterEach(() => vi.restoreAllMocks());
 
+    it('quotes six separately packed COD units at six carrier rates, and one rate when they fit together', async () => {
+        settings['shipping.pricingMode'] = 'carrier';
+        settings['shipping.packageProfiles'] = [
+            { id: 's1', name: 'S1', lengthCm: 10, breadthCm: 10, heightCm: 5,
+                emptyWeightGrams: 25, maxItems: 2, maxContentsWeightGrams: 1000 },
+            { id: 'm2', name: 'M2', lengthCm: 25, breadthCm: 20, heightCm: 15,
+                emptyWeightGrams: 500, maxItems: 8, maxContentsWeightGrams: 8000 },
+        ];
+        vi.mocked(Address.findOne).mockResolvedValue({
+            id: 'address-1', city: 'Kurnool', state: 'Andhra Pradesh', postalCode: '518006', country: 'India',
+        });
+        const shirt = { id: 'product-1', name: 'T-shirt', price: 100, requiresShipping: true,
+            weightGrams: 1000, lengthCm: 10, breadthCm: 10, heightCm: 5, packingMode: 'separate' };
+        vi.mocked(Product.findByPk).mockResolvedValue(shirt);
+        carrier.mockImplementation(async ({ weightGrams }) => ({
+            serviceable: true, codAvailable: true, rate: weightGrams === 1500 ? 323.22 : 427.25,
+        }));
+        const request = { ...payload, paymentMethod: 'cod', buyNowItem: { productId: shirt.id, quantity: 6 } };
+        const separate = await ShippingService.createQuote('user-1', request);
+        expect(separate).toMatchObject({
+            shippingCost: 1939.32, taxAmount: 349.08, pricingBasis: 'separate_shipments', pricingSource: 'carrier',
+        });
+        expect(separate.parcelPlan).toHaveLength(6);
+        expect(carrier).toHaveBeenCalledTimes(6);
+        for (const [parcel] of carrier.mock.calls) {
+            expect(parcel).toMatchObject({ paymentMode: 'cod', weightGrams: 1500 });
+        }
+        carrier.mockClear();
+        vi.mocked(Product.findByPk).mockResolvedValue({ ...shirt, packingMode: 'standard' });
+        const combined = await ShippingService.createQuote('user-1', request);
+        expect(combined).toMatchObject({ shippingCost: 427.25, taxAmount: 76.91, pricingBasis: 'ordinary_single' });
+        expect(combined.parcelPlan).toHaveLength(1);
+        expect(carrier).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ paymentMode: 'cod', weightGrams: 6500 }));
+    });
+
     it('renews an expired quote without changing the original quote ID or reusing another owner’s quote', async () => {
         const first = await ShippingService.createQuote('user-1', payload);
         const expired = { ...savedQuote, expiresAt: new Date(0) };
