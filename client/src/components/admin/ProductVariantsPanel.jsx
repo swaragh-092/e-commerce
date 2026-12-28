@@ -143,6 +143,7 @@ const VariantsPanel = ({
             ...variant,
             images: variant.images.map((img) => ({ ...img, isPrimary: false })),
             _dirty: true,
+            _imagesDirty: true,
           }
         : variant
     )));
@@ -173,6 +174,7 @@ const VariantsPanel = ({
         mediaId: representative?.mediaId || null,
         media: representative?.media || mediaItems.find((media) => media.id === representative?.mediaId) || variant.media,
         _dirty: true,
+        _imagesDirty: true,
       };
     }));
     setVariantMediaPickerOpen(null);
@@ -190,6 +192,7 @@ const VariantsPanel = ({
         images: nextImages,
         mediaId: representative?.mediaId || null,
         _dirty: true,
+        _imagesDirty: true,
       };
     }));
   };
@@ -206,6 +209,7 @@ const VariantsPanel = ({
         })),
         mediaId: (variant.images || [])[imageIndex]?.mediaId || variant.mediaId || null,
         _dirty: true,
+        _imagesDirty: true,
       };
     }));
     onVariantPrimarySelected?.();
@@ -252,15 +256,18 @@ const VariantsPanel = ({
           }),
           isActive: variant.isActive !== false,
           sortOrder: Number(variant.sortOrder || 0),
-          mediaId: variant.mediaId || null,
-          images: (variant.images || []).map((img, index) => ({
-            url: img.url,
-            alt: img.alt || null,
-            mediaId: img.mediaId || img.media_id || img.media?.id || null,
-            sortOrder: Number(img.sortOrder ?? index),
-            isPrimary: Boolean(img.isPrimary),
-          })),
+          ...(variant._imagesDirty && {
+            mediaId: variant.mediaId || null,
+            images: (variant.images || []).map((img, index) => ({
+              url: img.url,
+              alt: img.alt || null,
+              mediaId: img.mediaId || img.media_id || img.media?.id || null,
+              sortOrder: Number(img.sortOrder ?? index),
+              isPrimary: Boolean(img.isPrimary),
+            })),
+          }),
         });
+        setVariants(current => current.map(row => row === variant ? { ...row, _dirty: false, _imagesDirty: false } : row));
         count++;
         setSaveProgress(prev => ({ ...prev, current: count }));
       }
@@ -439,7 +446,7 @@ const VariantsPanel = ({
               <Box role="region" aria-label="Product variants" tabIndex={0}
                 sx={{ display: 'flex', flexDirection: 'column', gap: 1, maxHeight: 'min(65vh, 42rem)', overflow: 'auto' }}>
                 {variants.map((variant, index) => (
-                  <Accordion key={variant.id} variant="outlined" sx={{ m: '0 !important', flexShrink: 0 }}>
+                  <Accordion slotProps={{ transition: { unmountOnExit: true } }} key={variant.id} variant="outlined" sx={{ m: '0 !important', flexShrink: 0 }}>
                     <AccordionSummary
                       aria-label={getVariantOptionLabel(variant) || 'Variant SKU'}
                       expandIcon={<Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}><Typography variant="caption">Edit</Typography><ExpandMoreIcon className="variant-expand-arrow" /></Box>}
@@ -850,4 +857,4 @@ const VariantsPanel = ({
 };
 
 
-export default VariantsPanel;
+export default React.memo(VariantsPanel);
