@@ -1130,7 +1130,7 @@ class ShiprocketProvider extends BaseShippingProvider {
         // Shiprocket documents a successful cancellation with HTTP 204 and no
         // body; also accept its body-based success responses for older accounts.
         const success = response?.status === 204 || data.success === true ||
-            (data.success == null && data.status === 'cancelled');
+            (data.success == null && (data.status === 'cancelled' || data.code === 200));
 
         return {
             success,

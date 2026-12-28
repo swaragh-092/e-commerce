@@ -124,6 +124,18 @@ describe('Shiprocket audited booking fixes', () => {
         }));
     });
 
+    it.each([
+        [{ code: 200 }, true, 'confirmed'],
+        [{ code: 200, success: false }, false, 'rejected'],
+        [{ code: 200, success: 'false' }, false, 'unknown'],
+        [{}, false, 'unknown'],
+    ])('interprets cancellation response %j', async (data, success, outcome) => {
+        const provider = createProvider();
+        vi.spyOn(provider, '_request').mockResolvedValue({ status: 200, data });
+        await expect(provider.cancelShipment({ awbCode: 'AWB-123' }))
+            .resolves.toMatchObject({ success, outcome });
+    });
+
     it('uses documented cancel-order API only when shipment cancellation endpoint is unavailable', async () => {
         const provider = createProvider();
         const requestSpy = vi.spyOn(provider, '_request')

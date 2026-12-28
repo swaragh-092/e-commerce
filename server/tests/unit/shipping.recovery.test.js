@@ -127,10 +127,10 @@ describe('Booking ownership', () => {
         lookup.mockResolvedValue(null);
         create.mockResolvedValue({ awbCode: 'new' });
         const rates = vi.spyOn(Shiprocket.prototype, 'getServiceability')
-            .mockResolvedValueOnce({ serviceable: false, codAvailable: false })
+            .mockResolvedValueOnce({ serviceable: true, codAvailable: false, courierCompanyId: 1 })
             .mockResolvedValueOnce({ serviceable: true, codAvailable: true, courierCompanyId: 2 });
         expect(await operations.processOperation('op')).toMatchObject({ success: true });
-        expect(rates.mock.calls[0][0].courierCompanyId).toBe(1);
+        expect(rates.mock.calls[0][0]).toMatchObject({ courierCompanyId: 1, paymentMode: 'cod' });
         expect(rates.mock.calls[1][0].courierCompanyId).toBeUndefined();
         expect(create).toHaveBeenCalledWith(expect.objectContaining({
             shipment: expect.objectContaining({ courierCompanyId: 2 }),
