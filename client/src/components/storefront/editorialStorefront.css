@@ -220,7 +220,14 @@ a.editorial-button.MuiButton-root {
   gap: 12px;
   margin: 14px 0 0;
 }
+/* A full-width tag row would keep empty auto-fit grid columns open above it. */
+.editorial-product-characteristics:has(.editorial-product-tags) {
+  display: flex;
+  flex-wrap: wrap;
+}
 .editorial-product-characteristics > div {
+  flex: 1 1 140px;
+  min-width: 0;
   padding: 12px;
   border-radius: 8px;
   background: var(--editorial-accent-background, #f1f8f7);
@@ -229,6 +236,7 @@ a.editorial-button.MuiButton-root {
 }
 .editorial-product-characteristics dt { color: #355c54; font-size: 13px; }
 .editorial-product-characteristics dd { margin: 4px 0 0; font-weight: 600; }
+.editorial-product-characteristics > .editorial-product-tags { flex-basis: 100%; }
 .editorial-crumbs { display: flex; align-items: center; gap: 5px; font-family: var(--editorial-font, Arial, sans-serif); font-size: 13px; }
 .editorial-crumbs a { color: inherit; }
 .editorial-button-row { display: flex; flex-wrap: wrap; gap: 15px; }

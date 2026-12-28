@@ -464,6 +464,9 @@ const replaceVariantsWithOptions = async (productId, variants, transaction) => {
   await createVariantsWithOptions(productId, variants, transaction);
 };
 
+// Staff use the same storefront routes as shoppers, but can also preview unpublished items.
+const isLiveProduct = (product) => product.status === 'published' && product.isEnabled === true;
+
 exports.getProducts = async (filters, page, limit, isAdmin = false) => {
   const { limit: queryLimit, offset } = getPagination(page, limit);
   const where = {};
@@ -800,7 +803,7 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
     return brandsVisible ? serialized : stripBrandFields(serialized);
   });
   if (!isAdmin) await attachProductImageText(serializedRows);
-  if (!isAdmin && features.pricing) await markUnlimitedStock(serializedRows);
+  if (features.pricing) await markUnlimitedStock(isAdmin ? serializedRows.filter(isLiveProduct) : serializedRows);
   
   const pagingData = getPagingData(serializedRows, count, page, queryLimit);
   const shouldHidePrice = !isAdmin && (features.pricing === false || features.showPrice === false);
@@ -847,7 +850,9 @@ exports.getProductBySlug = async (slug, { adminView = false } = {}) => {
       { record: serialized, key: 'description', sanitize: sanitizeRichText },
       ...tabImageFields(serialized.tabs),
     ]);
-    if (features.pricing) await markUnlimitedStock([serialized], undefined, { includeFileDetails: true });
+  }
+  if (features.pricing && (!adminView || isLiveProduct(serialized))) {
+    await markUnlimitedStock([serialized], undefined, { includeFileDetails: true });
   }
   return brandsVisible ? serialized : stripBrandFields(serialized);
 };
