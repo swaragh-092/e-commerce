@@ -90,6 +90,33 @@ router.put('/category/:id', ...categories, validate(Joi.object({ id: uuid.requir
         return saved ? success(res, null) : error(res, 'Select valid cards with one card per policy group.', 400);
     }));
 
+router.get('/products', ...manage, validate(Joi.object({
+    search: Joi.string().trim().allow('').max(200).default(''),
+    status: Joi.string().valid('all', 'published', 'draft', 'archived').default('all'),
+    category: Joi.string().valid('all', 'uncategorized', 'needs-primary', 'assigned').default('all'),
+    offset: Joi.number().integer().min(0).default(0),
+}), 'query'), handle(async (req, res) => {
+    const { search, status, category, offset } = req.query;
+    const rows = await query(`
+        SELECT p.id, p.name, p.sku, p.status, links.primary_name AS primary_category, links.category_state
+        FROM products p
+        CROSS JOIN LATERAL (
+            SELECT max(c.name) FILTER (WHERE pc.is_primary) AS primary_name,
+                CASE WHEN count(*) = 0 THEN 'uncategorized'
+                    WHEN bool_or(pc.is_primary) THEN 'assigned'
+                    ELSE 'needs-primary' END AS category_state
+            FROM product_categories pc JOIN categories c ON c.id = pc.category_id
+            WHERE pc.product_id = p.id
+        ) links
+        WHERE ($search = '' OR strpos(lower(p.name), lower($search)) > 0
+            OR strpos(lower(coalesce(p.sku, '')), lower($search)) > 0)
+          AND ($status = 'all' OR p.status::text = $status)
+          AND ($category = 'all' OR links.category_state = $category)
+        ORDER BY lower(p.name), p.id LIMIT 26 OFFSET $offset
+    `, { search, status, category, offset });
+    return success(res, { products: rows.slice(0, 25), hasNext: rows.length > 25 });
+}));
+
 router.get('/review', ...manage,
     validate(Joi.object({ offset: Joi.number().integer().min(0).default(0) }), 'query'),
     handle(async (req, res) => success(res, await query(`
