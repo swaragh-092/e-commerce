@@ -35,12 +35,12 @@ function PurchaseStatus({ purchase, salesEnabled, accountEmail, onClose }) {
       <Typography variant="body2" color="text.secondary">Purchase reference {access.id}</Typography>
       {status?.refund ? <Alert severity="info">Refund {status.refund}. This gift card has been disabled.</Alert> : (
         <>
-          {status?.delivery === 'pending' && <Alert severity="info">
+          {status?.delivery === 'pending' && <Alert severity="info" role="status">
             {status.dueAt && Date.parse(status.dueAt) > Date.now()
               ? 'Scheduled for ' + date(status.dueAt) + ' from 9 a.m. IST.'
-              : 'The gift card is queued for email delivery.'}
+              : 'Sending gift card…'}
           </Alert>}
-          {status?.delivery === 'sent' && <Alert severity="success">Gift card email sent.</Alert>}
+          {status?.delivery === 'sent' && <Alert severity="success" role="status">Email sent.</Alert>}
           {deliveryIssue && <Alert severity="warning">Recipient email {status.delivery}.
             {status.recipientSent && ' Contact the store to arrange redelivery.'}
           </Alert>}
