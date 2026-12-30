@@ -137,6 +137,27 @@ describe('Customer delivery policies through quote creation and order validation
     });
     afterEach(() => vi.restoreAllMocks());
 
+    it.each([
+        [true, 30, 60, 2],
+        [false, 30, 120, 1],
+        [true, null, 120, 1],
+        [true, 75, 120, 1],
+    ])('compares complete COD plans with eligibility %s and small parcel rate %s', async (codAvailable, rate, expected, count) => {
+        settings['shipping.pricingMode'] = 'carrier';
+        settings['shipping.packageProfiles'].push({
+            id: 'small', name: 'Small', lengthCm: 10, breadthCm: 10, heightCm: 10,
+            emptyWeightGrams: 20, maxItems: 1, maxContentsWeightGrams: 500,
+        });
+        carrier.mockImplementation(async ({ lengthCm }) => lengthCm === 10
+            ? { serviceable: true, codAvailable, rate }
+            : { serviceable: true, codAvailable: true, rate: 120 });
+        const request = { ...payload, paymentMethod: 'cod', buyNowItem: { productId: 'product-1', quantity: 2 } };
+        const quote = await ShippingService.createQuote('user-1', request);
+        expect(quote.shippingCost).toBe(expected);
+        expect(quote.parcelPlan).toHaveLength(count);
+        expect(quote.parcelPlan.flatMap(p => p.items).reduce((n, item) => n + item.quantity, 0)).toBe(2);
+    });
+
     it('quotes six separately packed COD units at six carrier rates, and one rate when they fit together', async () => {
         settings['shipping.pricingMode'] = 'carrier';
         settings['shipping.packageProfiles'] = [

@@ -168,6 +168,18 @@ describe('Shiprocket audited booking fixes', () => {
         expect(requestSpy).toHaveBeenCalledTimes(1);
     });
 
+    it.each([[48, 48], [null, null], [49, null]])('reports a COD component only when supported by the total (%s)', async (component, expected) => {
+        const provider = createProvider();
+        vi.spyOn(provider, '_request').mockResolvedValue({
+            data: { data: { available_courier_companies: [
+                { rate: 10, cod: 0, is_recommended: true },
+                { rate: 148, cod: 1, freight_charge: 100, cod_charges: component },
+            ] } },
+        });
+        const result = await provider.calculateRate({ pincode: '560001', paymentMode: 'cod', weightGrams: 2600 });
+        expect(result).toMatchObject({ rate: 148, codFee: expected });
+    });
+
     it('includes parcel dimensions in the carrier rate request when supplied', async () => {
         const provider = createProvider();
         const requestSpy = vi.spyOn(provider, '_request').mockResolvedValue({

@@ -75,7 +75,7 @@ function booking() {
     const record = {
         id: 'op', providerId: 'p', shipmentId: 's', attempts: 1, status: 'processing',
         lockedAt: new Date(Date.now() - 700000),
-        requestPayload: { order: {}, shipment: { providerRequestId: 'stable' }, address: {} },
+        requestPayload: { order: {}, shipment: { providerRequestId: 'stable', actualWeightGrams: 2600 }, address: {} },
         update: async values => Object.assign(record, values),
         get: () => ({ ...record }),
     };
@@ -130,7 +130,7 @@ describe('Booking ownership', () => {
             .mockResolvedValueOnce({ serviceable: true, codAvailable: false, courierCompanyId: 1 })
             .mockResolvedValueOnce({ serviceable: true, codAvailable: true, courierCompanyId: 2 });
         expect(await operations.processOperation('op')).toMatchObject({ success: true });
-        expect(rates.mock.calls[0][0]).toMatchObject({ courierCompanyId: 1, paymentMode: 'cod' });
+        expect(rates.mock.calls[0][0]).toMatchObject({ courierCompanyId: 1, paymentMode: 'cod', weightGrams: 2600 });
         expect(rates.mock.calls[1][0].courierCompanyId).toBeUndefined();
         expect(create).toHaveBeenCalledWith(expect.objectContaining({
             shipment: expect.objectContaining({ courierCompanyId: 2 }),

@@ -2832,7 +2832,10 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
         }, provider)) {
             throw new AppError('VALIDATION_ERROR', 400, 'The measured package exceeds the courier dimension limits.');
         }
-        if (provider?.maxWeightKg && totalWeightGrams > Number(provider.maxWeightKg) * 1000) {
+        const volumetricWeightGrams = Math.ceil(dims.volumeCm3 / (Number(shippingSettings.volumetricDivisor) || 5000) * 1000);
+        const limitWeightGrams = provider?.code === 'shiprocket'
+            ? Math.max(totalWeightGrams, volumetricWeightGrams) : totalWeightGrams;
+        if (provider?.maxWeightKg && limitWeightGrams > Number(provider.maxWeightKg) * 1000) {
             throw new AppError('VALIDATION_ERROR', 400, `This package exceeds ${provider.name}'s ${provider.maxWeightKg} kg per-package weight limit.`);
         }
 
@@ -2974,7 +2977,7 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
                     lengthCm: dims.maxL,
                     breadthCm: dims.maxB,
                     heightCm: dims.totalH,
-                    volumetricWeightGrams: Math.ceil((dims.volumeCm3 / (Number(shippingSettings.volumetricDivisor) || 5000)) * 1000),
+                    volumetricWeightGrams,
                     quotedRate: selectedPlannedParcel?.carrierRate ?? null,
                     courierCompanyId: selectedPlannedParcel?.courierCompanyId || null,
                     hasMissingMeasurements: Boolean(dims.hasMissingMeasurements),
@@ -3023,7 +3026,7 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
                 source: 'admin',
             }],
             actualWeightGrams: totalWeightGrams,
-            volumetricWeightGrams: Math.ceil((dims.volumeCm3 / (Number(shippingSettings.volumetricDivisor) || 5000)) * 1000),
+            volumetricWeightGrams,
             lengthCm: dims.maxL,
             breadthCm: dims.maxB,
             heightCm: dims.totalH,

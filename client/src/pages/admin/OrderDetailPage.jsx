@@ -694,6 +694,7 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
 
   const handleQtyChange = (id, val, max) => {
     const qty = Math.min(max, Math.max(0, parseInt(val) || 0));
+    if (qty !== items[id]) setWeightConfirmed(false);
     setItems(prev => ({ ...prev, [id]: qty }));
   };
 
@@ -911,6 +912,7 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
             onChange={(event) => {
               const mode = event.target.value;
               setPackageMode(mode);
+              setWeightConfirmed(false);
               if (mode === 'manual') {
                 setPlannedParcelId('');
                 const remainingItems = {};
@@ -953,7 +955,8 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
               helperText="Select one package. Confirm its physical dimensions and actual scale weight below."
             >
               {parcelPlan.map((parcel, index) => {
-                const itemsSummary = (parcel.items || []).map((item) => `${item.quantity} × ${item.name || orderItems.find((oi) => oi.productId === item.productId && (oi.variantId || null) === (item.variantId || null))?.snapshotName || 'item'}`).join(', ');
+                const units = (parcel.items || []).reduce((sum, item) => sum + Number(item.quantity), 0);
+                const itemsSummary = `Parcel ${index + 1} of ${parcelPlan.length} · ${units} ${units === 1 ? 'unit' : 'units'}`;
                 const booked = bookedParcelIds.includes(parcel.parcelId);
                 return <MenuItem key={parcel.parcelId} value={parcel.parcelId} disabled={booked}>{parcel.packageName || `Package ${index + 1}`} — {itemsSummary}{booked ? ' (already shipped)' : ''}</MenuItem>;
               })}
@@ -969,6 +972,8 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
               disabled={loading}
               onChange={(event) => {
                 const box = savedBoxes.find((b) => b.name === event.target.value);
+                setWeightConfirmed(false);
+                if (!box) setManualPackage(current => ({ ...current, packageName: '' }));
                 if (box) {
                   setManualPackage((current) => ({
                     ...current,
@@ -1017,7 +1022,7 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
                   onChange={(event) => {
                     const value = event.target.value;
                     setManualPackage((current) => ({ ...current, [key]: value }));
-                    if (key === 'actualWeightGrams') setWeightConfirmed(false);
+                    setWeightConfirmed(false);
                   }}
                   helperText={key === 'actualWeightGrams'
                     ? (selectedPlannedParcel?.actualWeightGrams
@@ -1072,6 +1077,7 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
                   <TableRow key={oi.id}>
                     <TableCell>
                       <Typography variant="body2" fontWeight={500}>{oi.snapshotName}</Typography>
+                      <OrderItemVariantLabel item={oi} />
                       <Typography variant="caption" color="text.secondary">{oi.snapshotSku || oi.variant?.sku}</Typography>
                     </TableCell>
                     <TableCell align="right">{remaining}{failedAllocation > 0 && (
@@ -1101,7 +1107,9 @@ const FulfillmentDialog = ({ open, onClose, orderItems, orderDate, order, onSave
         <Button
           onClick={handleSubmit}
           variant="contained"
-          disabled={loading || Object.values(items).every(v => v === 0) || (packageMode === 'planned' && parcelPlan.length > 0 && !selectedPlannedParcel)}
+          disabled={loading || Object.values(items).every(v => v === 0)
+            || (!weightConfirmed && orderItems.some(oi => items[oi.id] > 0 && oi.product?.requiresShipping !== false))
+            || (packageMode === 'planned' && parcelPlan.length > 0 && !selectedPlannedParcel)}
           startIcon={loading ? <CircularProgress size={16} color="inherit" /> : undefined}
         >
           {loading ? (isApiProvider ? 'Booking courier…' : 'Saving…') : (isApiProvider ? 'Book Courier' : 'Create Shipment')}

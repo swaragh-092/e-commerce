@@ -7,6 +7,16 @@ const { fitsCourierDimensions } = require('../shipping.packages');
 const { validRate } = require('../ratePolicy');
 // A malformed rate must not qualify for the merchant's missing-rate policy.
 const readRate = value => value == null || value === '' ? null : validRate(value) ? Number(value) : NaN;
+// Only expose an itemized COD fee when the carrier components reconcile.
+const rateParts = (offer, paymentMode) => {
+    if (!validRate(offer?.rate)) return { freight: null, codFee: null };
+    if (paymentMode !== 'cod') return { freight: Number(offer.rate), codFee: 0 };
+    if (validRate(offer.freight_charge) && validRate(offer.cod_charges) &&
+        Math.round(Number(offer.freight_charge) * 100) + Math.round(Number(offer.cod_charges) * 100) === Math.round(Number(offer.rate) * 100)) {
+        return { freight: Number(offer.freight_charge), codFee: Number(offer.cod_charges) };
+    }
+    return { freight: null, codFee: null };
+};
 const BaseShippingProvider = require('./base.provider');
 const shippingPhone = require('../../../../../shared/shipping-phone.json');
 const mobilePattern = new RegExp(shippingPhone.mobilePattern);
@@ -492,6 +502,7 @@ class ShiprocketProvider extends BaseShippingProvider {
                     serviceable,
                     codAvailable,
                     rate: readRate(recommended?.rate),
+                    ...rateParts(recommended, paymentMode),
                     currency: 'INR',
                     courierName: recommended?.courier_name || null,
                     courierCompanyId: recommended?.courier_company_id || null,
@@ -588,14 +599,15 @@ class ShiprocketProvider extends BaseShippingProvider {
                 throw new Error('No Shiprocket courier is available for this destination and package.');
             }
 
-            const recommended = companies.find(c => c.is_recommended) || companies[0];
-            const rate        = Number(recommended.rate) || 0;
+            const eligible = companies.filter(c => validRate(c.rate) && (!codMode || Number(c.cod) === 1));
+            const recommended = eligible.find(c => c.is_recommended) || eligible[0];
+            if (!recommended) throw new Error('No eligible courier returned a valid rate.');
+            const rate = Number(recommended.rate);
             const days        = Number(recommended.estimated_delivery_days) || null;
 
             return {
                 rate,
-                freight:               rate,   // Shiprocket returns bundled; no COD split from API
-                codFee:                0,
+                ...rateParts(recommended, paymentMode),
                 currency:              'INR',
                 estimatedMinDays:      days,
                 estimatedMaxDays:      days ? days + 1 : null,
@@ -948,6 +960,7 @@ class ShiprocketProvider extends BaseShippingProvider {
 
         // Validate physical measurements (Edge Case 5)
         const actualWeight = Number(shipment.actualWeightGrams || 0);
+        if (!Number.isFinite(actualWeight)) throw new Error('Invalid packed weight.');
         if (shipment.hasMissingMeasurements || actualWeight <= 0) {
             if (process.env.NODE_ENV === 'production' || shipment.hasMissingMeasurements) {
                 throw new Error('Valid parcel weight and dimensions are required to create a carrier shipment. Missing product measurements cannot use silent defaults.');
