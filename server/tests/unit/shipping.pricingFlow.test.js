@@ -59,6 +59,83 @@ describe('Customer delivery policies through quote creation and order validation
     });
     afterEach(() => vi.restoreAllMocks());
 
+    it('quotes six separately packed COD units at six carrier rates, and one rate when they fit together', async () => {
+        settings['shipping.pricingMode'] = 'carrier';
+        settings['shipping.packageProfiles'] = [
+            { id: 's1', name: 'S1', lengthCm: 10, breadthCm: 10, heightCm: 5,
+                emptyWeightGrams: 25, maxItems: 2, maxContentsWeightGrams: 1000 },
+            { id: 'm2', name: 'M2', lengthCm: 25, breadthCm: 20, heightCm: 15,
+                emptyWeightGrams: 500, maxItems: 8, maxContentsWeightGrams: 8000 },
+        ];
+        vi.mocked(Address.findOne).mockResolvedValue({
+            id: 'address-1', city: 'Kurnool', state: 'Andhra Pradesh', postalCode: '518006', country: 'India',
+        });
+        const shirt = { id: 'product-1', name: 'T-shirt', price: 100, requiresShipping: true,
+            weightGrams: 1000, lengthCm: 10, breadthCm: 10, heightCm: 5, packingMode: 'separate' };
+        vi.mocked(Product.findByPk).mockResolvedValue(shirt);
+        carrier.mockImplementation(async ({ weightGrams }) => ({
+            serviceable: true, codAvailable: true, rate: weightGrams === 1500 ? 323.22 : 427.25,
+        }));
+        const request = { ...payload, paymentMethod: 'cod', buyNowItem: { productId: shirt.id, quantity: 6 } };
+        const separate = await ShippingService.createQuote('user-1', request);
+        expect(separate).toMatchObject({
+            shippingCost: 1939.32, taxAmount: 349.08, pricingBasis: 'separate_shipments', pricingSource: 'carrier',
+        });
+        expect(separate.parcelPlan).toHaveLength(6);
+        expect(carrier).toHaveBeenCalledTimes(6);
+        for (const [parcel] of carrier.mock.calls) {
+            expect(parcel).toMatchObject({ paymentMode: 'cod', weightGrams: 1500 });
+        }
+        carrier.mockClear();
+        vi.mocked(Product.findByPk).mockResolvedValue({ ...shirt, packingMode: 'standard' });
+        const combined = await ShippingService.createQuote('user-1', request);
+        expect(combined).toMatchObject({ shippingCost: 427.25, taxAmount: 76.91, pricingBasis: 'ordinary_single' });
+        expect(combined.parcelPlan).toHaveLength(1);
+        expect(carrier).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ paymentMode: 'cod', weightGrams: 6500 }));
+    });
+
+    it.each([[1500, 'wide', [1500]], [2000, 'narrow', [1000, 1000]]])(
+        're-evaluates rule weight after a courier-specific split with a %i g threshold',
+        async (weightLte, expectedProvider, expectedWeights) => {
+            settings['shipping.pricingMode'] = 'rules';
+            settings['shipping.packageProfiles'][0] = {
+                ...settings['shipping.packageProfiles'][0], lengthCm: 10, breadthCm: 10, heightCm: 10,
+            };
+            const narrow = { id: 'narrow', code: 'manual', enabled: true, maxWeightKg: 1 };
+            const wide = { id: 'wide', code: 'manual', enabled: true, maxWeightKg: 2 };
+            rules = [
+                { ...flatRule, provider: narrow, conditions: { weightLte } },
+                { ...flatRule, provider: wide },
+            ];
+            vi.mocked(ShippingProvider.findByPk).mockImplementation(async id => id === 'narrow' ? narrow : wide);
+            vi.mocked(Product.findByPk).mockResolvedValue({
+                id: 'product-1', name: 'Product', price: 1000, requiresShipping: true,
+                weightGrams: 600, lengthCm: 2, breadthCm: 2, heightCm: 2,
+            });
+            const quote = await ShippingService.createQuote('user-1', {
+                ...payload, buyNowItem: { ...payload.buyNowItem, quantity: 2 },
+            });
+            expect(quote.serviceable).toBe(true);
+            expect(savedQuote.providerId).toBe(expectedProvider);
+            expect(quote.parcelPlan.map(parcel => parcel.chargeableWeightGrams)).toEqual(expectedWeights);
+            const preview = await ShippingService.testCalculation({
+                pincode: '400002', subtotal: 2000,
+                items: [{ quantity: 2, weightGrams: 600, lengthCm: 2, breadthCm: 2, heightCm: 2 }],
+            });
+            expect(preview.decision.providerId).toBe(expectedProvider);
+            expect(preview.parcelWeightsGrams).toEqual(expectedWeights);
+        },
+    );
+
+    it('keeps quotes across unrelated edits but rejects changed shipping policy revisions', async () => {
+        const quote = await ShippingService.createQuote('user-1', payload);
+        const order = { ...payload, shippingQuoteId: quote.quoteId };
+        settings['general.storeName'] = 'Updated name';
+        await expect(ShippingService.validateQuoteForOrder('user-1', order)).resolves.toBeTruthy();
+        settings['shipping.policyRevision'] = 'changed';
+        await expect(ShippingService.validateQuoteForOrder('user-1', order)).rejects.toMatchObject({ code: 'SHIPPING_QUOTE_STALE' });
+    });
+
     it('renews an expired quote without changing the original quote ID or reusing another owner’s quote', async () => {
         const first = await ShippingService.createQuote('user-1', payload);
         const expired = { ...savedQuote, expiresAt: new Date(0) };

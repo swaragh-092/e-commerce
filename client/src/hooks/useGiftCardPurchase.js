@@ -3,6 +3,8 @@ import api from '../services/api';
 import { getApiErrorMessage } from '../utils/apiErrors';
 import loadScript from '../utils/loadPaymentScript';
 
+const statusPollMs = 5000;
+const statusRetryMs = 60000;
 const storageKey = 'digitalGiftCardPurchase';
 const accessPattern = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/([0-9a-f]{64})$/i;
 const post = async (path, body, options) => {
@@ -62,12 +64,20 @@ export function useGiftCardPurchase(onPolicyChange) {
         if (controller.signal.aborted) return;
         setStatus(result);
         setStatusError('');
-        if (result.payment === 'pending' || result.refund === 'pending'
-          || (!result.refund && result.delivery === 'pending' && (!result.dueAt || Date.parse(result.dueAt) <= Date.now()))) {
-          timer = setTimeout(check, 10000);
+        if (result.payment === 'pending' || result.refund === 'pending') {
+          timer = setTimeout(check, statusPollMs);
+        } else if (!result.refund && result.delivery === 'pending') {
+          const scheduledWait = result.dueAt ? Date.parse(result.dueAt) - Date.now() : 0;
+          const delay = Math.min(3600000, Math.max(statusPollMs, scheduledWait || 0));
+          timer = setTimeout(check, delay);
         }
       } catch (err) {
-        if (!controller.signal.aborted) setStatusError(getApiErrorMessage(err, 'Could not check the purchase. Try again.'));
+        if (controller.signal.aborted) return;
+        setStatusError(getApiErrorMessage(err, 'Could not check the purchase. Try again.'));
+        const responseStatus = err.response?.status;
+        if (!responseStatus || responseStatus === 429 || responseStatus >= 500) {
+          timer = setTimeout(check, statusRetryMs);
+        }
       }
     };
     check();
@@ -85,13 +95,29 @@ export function useGiftCardPurchase(onPolicyChange) {
         setBusy(false);
         return;
       }
-      const Razorpay = await loadScript('https://checkout.razorpay.com/v1/checkout.js', 'Razorpay');
-      if (!Razorpay) throw new Error('Could not load Razorpay. Please try again.');
       const order = resumed || await post('purchases', form);
       const current = { id: order.id, token: order.token };
       try { sessionStorage.setItem(storageKey, JSON.stringify(current)); } catch { /* Keep in memory. */ }
       setAccess(current);
-      setStatus({ payment: 'pending', amount: order.amount });
+      setStatus({ payment: 'pending', amount: order.value ?? order.amount, paidAmount: order.amount });
+      if (order.provider === 'stripe') {
+        if (!order.url) throw new Error('Stripe payment session is unavailable.');
+        window.location.assign(order.url);
+        return;
+      }
+      if (order.provider === 'cashfree') {
+        if (!order.paymentSessionId) throw new Error('Cashfree payment session is unavailable.');
+        const Cashfree = await loadScript('https://sdk.cashfree.com/js/v3/cashfree.js', 'Cashfree');
+        const result = await Cashfree({ mode: order.mode }).checkout({
+          paymentSessionId: order.paymentSessionId,
+          redirectTarget: '_modal',
+        });
+        if (result?.paymentDetails) await post('resume', current);
+        setBusy(false);
+        return;
+      }
+      const Razorpay = await loadScript('https://checkout.razorpay.com/v1/checkout.js', 'Razorpay');
+      if (!Razorpay) throw new Error('Could not load Razorpay. Please try again.');
       new Razorpay({
         key: order.keyId,
         order_id: order.providerOrder,

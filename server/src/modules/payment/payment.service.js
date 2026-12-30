@@ -594,6 +594,23 @@ const handleStripeWebhook = async (rawBody, signature) => {
         throw new AppError('VALIDATION_ERROR', 400, `Webhook Error: ${err.message}`);
     }
 
+    const giftSession = event.data.object;
+    const giftCards = require('../giftCard/giftCard.service');
+    const giftId = giftSession.metadata?.giftCardPurchaseId;
+    if (giftId && event.type === 'checkout.session.completed') {
+        const payment = require('../giftCard/giftCardGateways').stripeCapture(giftSession);
+        if (payment) await giftCards.capture(giftId, payment);
+        return { received: true };
+    }
+    if (giftId && event.type === 'checkout.session.expired') {
+        await giftCards.failed(giftId, giftSession.id);
+        return { received: true };
+    }
+    if (event.type === 'charge.dispute.created' && typeof giftSession.payment_intent === 'string'
+        && await giftCards.dispute(giftSession.payment_intent, giftSession.id)) {
+        return { received: true };
+    }
+
     const eventId = `stripe:${event.id}`;
     return processWebhookEvent(eventId, event.type, async (transaction) => {
         if (event.type === 'checkout.session.completed') {
@@ -1387,6 +1404,17 @@ const handleCashfreeWebhook = async (rawBody, headers = {}) => {
     const orderStatus = orderEntity.order_status || payload?.order_status;
     const paymentStatus = paymentEntity.payment_status || payload?.payment_status;
 
+    if (String(cashfreeOrderId).startsWith('gift_')) {
+        if (paymentStatus === 'SUCCESS' || orderStatus === 'PAID') {
+            const giftCards = require('../giftCard/giftCard.service');
+            const purchase = await giftCards.purchaseForProviderOrder(cashfreeOrderId);
+            const { payment } = await require('../giftCard/giftCardGateways').inspect(cashfreeOrderId);
+            if (!purchase || !payment) throw new AppError('PAYMENT_ERROR', 503, 'Gift card payment is awaiting confirmation.');
+            await giftCards.capture(purchase.id, payment);
+        }
+        return { received: true };
+    }
+
     return processWebhookEvent(eventId, eventType, async (transaction) => {
         if (orderStatus === 'PAID' || paymentStatus === 'SUCCESS') {
             let payment = await Payment.findOne({
@@ -2068,4 +2096,4 @@ const saveGatewayCredentials = async (gatewayId, credentials, actingUserId) => {
     return { success: true, gateway: gatewayId };
 };
 
-module.exports = { verifySavedRazorpay, guestDownloadPayment, verifyRazorpayPayment, getCredential, getRazorpayClient, createOrder, verifyPayment, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, markPaymentFailed, markOrderPaid, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials, initiateProviderRefund, fetchProviderRefundStatus, resolveBankOfferReview };
+module.exports = { cashfreeRequest, verifySavedRazorpay, guestDownloadPayment, verifyRazorpayPayment, getCredential, getRazorpayClient, createOrder, verifyPayment, handleWebhook, handleCashfreeWebhook, handleStripeWebhook, handlePayUReturn, markPaymentFailed, markOrderPaid, confirmCodPayment, getGatewayStatuses, saveGatewayCredentials, initiateProviderRefund, fetchProviderRefundStatus, resolveBankOfferReview };

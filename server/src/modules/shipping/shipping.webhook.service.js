@@ -2,7 +2,7 @@
 
 const crypto = require('crypto');
 const { Op } = require('sequelize');
-const { sequelize, Shipment, ShipmentEvent, ShippingProvider, Order, OrderItem, ShipmentItem, Product, Fulfillment } = require('../index');
+const { sequelize, Shipment, ShipmentEvent, ShippingProvider, Order, Fulfillment } = require('../index');
 const { resolveProvider } = require('./providers');
 const NotificationService = require('../notification/notification.service');
 const OrderService = require('../order/order.service');
@@ -59,10 +59,23 @@ const ALLOWED_RETRY_TRANSITIONS = new Set([
 const isRegression = (current, incoming) => {
     if (!incoming || incoming === 'unknown' || current === incoming) return false;
     if (TERMINAL_STATUSES.has(current)) return true;
+    if (incoming === 'cancelled' && !['created', 'packed'].includes(current)) return true;
     if (ALLOWED_RETRY_TRANSITIONS.has(`${current}->${incoming}`)) return false;
     const currentRank = STATUS_RANK[current] !== undefined ? STATUS_RANK[current] : 0;
     const incomingRank = STATUS_RANK[incoming] !== undefined ? STATUS_RANK[incoming] : -1;
     return incomingRank <= currentRank;
+};
+
+const { mapConcurrent } = require('./shipping.pool');
+const logger = require('../../utils/logger');
+
+// Serialize sibling shipment transitions before reading the aggregate. A failed
+// sync must roll back the transition so the next carrier event can retry it.
+const lockOrder = (orderId, t) => Order.findByPk(orderId, { transaction: t, lock: t.LOCK?.UPDATE });
+const syncDelivery = async (order, t) => {
+    const status = await OrderService.syncOrderShippingStatus(order, t);
+    await OrderService.syncCodPaymentIfDelivered(order, t);
+    if (['delivered', 'rto'].includes(status)) await OrderService.syncOrderClosureIfComplete(order, t);
 };
 
 const processWebhook = async (providerCode, payload, headers = {}) => {
@@ -86,25 +99,32 @@ const processWebhook = async (providerCode, payload, headers = {}) => {
             return { accepted: true, ignored: true, reason: 'missing_shipment_identifier' };
         }
 
+        const identifiers = {
+            providerId: provider.id,
+            [Op.or]: [
+                normalizedEvent.awbCode ? { awb: normalizedEvent.awbCode } : null,
+                normalizedEvent.providerOrderId ? { providerOrderId: normalizedEvent.providerOrderId } : null,
+                normalizedEvent.providerOrderId ? { providerShipmentId: normalizedEvent.providerOrderId } : null,
+                normalizedEvent.providerOrderId ? { providerRequestId: normalizedEvent.providerOrderId } : null,
+            ].filter(Boolean),
+        };
+        // Match the cancellation lock order. Recheck identity and state under
+        // lock since a replacement or another delivery can win the race.
+        const candidate = await Shipment.findOne({
+            where: identifiers, attributes: ['id', 'orderId', 'status'], transaction: t,
+        });
+        if (!candidate) return { accepted: true, ignored: true, reason: 'unknown_shipment' };
+        if (isRegression(candidate.status || 'created', normalizedEvent.status)) {
+            return { accepted: true, ignored: true, reason: 'stale_status', shipmentId: candidate.id };
+        }
+        const order = candidate.orderId ? await lockOrder(candidate.orderId, t) : null;
         const shipment = await Shipment.findOne({
-            where: {
-                providerId: provider.id,
-                [Op.or]: [
-                    normalizedEvent.awbCode ? { awb: normalizedEvent.awbCode } : null,
-                    normalizedEvent.providerOrderId ? { providerOrderId: normalizedEvent.providerOrderId } : null,
-                    normalizedEvent.providerOrderId ? { providerShipmentId: normalizedEvent.providerOrderId } : null,
-                    normalizedEvent.providerOrderId ? { providerRequestId: normalizedEvent.providerOrderId } : null,
-                ].filter(Boolean),
-            },
+            where: { ...identifiers, id: candidate.id, orderId: candidate.orderId },
             transaction: t,
-            // Prevent outer-join lock errors by locking the primary shipment row
             lock: t.LOCK?.UPDATE ? { level: t.LOCK.UPDATE, of: Shipment } : undefined,
         });
 
         if (!shipment) return { accepted: true, ignored: true, reason: 'unknown_shipment' };
-
-        const fulfillment = shipment.fulfillment || (shipment.fulfillmentId ? await Fulfillment.findByPk(shipment.fulfillmentId, { transaction: t }) : null);
-        const order = shipment.order || (shipment.orderId ? await Order.findByPk(shipment.orderId, { transaction: t }) : null);
 
         // Perform regression check before inserting events or updating state
         if (isRegression(shipment.status || 'created', normalizedEvent.status)) {
@@ -176,6 +196,7 @@ const processWebhook = async (providerCode, payload, headers = {}) => {
         if (statusChanged) {
             await shipment.update({
                 status: normalizedEvent.status,
+                ...(normalizedEvent.status === 'cancelled' && { providerState: 'cancelled', lastProviderError: null }),
                 statusHistory: [
                     ...(Array.isArray(shipment.statusHistory) ? shipment.statusHistory : []),
                     {
@@ -188,6 +209,11 @@ const processWebhook = async (providerCode, payload, headers = {}) => {
             }, { transaction: t });
         }
 
+        if (statusChanged && normalizedEvent.status === 'cancelled' && order) {
+            await OrderService.restoreCancelledShipmentStock(shipment, order.id, t);
+        }
+
+        const fulfillment = shipment.fulfillment || (shipment.fulfillmentId ? await Fulfillment.findByPk(shipment.fulfillmentId, { transaction: t }) : null);
         if (fulfillment) {
             const nextFulfillmentStatus = mapShipmentStatusToFulfillment(normalizedEvent.status, fulfillment.status);
             if (nextFulfillmentStatus !== fulfillment.status) {
@@ -197,26 +223,7 @@ const processWebhook = async (providerCode, payload, headers = {}) => {
 
         let notification = null;
         if (order) {
-            try {
-                const orderShippingStatus = await OrderService.syncOrderShippingStatus(order, t);
-                await OrderService.syncCodPaymentIfDelivered(order, t);
-                if (['delivered', 'rto'].includes(orderShippingStatus)) {
-                    await OrderService.syncOrderClosureIfComplete(order, t);
-                }
-            } catch (err) {
-                console.warn('[Webhook] OrderService.syncOrderShippingStatus fallback triggered:', err.message);
-                const [orderItems, orderShipments] = await Promise.all([
-                    OrderItem.findAll({ where: { orderId: order.id }, include: [{ model: Product, as: 'product', attributes: ['id', 'requiresShipping'], required: false }], transaction: t }),
-                    Shipment.findAll({ where: { orderId: order.id }, include: [{ model: ShipmentItem, as: 'items' }], transaction: t }),
-                ]);
-                const derivedShippingStatus = OrderService.deriveQuantityAwareOrderShippingStatus(orderItems, orderShipments);
-                if (order.orderShippingStatus !== derivedShippingStatus || order.shipmentStatus !== derivedShippingStatus) {
-                    await order.update({
-                        orderShippingStatus: derivedShippingStatus,
-                        shipmentStatus: derivedShippingStatus,
-                    }, { transaction: t });
-                }
-            }
+            await syncDelivery(order, t);
             if (statusChanged && ['out_for_delivery', 'delivered', 'delivery_failed', 'rto_initiated', 'rto_in_transit', 'rto'].includes(normalizedEvent.status)) {
                 notification = { userId: order.userId, orderId: order.id, status: normalizedEvent.status,
                     eventId: `${shipment.id}:${shipment.statusHistory?.slice(-1)[0]?.at || ''}` };
@@ -248,47 +255,62 @@ const processWebhook = async (providerCode, payload, headers = {}) => {
  * Used when webhooks are delayed, dropped, or out of sync (Edge Case 10).
  */
 const reconcileTracking = async ({ limit = 20 } = {}) => {
-    const activeShipments = await Shipment.findAll({
-        where: {
-            providerState: 'completed',
-            status: {
-                [Op.in]: ['created', 'packed', 'shipped', 'in_transit', 'out_for_delivery', 'delivery_failed', 'rto_initiated', 'rto_in_transit'],
+    const activeShipments = await sequelize.transaction(async t => {
+        const rows = await Shipment.findAll({
+            where: {
+                providerState: { [Op.in]: ['completed', 'cancelling'] },
+                nextPollAt: { [Op.lte]: new Date() },
+                status: {
+                    [Op.in]: ['created', 'packed', 'shipped', 'in_transit', 'out_for_delivery', 'delivery_failed', 'rto_initiated', 'rto_in_transit'],
+                },
+                awb: { [Op.ne]: null },
             },
-            awb: { [Op.ne]: null },
-        },
-        include: [
-            { model: ShippingProvider, as: 'provider' },
-            { model: Fulfillment, as: 'fulfillment' },
-            { model: Order, as: 'order' },
-        ],
-        order: [['updatedAt', 'ASC']],
-        limit,
+            include: [{ model: ShippingProvider, as: 'provider', required: true, where: { enabled: true, code: 'shiprocket' } }],
+            order: [['nextPollAt', 'ASC'], ['id', 'ASC']],
+            transaction: t,
+            lock: { level: t.LOCK?.UPDATE || 'UPDATE', of: Shipment },
+            skipLocked: true,
+            limit,
+        });
+        const overdueMs = Date.now() - new Date(rows[0]?.nextPollAt).getTime();
+        if (overdueMs > 5 * 60000) {
+            logger.warn('[shipping] Tracking backlog', { oldestOverdueMs: overdueMs, batchSize: rows.length });
+        }
+        // Commit reservations before starting any carrier calls.
+        for (const row of rows) {
+            const minutes = row.status === 'out_for_delivery' ? 10 : 30;
+            await row.update({ nextPollAt: new Date(Date.now() + minutes * 60000) }, { transaction: t, silent: true });
+        }
+        return rows;
     });
 
     let reconciledCount = 0;
-    for (const shipment of activeShipments) {
-        if (!shipment.provider || !shipment.awb) continue;
+    await mapConcurrent(activeShipments, 3, async shipment => {
+        if (!shipment.provider || !shipment.awb) return;
         try {
             const adapter = resolveProvider(shipment.provider);
-            if (typeof adapter.getTracking !== 'function') continue;
+            if (typeof adapter.getTracking !== 'function') return;
 
             const tracking = await adapter.getTracking({ awbCode: shipment.awb });
             let statusUpdated = false;
-            let touchedInTx = false;
             let notification = null;
             if (tracking && tracking.status && tracking.status !== 'unknown') {
                 await sequelize.transaction(async (t) => {
+                    const targetOrder = shipment.orderId ? await lockOrder(shipment.orderId, t) : null;
                     const freshShipment = await Shipment.findByPk(shipment.id, {
                         transaction: t,
                         lock: t.LOCK?.UPDATE ? { level: t.LOCK.UPDATE, of: Shipment } : undefined,
                     });
-                    if (!freshShipment) return;
+                    if (!freshShipment || (freshShipment.awb && freshShipment.awb !== shipment.awb) ||
+                        (shipment.orderId && freshShipment.orderId !== shipment.orderId) ||
+                        (freshShipment.providerState && freshShipment.providerState !== 'completed' &&
+                            !(freshShipment.providerState === 'cancelling' && tracking.status === 'cancelled'))) return;
 
                     const currentStatus = freshShipment.status || 'created';
 
                     // Check for status regression against the fresh, locked database status
                     if (tracking.status === currentStatus || isRegression(currentStatus, tracking.status)) {
-                        // Do not overwrite newer status from webhook! Touch updatedAt to keep round-robin rotation.
+                        // Keep the latest webhook state and record the carrier observation.
                         await freshShipment.update({
                             updatedAt: new Date(),
                             rawResponse: {
@@ -297,12 +319,12 @@ const reconcileTracking = async ({ limit = 20 } = {}) => {
                                 lastPolledStatus: tracking.status,
                             },
                         }, { transaction: t });
-                        touchedInTx = true;
                         return;
                     }
 
                     await freshShipment.update({
                         status: tracking.status,
+                        ...(tracking.status === 'cancelled' && { providerState: 'cancelled', lastProviderError: null }),
                         statusHistory: [
                             ...(Array.isArray(freshShipment.statusHistory) ? freshShipment.statusHistory : []),
                             {
@@ -319,6 +341,9 @@ const reconcileTracking = async ({ limit = 20 } = {}) => {
                         },
                     }, { transaction: t });
 
+                    if (tracking.status === 'cancelled' && targetOrder) {
+                        await OrderService.restoreCancelledShipmentStock(freshShipment, targetOrder.id, t);
+                    }
                     const fulfillment = freshShipment.fulfillmentId
                         ? await Fulfillment.findByPk(freshShipment.fulfillmentId, { transaction: t })
                         : null;
@@ -329,35 +354,14 @@ const reconcileTracking = async ({ limit = 20 } = {}) => {
                         }
                     }
 
-                    if (freshShipment.orderId) {
-                        try {
-                            const targetOrder = await Order.findByPk(freshShipment.orderId, { transaction: t });
-                            if (targetOrder) {
-                                const orderShippingStatus = await OrderService.syncOrderShippingStatus(targetOrder, t);
-                                await OrderService.syncCodPaymentIfDelivered(targetOrder, t);
-                                if (['delivered', 'rto'].includes(orderShippingStatus)) {
-                                    await OrderService.syncOrderClosureIfComplete(targetOrder, t);
-                                }
-                                if (['out_for_delivery', 'delivered', 'delivery_failed', 'rto_initiated', 'rto_in_transit', 'rto'].includes(tracking.status)) {
-                                    notification = { userId: targetOrder.userId, orderId: targetOrder.id, status: tracking.status,
-                                        eventId: `${freshShipment.id}:${freshShipment.statusHistory?.slice(-1)[0]?.at || ''}` };
-                                }
-                            }
-                        } catch (err) {
-                            console.warn('[Webhook] Tracking reconcile syncOrderShippingStatus fallback triggered:', err.message);
-                            const [orderItems, orderShipments] = await Promise.all([
-                                OrderItem.findAll({ where: { orderId: freshShipment.orderId }, include: [{ model: Product, as: 'product', attributes: ['id', 'requiresShipping'], required: false }], transaction: t }),
-                                Shipment.findAll({ where: { orderId: freshShipment.orderId }, include: [{ model: ShipmentItem, as: 'items' }], transaction: t }),
-                            ]);
-                            const derivedShippingStatus = OrderService.deriveQuantityAwareOrderShippingStatus(orderItems, orderShipments);
-                            await Order.update({
-                                orderShippingStatus: derivedShippingStatus,
-                                shipmentStatus: derivedShippingStatus,
-                            }, { where: { id: freshShipment.orderId }, transaction: t });
+                    if (targetOrder && targetOrder.id === freshShipment.orderId) {
+                        await syncDelivery(targetOrder, t);
+                        if (['out_for_delivery', 'delivered', 'delivery_failed', 'rto_initiated', 'rto_in_transit', 'rto'].includes(tracking.status)) {
+                            notification = { userId: targetOrder.userId, orderId: targetOrder.id, status: tracking.status,
+                                eventId: `${freshShipment.id}:${freshShipment.statusHistory?.slice(-1)[0]?.at || ''}` };
                         }
                     }
 
-                    touchedInTx = true;
                     reconciledCount++;
                     statusUpdated = true;
                 });
@@ -370,29 +374,18 @@ const reconcileTracking = async ({ limit = 20 } = {}) => {
                     console.error('[reconcileTracking] Delivery notification failed:', error.message);
                 }
             }
-
-            // Avoid queue starvation (Edge Case 10): If status was not touched in transaction, touch updatedAt so
-            // subsequent polling runs rotate fairly through all active shipments.
-            if (!statusUpdated && !touchedInTx && typeof shipment.update === 'function') {
-                await shipment.update({
-                    updatedAt: new Date(),
-                    rawResponse: {
-                        ...(shipment.rawResponse || {}),
-                        lastPolledAt: new Date().toISOString(),
-                    },
-                }).catch(() => null);
-            }
         } catch (err) {
             console.error(`[reconcileTracking] Failed for shipment ${shipment.id} (AWB: ${shipment.awb}):`, err.message);
-            // Touch record on error so a single failing carrier call does not block other shipments
+            // Defer repeated failures without blocking other shipments.
             if (typeof shipment.update === 'function') {
                 await shipment.update({
                     updatedAt: new Date(),
+                    nextPollAt: new Date(Date.now() + 60 * 60000),
                     lastProviderError: `Tracking poll failed: ${err.message}`,
                 }).catch(() => null);
             }
         }
-    }
+    });
     return reconciledCount;
 };
 

@@ -190,6 +190,20 @@ describe('ShippingWebhookService Lifecycle & Idempotency', () => {
         expect(NotificationService.sendDeliveryUpdate).toHaveBeenCalledTimes(1);
     });
 
+    it('restores stock once when the carrier confirms a pre-dispatch cancellation', async () => {
+        mockShipmentRecord.status = 'packed';
+        const restore = vi.spyOn(OrderService, 'restoreCancelledShipmentStock').mockResolvedValue();
+        vi.spyOn(ShipmentEvent, 'findOne').mockResolvedValue(null);
+        for (const scan_id of ['cancel-1', 'cancel-2']) {
+            await ShippingWebhookService.processWebhook('shiprocket', {
+                awb: mockShipmentRecord.awb, current_status: 'CANCELLED', scan_id,
+            }, { 'x-api-key': 'test-webhook-key' });
+        }
+        expect(mockShipmentRecord.status).toBe('cancelled');
+        expect(mockShipmentRecord.providerState).toBe('cancelled');
+        expect(restore).toHaveBeenCalledTimes(1);
+    });
+
     it('does not repeat delivery notifications for a new scan with an unchanged status', async () => {
         vi.spyOn(ShipmentEvent, 'findOne').mockResolvedValue(null);
         mockShipmentRecord.status = 'out_for_delivery';

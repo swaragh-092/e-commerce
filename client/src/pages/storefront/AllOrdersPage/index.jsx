@@ -1,3 +1,4 @@
+import GiftCardPurchases from './GiftCardPurchases';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
     Box,
@@ -13,7 +14,7 @@ import {
     useMediaQuery,
     IconButton,
     Drawer,
-    Badge,
+    Badge, Tabs, Tab,
 } from '@mui/material';
 import {
     Search as SearchIcon,
@@ -198,11 +199,34 @@ const AllOrdersPage = () => {
         onClear: handleClearFilters,
     };
 
+    const giftCardsSelected = searchParams.get('view') === 'gift-cards';
+    const orderTabs = (
+        <Tabs value={giftCardsSelected ? 'gift-cards' : 'orders'} aria-label="Purchase history"
+            sx={{ mb: 3 }} onChange={(_, value) => {
+                const next = new URLSearchParams(searchParams);
+                if (value === 'gift-cards') next.set('view', value);
+                else next.delete('view');
+                setSearchParams(next);
+            }}>
+            <Tab value="orders" label="My Orders" />
+            <Tab value="gift-cards" label="Gift card purchases" />
+        </Tabs>
+    );
+
+    if (giftCardsSelected) return (
+        <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
+            <PageSEO title="Gift card purchases" type="noindex" />
+            {orderTabs}
+            <GiftCardPurchases />
+        </Container>
+    );
+
     // ── Render ──────────────────────────────────────────────────────────────
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
             <PageSEO title={ordersStyle.pageTitle || 'My Orders'} type="noindex" />
+            {orderTabs}
 
             {/* Page header */}
             <Box

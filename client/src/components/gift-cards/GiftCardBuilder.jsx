@@ -1,5 +1,7 @@
+import api from '../../services/api';
+import { formatGiftMoney } from '../../utils/giftCards';
 import { useRef, useState } from 'react';
-import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import PersonOutlineRounded from '@mui/icons-material/PersonOutlineRounded';
@@ -75,7 +77,7 @@ function GiftOptions({ draft, update, policy, amount, validAmount }) {
   );
 }
 
-function Review({ gift, self, goTo, busy }) {
+function Review({ gift, self, goTo, busy, price }) {
   return (
     <div>
       <div className={styles.row}>
@@ -89,13 +91,23 @@ function Review({ gift, self, goTo, busy }) {
           ? new Date(gift.deliveryDate).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'long' }) + ' from 9 a.m. IST'
           : 'By email after payment'}</dd>
       </dl>
-      <div className={styles.total}><span>Total</span><span>{inr.format(gift.amount)}</span></div>
+      {price && <Stack spacing={0.5} sx={{ my: 2 }}>
+        <Typography variant="body2">Gift card value {formatGiftMoney(price.value)}</Typography>
+        <Typography variant="body2">Promo discount {formatGiftMoney(price.value - price.paidAmount)}</Typography>
+      </Stack>}
+      <div className={styles.total}><span>Total</span><span>{price ? formatGiftMoney(price.paidAmount) : inr.format(gift.amount)}</span></div>
     </div>
   );
 }
 
 export default function GiftCardBuilder({ policy, purchase, shopper, storeName, accountEmail, step, setStep }) {
   const [draft, setDraft] = useState(initial);
+  const [selectedProvider, setSelectedProvider] = useState('');
+  const [code, setCode] = useState('');
+  const [quote, setQuote] = useState(null);
+  const [promoError, setPromoError] = useState('');
+  const [applying, setApplying] = useState(false);
+  const [buyerPhone, setBuyerPhone] = useState('');
   const root = useRef(null);
   const update = changes => setDraft(prev => ({ ...prev, ...changes }));
   const goTo = next => {
@@ -109,6 +121,24 @@ export default function GiftCardBuilder({ policy, purchase, shopper, storeName, 
   const senderName = draft.senderName ?? [shopper?.firstName, shopper?.lastName].filter(Boolean).join(' ').slice(0, 100);
   const amount = draft.custom ? Number(draft.customAmount) : draft.amount ?? policy.minimum;
   const validAmount = Number.isInteger(amount) && amount >= policy.minimum && amount <= policy.maximum;
+  const providers = policy.providers || ['razorpay'];
+  const provider = providers.includes(selectedProvider) ? selectedProvider : providers[0];
+  const phone = buyerPhone.trim();
+  const validPhone = provider !== 'cashfree' || /^[6-9][0-9]{9}$/.test(phone);
+  const price = quote?.code === code && quote.value === amount * 100 ? quote : null;
+  const applyPromo = async () => {
+    setApplying(true);
+    setPromoError('');
+    setQuote(null);
+    try {
+      const { data } = await api.post('/gift-cards/promo-quote', { amount, promoCode: code }, { skipAuthRefresh: true });
+      setQuote({ ...data.data, code });
+    } catch (err) {
+      setPromoError(err.response?.data?.error?.message || 'Could not apply this gift card promo code.');
+    } finally {
+      setApplying(false);
+    }
+  };
   const gift = {
     amount, design: draft.design, buyerEmail,
     recipientEmail: draft.self ? buyerEmail : draft.recipientEmail.trim(),
@@ -116,6 +146,9 @@ export default function GiftCardBuilder({ policy, purchase, shopper, storeName, 
     message: draft.self ? '' : draft.message.trim(),
     deliveryDate: draft.scheduled ? draft.deliveryDate : '',
     expectedValidityDays: policy.validity_days,
+    ...(price && { promoCode: code, expectedPaidAmount: price.paidAmount }),
+    ...(policy.providers && { provider }),
+    ...(provider === 'cashfree' && { buyerPhone: phone }),
   };
   const { busy, pay, error } = purchase;
 
@@ -140,9 +173,30 @@ export default function GiftCardBuilder({ policy, purchase, shopper, storeName, 
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {step === 2 ? (
           <>
-            <Review gift={gift} self={draft.self} goTo={goTo} busy={busy} />
-            <Button variant="contained" fullWidth size="large" startIcon={<LockOutlined />} disabled={busy || !validAmount}
-              onClick={() => pay(gift)}>{busy ? 'Opening payment…' : 'Pay ' + inr.format(amount)}</Button>
+            <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
+              <TextField label="Gift card promo code" size="small" fullWidth value={code}
+                inputProps={{ maxLength: 32 }} disabled={busy || applying}
+                onChange={event => { setCode(event.target.value.trim().toUpperCase()); setQuote(null); setPromoError(''); }} />
+              <Button disabled={!code || !validAmount || busy || applying} onClick={applyPromo}>Apply</Button>
+            </Stack>
+            {promoError && <Alert severity="error" sx={{ mb: 2 }}>{promoError}</Alert>}
+            <Review gift={gift} self={draft.self} goTo={goTo} busy={busy} price={price} />
+            {providers.length > 1 && (
+              <TextField select fullWidth label="Payment method" value={provider} disabled={busy}
+                onChange={event => setSelectedProvider(event.target.value)} sx={{ mb: 2 }}>
+                {providers.map(name => (
+                  <MenuItem key={name} value={name}>{{ razorpay: 'Razorpay', stripe: 'Stripe', cashfree: 'Cashfree' }[name]}</MenuItem>
+                ))}
+              </TextField>
+            )}
+            {provider === 'cashfree' && (
+              <TextField fullWidth required label="Buyer mobile number" type="tel" value={buyerPhone}
+                onChange={event => setBuyerPhone(event.target.value)} disabled={busy}
+                helperText="Enter a 10-digit Indian mobile number for Cashfree." sx={{ mb: 2 }} />
+            )}
+            <Button variant="contained" fullWidth size="large" startIcon={<LockOutlined />}
+              disabled={busy || !validAmount || !validPhone || !provider || applying || Boolean(code && !price)}
+              onClick={() => pay(gift)}>{busy ? 'Opening payment…' : 'Pay ' + (price ? formatGiftMoney(price.paidAmount) : inr.format(amount))}</Button>
           </>
         ) : (
           <form key={step} onSubmit={event => { event.preventDefault(); if (validAmount) goTo(step + 1); }}>

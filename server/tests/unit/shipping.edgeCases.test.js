@@ -1086,6 +1086,7 @@ describe('Shipping System 10 Edge Cases A-to-Z', () => {
         it('locks only the shipment row and fetches fulfillment separately during reconciliation', async () => {
             const shipment = {
                 id: 'ship-lock-1',
+                update: vi.fn().mockResolvedValue(true),
                 status: 'in_transit',
                 awb: 'AWB-LOCK-1',
                 provider: { id: 'prov-1', code: 'shiprocket', settings: {} },
@@ -1153,6 +1154,7 @@ describe('Shipping System 10 Edge Cases A-to-Z', () => {
         it('does not overwrite newer webhook delivered status when carrier polling returns older in_transit status', async () => {
             const initialPolledShipment = {
                 id: 'ship-race-1',
+                update: vi.fn().mockResolvedValue(true),
                 awb: 'AWB-RACE-1',
                 status: 'in_transit', // Status loaded before the carrier API call
                 provider: {

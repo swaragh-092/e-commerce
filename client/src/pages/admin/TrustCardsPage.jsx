@@ -4,7 +4,6 @@ import { Link, useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import { getCategoryTree } from '../../services/categoryService';
 import { getApiErrorMessage } from '../../utils/apiErrors';
-import { getProducts } from '../../services/productService';
 import { useSettings } from '../../hooks/useSettings';
 import { findAssignedPageTemplate, getProductTrustVisibility } from '../../utils/designerSections';
 
@@ -108,7 +107,7 @@ function Assignment({ scope, id, cards, onSaved, report }) {
                 helperText={value.links.length === 1 ? 'A product with one category automatically uses its defaults.'
                     : !value.primaryCategoryId ? 'Only product overrides appear until a primary category is selected.' : undefined}
                 onChange={event => setValue({ ...value, primaryCategoryId: event.target.value })}>
-                <MenuItem value="">Needs review</MenuItem>
+                <MenuItem value="">{value.links.length ? 'No primary category selected' : 'No category assigned'}</MenuItem>
                 {value.links.map(link => <MenuItem key={link.id} value={link.id}>{link.name}</MenuItem>)}
             </TextField>
             <Box sx={{ p: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}>
@@ -149,16 +148,15 @@ export default function TrustCardsPage() {
     const [params, setParams] = useSearchParams();
     const [cards, setCards] = useState([]);
     const [libraryStatus, setLibraryStatus] = useState('loading');
-    const [reviewStatus, setReviewStatus] = useState('loading');
-    const [searchStatus, setSearchStatus] = useState('idle');
-    const [productTotal, setProductTotal] = useState(0);
-    const [productPage, setProductPage] = useState(1);
-    const [submittedSearch, setSubmittedSearch] = useState('');
+    const [searchStatus, setSearchStatus] = useState('loading');
     const [categories, setCategories] = useState([]);
-    const [review, setReview] = useState([]);
-    const [offset, setOffset] = useState(0);
     const [products, setProducts] = useState([]);
+    const [hasNext, setHasNext] = useState(false);
+    const [page, setPage] = useState(0);
     const [search, setSearch] = useState('');
+    const [publication, setPublication] = useState('all');
+    const [categoryFilter, setCategoryFilter] = useState('all');
+    const [revision, setRevision] = useState(0);
     const [draft, setDraft] = useState(null);
     const [linkError, setLinkError] = useState('');
     const openDraft = (card) => {
@@ -189,36 +187,25 @@ export default function TrustCardsPage() {
         getCategoryTree().then(data => setCategories(flatten(data.data || []))).catch(report);
     }, [loadLibrary, report]);
 
-    const loadReview = useCallback(async (isCurrent = () => true) => {
-        setReviewStatus('loading');
-        try {
-            const rows = await read('/review', { offset });
-            if (isCurrent()) { setReview(rows); setReviewStatus('ready'); }
-        } catch {
-            if (isCurrent()) setReviewStatus('error');
-        }
-    }, [offset]);
-
     useEffect(() => {
-        let live = true;
-        void loadReview(() => live);
-        return () => { live = false; };
-    }, [loadReview]);
-
-    const searchProducts = async (term, page = 1) => {
-        setSubmittedSearch(term);
+        if (tab !== 'products') return;
+        let current = true;
         setSearchStatus('loading');
-        try {
-            const data = await getProducts({ search: term, page, limit: 25 });
-            const rows = Array.isArray(data.data) ? data.data : data.data?.products || [];
-            setProducts(current => page === 1 ? rows : [...current, ...rows]);
-            setProductTotal(Number(data.meta?.total ?? rows.length));
-            setProductPage(page);
-            setSearchStatus('ready');
-        } catch {
-            setSearchStatus('error');
-        }
-    };
+        const timer = setTimeout(async () => {
+            try {
+                const data = await read('/products', {
+                    search: search.trim(), status: publication, category: categoryFilter, offset: page * 25,
+                });
+                if (!current) return;
+                setProducts(data.products);
+                setHasNext(data.hasNext);
+                setSearchStatus('ready');
+            } catch {
+                if (current) setSearchStatus('error');
+            }
+        }, 250);
+        return () => { current = false; clearTimeout(timer); };
+    }, [tab, search, publication, categoryFilter, page, revision]);
 
     const saveCard = async (event) => {
         event.preventDefault();
@@ -337,39 +324,69 @@ export default function TrustCardsPage() {
         {tab === 'products' && <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
             <Stack spacing={2}>
                 <Typography variant="h6">Product overrides</Typography>
-                <Stack direction={{ xs: 'column', sm: 'row' }} component="form" spacing={1} onSubmit={event => {
-                    event.preventDefault();
-                    void searchProducts(search.trim());
-                }}>
-                    <TextField label="Search products" value={search} onChange={event => setSearch(event.target.value)} />
-                    <Button type="submit" disabled={searchStatus === 'loading'}>Search</Button>
+                {!product && <>
+                <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
+                    <TextField size="small" fullWidth label="Search by product name or SKU" value={search}
+                        inputProps={{ maxLength: 200 }}
+                        onChange={event => { setSearch(event.target.value); setPage(0); }} />
+                    <TextField select size="small" label="Product status" value={publication} sx={{ minWidth: 145 }}
+                        onChange={event => { setPublication(event.target.value); setPage(0); }}>
+                        <MenuItem value="all">All statuses</MenuItem>
+                        <MenuItem value="published">Published</MenuItem>
+                        <MenuItem value="draft">Draft</MenuItem>
+                        <MenuItem value="archived">Archived</MenuItem>
+                    </TextField>
+                    <TextField select size="small" label="Category status" value={categoryFilter} sx={{ minWidth: 185 }}
+                        onChange={event => { setCategoryFilter(event.target.value); setPage(0); }}>
+                        <MenuItem value="all">All categories</MenuItem>
+                        <MenuItem value="assigned">Has primary category</MenuItem>
+                        <MenuItem value="needs-primary">Needs primary category</MenuItem>
+                        <MenuItem value="uncategorized">No category assigned</MenuItem>
+                    </TextField>
                 </Stack>
                 {searchStatus === 'loading' && <Typography role="status">Searching products…</Typography>}
-                {searchStatus === 'error' && <Alert severity="error" action={<Button onClick={() => searchProducts(submittedSearch)}>Retry</Button>}>Couldn’t load product results.</Alert>}
-                {searchStatus === 'ready' && <Typography role="status">{productTotal ? `Showing ${products.length} of ${productTotal} products` : 'No matching products.'}</Typography>}
-                {products.length > 0 && <Stack direction="row" useFlexGap flexWrap="wrap">
-                    {products.map(row => <Button key={row.id} component={Link} to={`?product=${row.id}`}>{row.name}</Button>)}
-                </Stack>}
-                {searchStatus === 'ready' && products.length < productTotal && <Box>
-                    <Button onClick={() => searchProducts(submittedSearch, productPage + 1)}>Load more products</Button>
-                </Box>}
-                <details>
-                <Typography component="summary" variant="subtitle1" sx={{ cursor: 'pointer', py: 1 }}>Needs primary category</Typography>
-                {reviewStatus === 'loading' && <Typography role="status">Loading products for review…</Typography>}
-                {reviewStatus === 'error' && <Alert severity="error" action={<Button onClick={() => loadReview()}>Retry</Button>}>Couldn’t load products for review.</Alert>}
-                {reviewStatus === 'ready' && review.length === 0 && <Typography variant="body2">No products to review.</Typography>}
-                {review.slice(0, 100).map(row => <Button key={row.id} component={Link} to={`?product=${row.id}`}>{row.name}</Button>)}
-                <Stack direction="row">
-                    <Button disabled={reviewStatus !== 'ready' || !offset} onClick={() => setOffset(offset - 100)}>Previous</Button>
-                    <Button disabled={reviewStatus !== 'ready' || review.length <= 100} onClick={() => setOffset(offset + 100)}>Next</Button>
-                </Stack>
-                </details>
+                {searchStatus === 'error' && <Alert severity="error" action={<Button onClick={() => setRevision(value => value + 1)}>Retry</Button>}>Couldn’t load products.</Alert>}
+                {searchStatus === 'ready' && (products.length ? (
+                    <Stack component="ul" divider={<Divider />} sx={{ listStyle: 'none', m: 0, p: 0, border: 1, borderColor: 'divider', borderRadius: 1 }}>
+                        {products.map(row => (
+                            <Stack key={row.id} component="li" direction={{ xs: 'column', sm: 'row' }}
+                                alignItems={{ sm: 'center' }} justifyContent="space-between" spacing={1} sx={{ px: 2, py: 1.25 }}>
+                                <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                                    <Typography fontWeight={600}>{row.name}</Typography>
+                                    <Typography variant="body2" color="text.secondary">
+                                        {[row.sku, { published: 'Published', draft: 'Draft', archived: 'Archived' }[row.status],
+                                            row.primary_category || (row.category_state === 'uncategorized'
+                                                ? 'No category assigned' : 'Needs primary category')].filter(Boolean).join(' · ')}
+                                    </Typography>
+                                </Box>
+                                <Button size="small" component={Link} to={row.category_state === 'uncategorized'
+                                    ? `/admin/products/${row.id}/edit` : `?product=${row.id}`}
+                                    aria-label={`${row.category_state === 'uncategorized' ? 'Assign category for' : 'Manage trust cards for'} ${row.name}`}
+                                    sx={{ flexShrink: 0, alignSelf: { xs: 'flex-start', sm: 'center' } }}>
+                                    {row.category_state === 'uncategorized' ? 'Assign category' : 'Manage cards'}
+                                </Button>
+                                {row.category_state === 'uncategorized' && (
+                                    <Button size="small" component={Link} to={`?product=${row.id}`}>Manage cards</Button>
+                                )}
+                            </Stack>
+                        ))}
+                    </Stack>
+                ) : <Typography role="status" color="text.secondary">No matching products.</Typography>)}
+                {searchStatus === 'ready' && (page > 0 || hasNext) && (
+                    <Stack direction="row" spacing={1} alignItems="center">
+                        <Button disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+                        <Typography variant="body2">Page {page + 1}</Typography>
+                        <Button disabled={!hasNext} onClick={() => setPage(page + 1)}>Next</Button>
+                    </Stack>
+                )}
+                </>}
                 {product && <>
+                    <Button component={Link} to="?view=products" sx={{ alignSelf: 'flex-start' }}>Back to products</Button>
                     <Button component={Link} to={`/admin/products/${product}/edit`}>Open product editor</Button>
                     <Assignment key={product} scope="product" id={product} cards={cards} report={report}
-                        onSaved={async () => {
+                        onSaved={() => {
                             void loadLibrary();
-                            void loadReview();
+                            setRevision(value => value + 1);
                             setMessage({ severity: 'success', text: 'Product assignments saved.' });
                         }} />
                 </>}

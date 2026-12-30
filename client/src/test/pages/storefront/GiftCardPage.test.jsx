@@ -2,12 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import GiftCardPage from '../../../pages/storefront/GiftCardPage';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), open: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), open: vi.fn(), cashfree: vi.fn() }));
 vi.mock('../../../hooks/useAuth', () => ({ useAuth: () => mocks.auth }));
 vi.mock('../../../hooks/useSettings', () => ({ useSettings: () => ({ settings: { general: { storeName: 'My Shop' } } }) }));
 vi.mock('../../../services/api', () => ({ default: { get: mocks.get, post: mocks.post } }));
 vi.mock('../../../utils/loadPaymentScript', () => ({
-    default: async () => class Razorpay {
+    default: async (_, name) => name === 'Cashfree' ? () => ({ checkout: mocks.cashfree }) : class Razorpay {
         constructor(options) { mocks.checkout = options; }
         open = mocks.open;
     },
@@ -55,6 +55,49 @@ describe('GiftCardPage', () => {
         await waitFor(() => expect(mocks.open).toHaveBeenCalledOnce());
         expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', expect.objectContaining({
             amount: 850, expectedValidityDays: 365, recipientEmail: 'recipient@example.org',
+        }), { skipAuthRefresh: true });
+    });
+
+    it('collects a Cashfree phone number and opens the configured session', async () => {
+        mocks.auth = { isAuthenticated: true, user: shopper };
+        mocks.get.mockResolvedValue(response({ ...active, providers: ['cashfree'] }));
+        mocks.post.mockImplementation(async url => response(url === '/gift-cards/purchases'
+            ? { ...access, provider: 'cashfree', paymentSessionId: 'test-session', mode: 'sandbox', amount: 50000 }
+            : { payment: 'pending' }));
+        mocks.cashfree.mockResolvedValue({});
+        render(<GiftCardPage />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Continue to delivery' }));
+        change(/Recipient email/, 'friend@example.org');
+        click('Review gift');
+        expect(screen.getByRole('button', { name: 'Pay ₹500' })).toBeDisabled();
+        change(/Buyer mobile number/, '9876543210');
+        click('Pay ₹500');
+        await waitFor(() => expect(mocks.cashfree).toHaveBeenCalledWith({
+            paymentSessionId: 'test-session', redirectTarget: '_modal',
+        }));
+        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', expect.objectContaining({
+            provider: 'cashfree', buyerPhone: '9876543210',
+        }), { skipAuthRefresh: true });
+        expect(mocks.open).not.toHaveBeenCalled();
+    });
+
+    it('applies a gift-card promo to the payment while showing the full value', async () => {
+        mocks.auth = { isAuthenticated: true, user: shopper };
+        mocks.get.mockResolvedValue(response(active));
+        mocks.post.mockImplementation(async url => response(url.endsWith('/promo-quote')
+            ? { value: 50000, paidAmount: 45000 }
+            : { ...access, amount: 45000, value: 50000 }));
+        render(<GiftCardPage />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Continue to delivery' }));
+        change(/Recipient email/, 'friend@example.org');
+        click('Review gift');
+        change('Gift card promo code', 'gift10');
+        click('Apply');
+        expect(await screen.findByText('Gift card value ₹500.00')).toBeVisible();
+        click('Pay ₹450.00');
+        await waitFor(() => expect(mocks.open).toHaveBeenCalledOnce());
+        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', expect.objectContaining({
+            amount: 500, expectedPaidAmount: 45000, promoCode: 'GIFT10',
         }), { skipAuthRefresh: true });
     });
 
@@ -222,8 +265,30 @@ describe('GiftCardPage', () => {
         expect(mocks.checkout).toMatchObject({ currency: 'INR', amount: 85000, order_id: 'order_1' });
         await act(async () => mocks.checkout.handler({ razorpay_payment_id: 'pay_123' }));
         expect(mocks.post).toHaveBeenCalledWith('/gift-cards/verify', { ...access, paymentId: 'pay_123' }, { skipAuthRefresh: true });
-        expect(screen.getByText('Gift card email sent.')).toBeVisible();
+        expect(screen.getByText('Email sent.')).toBeVisible();
         expect(screen.queryByRole('button', { name: /Resume|Buy another/ })).toBeNull();
+    });
+
+    it('automatically shows email sent after a temporary delivery status error', async () => {
+        vi.useFakeTimers();
+        try {
+            sessionStorage.setItem('digitalGiftCardPurchase', JSON.stringify(access));
+            mocks.get.mockResolvedValue(response(active));
+            mocks.post.mockResolvedValueOnce(response({ payment: 'confirmed', delivery: 'pending' }))
+                .mockRejectedValueOnce({ response: { status: 503 } })
+                .mockResolvedValueOnce(response({ payment: 'confirmed', delivery: 'sent', recipientSent: true }));
+            render(<GiftCardPage />);
+            await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+            expect(screen.getByText('Sending gift card…')).toBeVisible();
+            await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+            expect(screen.getByText('Sending gift card…')).toBeVisible();
+            await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+            expect(screen.getByText('Email sent.')).toBeVisible();
+            await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
+            expect(mocks.post).toHaveBeenCalledTimes(3);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('switches to the buyer receipt and reloads balance availability in an already open tab', async () => {

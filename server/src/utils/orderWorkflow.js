@@ -204,7 +204,7 @@ const canCloseOrder = ({ order, payment, orderShippingStatus }) => {
     // A COD order returned to origin (RTO) never had payment collected and no refund is required.
     // It is both physically and financially terminal and should be eligible to close.
     if (paymentProvider === 'cod' && shippingStatus === 'rto') {
-        return true;
+        return ['pending_cod', 'refunded'].includes(normalizedPaymentStatus);
     }
 
     // A prepaid parcel returned to origin still represents money owed to the
