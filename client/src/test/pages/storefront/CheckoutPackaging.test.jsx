@@ -9,19 +9,40 @@ import CheckoutPage from '../../../pages/storefront/CheckoutPage';
 
 vi.mock('../../../components/common/PageSEO', () => ({ default: () => null }));
 vi.mock('../../../services/api', () => ({ default: { post: async () => ({ data: { data: {} } }), get: async () => ({ data: { data: {} } }) } }));
-vi.mock('../../../hooks/useShippingQuote', () => ({
-  useShippingQuote: () => ({ error: { response: { status: 400, data: { error: {
-    code: 'MISSING_PRODUCT_MEASUREMENTS', message: 'Internal error', details: { cartItemIds: ['blocked', 'stale'] },
-  } } } } }),
-}));
+const { useShippingQuote } = vi.hoisted(() => ({ useShippingQuote: vi.fn() }));
+vi.mock('../../../hooks/useShippingQuote', () => ({ useShippingQuote }));
 
 it('names only blocked items still in the cart and offers a way back', async () => {
+  useShippingQuote.mockReturnValue({ error: { response: { status: 400, data: { error: {
+    code: 'MISSING_PRODUCT_MEASUREMENTS', message: 'Internal error', details: { cartItemIds: ['blocked', 'stale'] },
+  } } } } });
+  renderCheckout();
+  const warning = screen.getByText(/We can’t ship the following/);
+  expect(warning.textContent).toContain('blocked product');
+  expect(warning.textContent).not.toMatch(/ok product|stale|Internal error/);
+  fireEvent.click(screen.getByRole('button', { name: 'Review cart' }));
+  await screen.findByText('Cart opened');
+});
+
+it('warns about an unserviceable zero-cost quote and blocks the order', () => {
+  useShippingQuote.mockReturnValue({ quote: {
+    quoteId: 'unavailable-quote', serviceable: false, shippingCost: 0, codAvailable: false,
+    message: 'Delivery is unavailable for this address.',
+  } });
+  renderCheckout();
+  expect(screen.getByText('Delivery is unavailable for this address.')).toBeInTheDocument();
+  expect(screen.queryByText(/^free$/i)).not.toBeInTheDocument();
+  const placeOrder = screen.queryByRole('button', { name: /place order/i });
+  if (placeOrder) expect(placeOrder).toBeDisabled();
+});
+
+function renderCheckout() {
   const cart = { items: ['blocked', 'ok'].map(id => ({
     id, quantity: 1, product: { id, name: id + ' product', price: 100, requiresShipping: true },
   })) };
   const settings = {
-    features: { checkout: true, guestCheckout: true, cart: true, payments: true, pricing: true },
-    visibility: { storefront: { cart: true, checkout: true, payments: true, pricing: true } },
+    features: { checkout: true, guestCheckout: true, cart: true, payments: true, pricing: true, shipping: true },
+    visibility: { storefront: { cart: true, checkout: true, payments: true, pricing: true, shipping: true } },
     settings: { general: { currency: 'INR' }, payments: {} },
   };
   render(
@@ -40,9 +61,4 @@ it('names only blocked items still in the cart and offers a way back', async () 
       </SettingsContext.Provider>
     </MemoryRouter>
   );
-  const warning = screen.getByText(/We can’t ship the following/);
-  expect(warning.textContent).toContain('blocked product');
-  expect(warning.textContent).not.toMatch(/ok product|stale|Internal error/);
-  fireEvent.click(screen.getByRole('button', { name: 'Review cart' }));
-  await screen.findByText('Cart opened');
-});
+}
