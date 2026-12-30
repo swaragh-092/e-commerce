@@ -1,12 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '../../../context/AuthContext';
 import { CartContext } from '../../../context/CartContext';
 import { SettingsContext } from '../../../context/ThemeContext';
 import ProductDetailPage from '../../../pages/storefront/ProductDetailPage';
 import { getProduct } from '../../../services/productService';
+import api from '../../../services/api';
 
 vi.mock('../../../services/productService', async (importOriginal) => ({
   ...await importOriginal(),
@@ -14,6 +15,11 @@ vi.mock('../../../services/productService', async (importOriginal) => ({
   getRelatedProducts: vi.fn().mockResolvedValue({ data: [] }),
   trackProductView: vi.fn(),
 }));
+
+vi.mock('../../../services/api', () => ({ default: { get: vi.fn() } }));
+beforeEach(() => {
+  api.get.mockReset().mockResolvedValue({ data: { data: [] } });
+});
 
 function renderProductPage(slug, settings = {}, features = {}) {
   render(
@@ -30,6 +36,48 @@ function renderProductPage(slug, settings = {}, features = {}) {
     </MemoryRouter>,
   );
 }
+
+describe('product trust cards', () => {
+  beforeEach(() => {
+    getProduct.mockResolvedValue({ data: { id: 'item-id', slug: 'shirt', name: 'Shirt', type: 'simple', quantity: 2 } });
+    api.get.mockResolvedValue({ data: { data: [{ id: 'support', title: 'Customer support', details: 'Call us.' }] } });
+  });
+
+  it.each([
+    ['catalogue', {}],
+    ['composed', { storefrontDesign: { document: {
+      schemaVersion: 1, routes: { product: 'profile' }, templates: { profile: { route: 'product', blocks: [
+        { id: 'summary', type: 'product-summary' }, { id: 'purchase', type: 'product-purchase' },
+      ] } },
+    } } }],
+    ['React theme', { storefrontDesign: { reactTheme: 'aster-vale' } }],
+  ])('renders one set of assigned policies without cart or COD in the %s layout', async (_, settings) => {
+    renderProductPage('shirt', settings, { enquiry: true });
+    const card = await screen.findByRole('button', { name: 'Customer support' });
+    expect(api.get).toHaveBeenCalledWith('/trust-cards/product/item-id', expect.any(Object));
+    expect(screen.getByRole('button', { name: 'Enquire Now' }).compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('Check COD availability')).toBeNull();
+  });
+
+  it('shows the actual cards in read-only Store Designer preview without a COD action', async () => {
+    renderProductPage('shirt?previewMode=1', {}, { cart: true, shipping: true });
+    const policies = await screen.findByRole('region', { name: 'Product policies' });
+    expect(policies).toHaveAttribute('data-store-section', 'prod-trust');
+    expect(policies).toHaveTextContent('Customer support');
+    expect(screen.queryByText('Check COD availability')).toBeNull();
+  });
+
+  it.each([
+    { showTrustBadges: false },
+    { sections: [{ type: 'value-props', enabled: false }] },
+    { sections: [{ type: 'trust-badges', hideOnMobile: true }] },
+  ])('does not request cards when hidden by %j', async (productPage) => {
+    renderProductPage('shirt', { productPage }, { cart: true, shipping: true });
+    expect(await screen.findByRole('heading', { name: 'Shirt' })).toBeVisible();
+    expect(api.get).not.toHaveBeenCalledWith('/trust-cards/product/item-id', expect.anything());
+    expect(screen.queryByRole('region', { name: 'Product policies' })).toBeNull();
+  });
+});
 
 describe('product profile details', () => {
   it('shows the price before the editorial options and updates the summary when a size changes', async () => {

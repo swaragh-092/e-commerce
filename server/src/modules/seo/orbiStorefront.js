@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const { existsSync } = require('node:fs');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { Op } = require('sequelize');
@@ -14,7 +15,6 @@ const { success, error } = require('../../utils/response');
 const logger = require('../../utils/logger');
 const AppError = require('../../utils/AppError');
 const seo = require('./seo.service');
-const { pages, siteName, pagePath, resolve, resolveApprovedCopy } = require('../../../../demo-orbis-seeds-v1-html/js/seo-routes');
 
 const directory = path.resolve(__dirname, '../../../../demo-orbis-seeds-v1-html');
 const mount = '/demo-orbis-seeds-v1-html';
@@ -22,9 +22,6 @@ const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[char]);
 const flatten = (tree) => tree.flatMap((node) => [node, ...flatten(node.children)]);
-const categoryPath = (category) => category.children.length
-  ? pagePath('product.html', { cat: category.slug })
-  : pagePath('products.html', { category: category.slug });
 
 function configuredUrl(value) {
   const url = new URL(value);
@@ -36,6 +33,15 @@ function configuredUrl(value) {
 
 function mountOrbiStorefront(app) {
   if (!process.env.ORBI_STOREFRONT_URL) return;
+  const routesFile = path.join(directory, 'js/seo-routes.js');
+  if (!existsSync(routesFile)) {
+    logger.warn('Orbi HTML storefront files are missing. Skipping the optional HTML storefront.');
+    return;
+  }
+  const { pages, siteName, pagePath, resolve, resolveApprovedCopy } = require(routesFile);
+  const categoryPath = (category) => category.children.length
+    ? pagePath('product.html', { cat: category.slug })
+    : pagePath('products.html', { category: category.slug });
   const publicUrl = configuredUrl(process.env.ORBI_STOREFRONT_URL.replace(/\/*$/, '/'));
   const apiOrigin = process.env.ORBI_API_ORIGIN ? configuredUrl(process.env.ORBI_API_ORIGIN).origin : publicUrl.origin;
   const absolute = (relative) => new URL(relative, publicUrl).href;

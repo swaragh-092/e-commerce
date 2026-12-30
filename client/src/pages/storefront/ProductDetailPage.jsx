@@ -49,7 +49,7 @@ import { getApiErrorMessage } from '../../utils/apiErrors';
 import { getStoreName } from '../../utils/store';
 import RecentlyViewedSection, { trackRecentlyViewed } from '../../components/storefront/sections/RecentlyViewedSection';
 import SectionRenderer from '../../components/storefront/sections/SectionRenderer';
-import { getPageSections } from '../../utils/designerSections';
+import { getPageSections, getProductTrustVisibility } from '../../utils/designerSections';
 import { buildBreadcrumbJsonLd, buildProductJsonLd } from '../../utils/seo/buildStructuredData';
 import { parseSchemaOverride } from '../../utils/seo/schemaOverride';
 import { useStorefrontSeo } from '../../components/common/SeoContext';
@@ -113,6 +113,7 @@ const ProductDetailPage = () => {
 
     const designerPreview = isReadOnlyStorefrontPreview || new URLSearchParams(location.search).get('previewMode') === '1';
     const badgeChipStyle = useComponentStyles('badgeChip');
+    const trustCardStyle = useComponentStyles('trustCard');
     const badgeChipProps = useMemo(() => getBadgeChipProps(badgeChipStyle), [badgeChipStyle]);
     const themedChipProps = (overrides = {}) => ({
         ...badgeChipProps,
@@ -145,10 +146,9 @@ const ProductDetailPage = () => {
     const layoutGrid = productColumns(productTemplateLayout, isDesktop && !isComposedProduct
         && !orderedDetails && pp.showStickyAddToCart !== false && (cartEnabled || enquiryEnabled));
     const showStickyPurchasePanel = Boolean(layoutGrid.panel);
-    const trustSection = productSections.find((section) => section.type === 'value-props');
-    const showProductTrustBadges = pp.showTrustBadges !== false && trustSection?.enabled !== false
-        && !(isDesktop ? trustSection?.hideOnDesktop : trustSection?.hideOnMobile);
-    const trustFirst = !isComposedProduct && productTemplateLayout === 'trust-heavy';
+    const trustVisibility = getProductTrustVisibility(pp);
+    const showProductTrustBadges = isDesktop ? trustVisibility.desktop : trustVisibility.mobile;
+    const trustFirst = productTemplateLayout === 'trust-heavy';
     const relatedSection = productSections.find((section) => section.type === 'product-row' && !section.pageProductRow);
     const showProductRelated = pp.showRelatedProducts !== false && relatedSection?.enabled !== false
         && !(isDesktop ? relatedSection?.hideOnDesktop : relatedSection?.hideOnMobile);
@@ -393,9 +393,10 @@ const ProductDetailPage = () => {
         </Box>
     );
 
-    const purchaseTrustBadges = showProductTrustBadges && !designerPreview && (
+    const purchaseTrustBadges = showProductTrustBadges && (
         <ProductTrustCards key={product.id} productId={product.id} variantId={selectedVariant?.id} quantity={qty}
-            showCod={cartEnabled && shippingEnabled && !isDigitalDownload && product.requiresShipping !== false
+            cardStyle={trustCardStyle} previewSectionId={designerPreview ? trustVisibility.sectionId : undefined}
+            showCod={!designerPreview && cartEnabled && shippingEnabled && !isDigitalDownload && product.requiresShipping !== false
                 && ![false, 'false'].includes(settings?.payments?.codEnabled)} />
     );
 

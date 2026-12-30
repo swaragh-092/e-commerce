@@ -3,9 +3,26 @@ import { MemoryRouter } from 'react-router-dom';
 import { vi, it, expect } from 'vitest';
 import Page from '../../../pages/admin/TrustCardsPage';
 import api from '../../../services/api';
+import { SettingsContext } from '../../../context/ThemeContext';
 vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), put: vi.fn() } }));
 vi.mock('../../../services/categoryService', () => ({ getCategoryTree: async () => ({ data: [] }) }));
 vi.mock('../../../services/productService', () => ({ getProducts: async () => ({ data: [] }) }));
+it('links to the saved product and explains when its assigned template hides cards', async () => {
+    const productPage = { alternateTemplates: [
+        { productSlugs: ['shirt'], settings: { sections: [{ type: 'value-props', hideOnMobile: true }] } },
+    ] };
+    api.get.mockImplementation(path => Promise.resolve({ data: { data: path.endsWith('/assignment/1') ? {
+        product: { name: 'Summer shirt', slug: 'shirt', status: 'published', isEnabled: true },
+        links: [{ id: 'c', name: 'Summer', is_primary: true }], overrides: [],
+        defaults: [{ category_id: 'c', policy_group: 'returns', title: '14-day returns' }],
+    } : [] } }));
+    render(<MemoryRouter initialEntries={['/admin/trust-cards?product=1']}>
+        <SettingsContext.Provider value={{ settings: { productPage } }}><Page /></SettingsContext.Provider>
+    </MemoryRouter>);
+    expect(await screen.findByRole('link', { name: 'View on storefront' })).toHaveAttribute('href', expect.stringMatching(/\/products\/shirt$/));
+    expect(screen.getByText(/hides trust cards on mobile/)).toBeVisible();
+    expect(screen.getByText('14-day returns · Inherited')).toBeVisible();
+});
 it('shows loading until the library request resolves', async () => {
     let finish;
     api.get.mockImplementation(path => path.endsWith('/library')

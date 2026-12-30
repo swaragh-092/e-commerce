@@ -5,6 +5,8 @@ import api from '../../services/api';
 import { getCategoryTree } from '../../services/categoryService';
 import { getApiErrorMessage } from '../../utils/apiErrors';
 import { getProducts } from '../../services/productService';
+import { useSettings } from '../../hooks/useSettings';
+import { findAssignedPageTemplate, getProductTrustVisibility } from '../../utils/designerSections';
 
 const base = '/trust-cards';
 const linkHint = 'Optional. Enter a full URL starting with https:// or http://.';
@@ -23,6 +25,27 @@ const flatten = (categories, depth = 0) => categories.flatMap(category => [
     { ...category, label: `${'– '.repeat(depth)}${category.name}` },
     ...flatten(category.children || [], depth + 1),
 ]);
+
+function ProductVisibility({ product, storefrontEnabled }) {
+    const { settings } = useSettings();
+    const template = findAssignedPageTemplate(settings, 'product', product.slug);
+    const { desktop, mobile } = getProductTrustVisibility(template?.settings || settings?.productPage);
+    const published = product.status === 'published' && product.isEnabled;
+    const storefront = (import.meta.env.VITE_APP_URL || window.location.origin).replace(/\/+$/, '');
+    return <>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} flexWrap="wrap">
+            <Typography fontWeight={600}>{product.name}</Typography>
+            {published && <Button href={`${storefront}/products/${encodeURIComponent(product.slug)}`}
+                target="_blank" rel="noopener noreferrer">View on storefront</Button>}
+        </Stack>
+        {!published && <Alert severity="info">Shoppers can see this product’s cards once it is published and enabled.</Alert>}
+        {storefrontEnabled === false ? <Alert severity="warning">Trust cards are disabled on the storefront server.</Alert>
+            : (!desktop || !mobile) && <Alert severity="warning">
+                This product template hides trust cards on {!desktop && !mobile ? 'all devices' : desktop ? 'mobile' : 'desktop'}.
+                {' '}Check “Show trust badges” and the section visibility in Store Designer.
+            </Alert>}
+    </>;
+}
 
 function Assignment({ scope, id, cards, onSaved, report }) {
     const [value, setValue] = useState(null);
@@ -79,7 +102,11 @@ function Assignment({ scope, id, cards, onSaved, report }) {
                     .map(card => <MenuItem key={card.id} value={card.id}>{card.title}</MenuItem>)}
             </TextField>
         </> : <>
+            {value.product && <ProductVisibility product={value.product} storefrontEnabled={value.storefrontEnabled} />}
             <TextField select id="trust-primary-category" label="Primary category" value={value.primaryCategoryId}
+                disabled={value.links.length === 1}
+                helperText={value.links.length === 1 ? 'A product with one category automatically uses its defaults.'
+                    : !value.primaryCategoryId ? 'Only product overrides appear until a primary category is selected.' : undefined}
                 onChange={event => setValue({ ...value, primaryCategoryId: event.target.value })}>
                 <MenuItem value="">Needs review</MenuItem>
                 {value.links.map(link => <MenuItem key={link.id} value={link.id}>{link.name}</MenuItem>)}
@@ -232,7 +259,7 @@ export default function TrustCardsPage() {
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} gap={2}>
             <Box>
                 <Typography variant="h4" component="h1">Trust cards</Typography>
-                <Typography color="text.secondary">Manage the policy cards shoppers see on product pages.</Typography>
+                <Typography color="text.secondary">Assign active cards to a product or its primary category to show them on the product page.</Typography>
             </Box>
             {tab === 'library' && <Button variant="contained" onClick={() => openDraft({ ...newCard })}>Create card</Button>}
         </Stack>
@@ -254,7 +281,7 @@ export default function TrustCardsPage() {
                 <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }} gap={1.5} sx={{ p: 2 }}>
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>{card.title}</Typography>
-                        <Typography variant="body2" color="text.secondary">{card.policy_group} · {card.usage} assignments</Typography>
+                        <Typography variant="body2" color="text.secondary">{card.policy_group} · {card.usage} {Number(card.usage) === 1 ? 'assignment' : 'assignments'}</Typography>
                     </Box>
                     <Chip size="small" label={card.active ? 'Active' : 'Archived'} color={card.active ? 'success' : 'default'} variant="outlined" />
                     <Button onClick={() => openDraft(card)} aria-label={`Edit ${card.title}`}>Edit</Button>
@@ -301,7 +328,10 @@ export default function TrustCardsPage() {
                     {categories.map(row => <MenuItem key={row.id} value={row.id}>{row.label}</MenuItem>)}
                 </TextField>
                 {category && <Assignment key={category} scope="category" id={category} cards={cards} report={report}
-                    onSaved={() => setMessage({ severity: 'success', text: 'Category assignments saved.' })} />}
+                    onSaved={() => {
+                        void loadLibrary();
+                        setMessage({ severity: 'success', text: 'Category assignments saved.' });
+                    }} />}
             </Stack>
         </Paper>}
         {tab === 'products' && <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
@@ -338,6 +368,7 @@ export default function TrustCardsPage() {
                     <Button component={Link} to={`/admin/products/${product}/edit`}>Open product editor</Button>
                     <Assignment key={product} scope="product" id={product} cards={cards} report={report}
                         onSaved={async () => {
+                            void loadLibrary();
                             void loadReview();
                             setMessage({ severity: 'success', text: 'Product assignments saved.' });
                         }} />
