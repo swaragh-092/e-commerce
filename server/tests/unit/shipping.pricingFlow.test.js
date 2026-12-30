@@ -286,7 +286,7 @@ describe('Customer delivery policies through quote creation and order validation
         settings['shipping.missingRateFee'] = 55;
         carrier.mockResolvedValue({ serviceable: true, codAvailable: true, rate: null });
         const quote = await ShippingService.createQuote('user-1', payload);
-        expect(quote).toMatchObject({ serviceable: true, shippingCost: 55, pricingSource: 'merchant_fallback' });
+        expect(quote).toMatchObject({ serviceable: true, shippingCost: 55, pricingSource: 'merchant_fallback', message: 'Delivery available' });
         expect(quote.parcelPlan[0].carrierRate).toBeNull();
         expect(await ShippingService.validateQuoteForOrder('user-1', { ...payload, shippingQuoteId: quote.quoteId })).toMatchObject({ shippingCost: 55 });
     });
