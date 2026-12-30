@@ -71,6 +71,34 @@ describe('Customer delivery policies through quote creation and order validation
         expect(require('../../src/modules/shipping/checkoutPackagingError')(error).details).toBeNull();
     });
 
+    it('isolates one unmeasured line in a ten-unit COD cart with separate apparel', async () => {
+        const line = (id, price, weightGrams, lengthCm, breadthCm, heightCm, packingMode, quantity = 1) => ({
+            id, productId: id, quantity,
+            product: { id, name: id, price, weightGrams, lengthCm, breadthCm, heightCm, packingMode, requiresShipping: true },
+        });
+        const items = [
+            line('standard', 50, 500, 10, 5, 5, 'standard'),
+            line('shirt', 500, 300, 10, 10, 5, 'separate'),
+            line('unmeasured', 47, null, null, null, null, 'standard'),
+            ...[1299, 1299, 1499, 699, 899, 699].map((price, index) =>
+                line('polo-' + index, price, 500, 15, 10, 10, 'separate', index === 0 ? 2 : 1)),
+        ];
+        expect(items.reduce((sum, item) => sum + item.quantity * item.product.price, 0)).toBe(8290);
+        const cart = { items };
+        vi.spyOn(Cart, 'findOne').mockResolvedValue(cart);
+        const request = { ...payload, paymentMethod: 'cod', buyNowItem: undefined };
+        await expect(ShippingService.createQuote('user-1', request)).rejects.toMatchObject({
+            code: 'MISSING_PRODUCT_MEASUREMENTS',
+            details: { invalidLines: [{ cartItemId: 'unmeasured', fields: ['weightGrams', 'dimensions'] }] },
+        });
+        expect(carrier).not.toHaveBeenCalled();
+        expect(savedQuote).toBeNull();
+        cart.items = items.filter(item => item.id !== 'unmeasured');
+        const quote = await ShippingService.createQuote('user-1', request);
+        expect(quote.serviceable).toBe(true);
+        expect(quote.parcelPlan).toHaveLength(9);
+    });
+
     beforeEach(() => {
         savedQuote = null;
         rules = [flatRule];
