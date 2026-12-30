@@ -464,11 +464,12 @@ async function deliverOne() {
             const expiry = record.expires_at
                 ? 'Valid until ' + record.expires_at.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST.'
                 : 'This card has no expiry.';
+            const { storeName } = recipient ? await require('../settings/settings.service').getByGroup('general') : {};
             await email.send({
                 to: recipient ? record.recipient_email : record.buyer_email,
                 subject: recipient ? 'Your digital gift card' : 'Digital gift card purchase confirmed',
                 ...recipient
-                    ? await require('./giftCardEmail')({ record, code: decrypt(record.code_cipher), value, expiry, baseUrl })
+                    ? await require('./giftCardEmail')({ record, code: decrypt(record.code_cipher), value, expiry, baseUrl, storeName })
                     : { text: 'Your gift card purchase of ' + value + ' has been confirmed. Track delivery or correct the recipient email: ' + statusLink },
                 sensitive: true,
                 messageId: '<' + messageId + '>',

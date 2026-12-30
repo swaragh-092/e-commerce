@@ -2,8 +2,8 @@ FROM clamav/clamav:1.4 AS clamav-signatures
 
 FROM node:20-alpine AS base
 WORKDIR /app/server
-# sharp (libvips) needs libc6-compat on Alpine
-RUN apk add --no-cache libc6-compat ffmpeg
+# sharp needs libc6-compat and fonts for rendering gift card emails.
+RUN apk add --no-cache libc6-compat ffmpeg font-dejavu
 COPY server/package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 

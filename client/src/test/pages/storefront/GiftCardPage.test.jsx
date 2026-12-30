@@ -81,24 +81,29 @@ describe('GiftCardPage', () => {
         expect(mocks.open).not.toHaveBeenCalled();
     });
 
-    it('applies a gift-card promo to the payment while showing the full value', async () => {
+    it('reviews and pays the selected gift card amount without asking for a promo code', async () => {
         mocks.auth = { isAuthenticated: true, user: shopper };
         mocks.get.mockResolvedValue(response(active));
-        mocks.post.mockImplementation(async url => response(url.endsWith('/promo-quote')
-            ? { value: 50000, paidAmount: 45000 }
-            : { ...access, amount: 45000, value: 50000 }));
+        mocks.post.mockResolvedValue(response({ ...access, amount: 200000, value: 200000 }));
         render(<GiftCardPage />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Continue to delivery' }));
+        fireEvent.click(await screen.findByRole('button', { name: '₹2,000' }));
+        click('Continue to delivery');
         change(/Recipient email/, 'friend@example.org');
         click('Review gift');
-        change('Gift card promo code', 'gift10');
-        click('Apply');
-        expect(await screen.findByText('Gift card value ₹500.00')).toBeVisible();
-        click('Pay ₹450.00');
+        expect(screen.getByRole('heading', { name: 'Review your gift' })).toBeVisible();
+        expect(screen.queryByLabelText(/promo code/i)).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+        expect(screen.getByText('Total').parentElement).toHaveTextContent('₹2,000');
+        expect(mocks.post).not.toHaveBeenCalled();
+        click('Pay ₹2,000');
         await waitFor(() => expect(mocks.open).toHaveBeenCalledOnce());
-        expect(mocks.post).toHaveBeenCalledWith('/gift-cards/purchases', expect.objectContaining({
-            amount: 500, expectedPaidAmount: 45000, promoCode: 'GIFT10',
-        }), { skipAuthRefresh: true });
+        expect(mocks.post).toHaveBeenCalledOnce();
+        const [url, body] = mocks.post.mock.calls[0];
+        expect(url).toBe('/gift-cards/purchases');
+        expect(body.amount).toBe(2000);
+        expect(body).not.toHaveProperty('promoCode');
+        expect(body).not.toHaveProperty('expectedPaidAmount');
+        expect(mocks.checkout.amount).toBe(200000);
     });
 
     it('uses the signed-in buyer, saves the selected art and note and reviews a scheduled delivery', async () => {
