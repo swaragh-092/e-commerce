@@ -67,6 +67,12 @@ export const CartProvider = ({ children }) => {
     loading,
     error,
     fetchCart,
+    moveItems: async (action, ids) => {
+      const res = await cartService.moveItems(action, ids);
+      setCart(res.data.data);
+      setError('');
+      return res.data.data;
+    },
     addItem,
     updateItem,
     removeItem,

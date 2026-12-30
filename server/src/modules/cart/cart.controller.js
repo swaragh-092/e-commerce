@@ -73,7 +73,18 @@ const mergeGuestCart = async (req, res, next) => {
     } catch (err) { next(err); }
 };
 
+const savedItems = async (req, res, next) => {
+    try {
+        const { userId, sessionId } = getCartOwner(req);
+        const result = req.method === 'GET'
+            ? await CartService.getSaved(userId, sessionId)
+            : await CartService.moveItems(userId, sessionId, req.validated);
+        return success(res, result);
+    } catch (err) { next(err); }
+};
+
 module.exports = {
+    savedItems,
     getCart,
     addItem,
     updateItem,

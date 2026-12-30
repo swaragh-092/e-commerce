@@ -111,6 +111,7 @@ const ProductDetailPage = () => {
         handleBuyNow, handleAddToEnquiry,
     } = useProductPurchase(product);
 
+    const deliveryBlocked = (selectedVariant || product)?.deliveryBlocked;
     const designerPreview = isReadOnlyStorefrontPreview || new URLSearchParams(location.search).get('previewMode') === '1';
     const badgeChipStyle = useComponentStyles('badgeChip');
     const badgeChipProps = useMemo(() => getBadgeChipProps(badgeChipStyle), [badgeChipStyle]);
@@ -481,7 +482,7 @@ const ProductDetailPage = () => {
              {!isDigitalDownload && pp.showStockBadge !== false && (
                  <Chip
                      {...themedChipProps({
-                         label: stockAvailable ? 'In Stock' : 'Out of Stock',
+                         label: deliveryBlocked ? 'Temporarily unavailable' : stockAvailable ? 'In Stock' : 'Out of Stock',
                          color: stockAvailable ? 'success' : 'default',
                          sx: { fontWeight: 800 },
                      })}
@@ -631,7 +632,7 @@ const ProductDetailPage = () => {
                              onClick={handleAddToCart}
                              sx={purchaseButtonSx}
                          >
-                             {pendingAction === 'cart' ? 'Adding...' : stockAvailable ? addToCartLabel : isDigitalDownload ? 'Download unavailable' : 'Out of Stock'}
+                             {pendingAction === 'cart' ? 'Adding...' : deliveryBlocked ? 'Temporarily unavailable' : stockAvailable ? addToCartLabel : isDigitalDownload ? 'Download unavailable' : 'Out of Stock'}
                          </Button>
                          {showBuyNowButton && (
                              <StorefrontButton

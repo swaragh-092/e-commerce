@@ -1837,6 +1837,8 @@ const ProductEditPage = () => {
 
                 {formData.requiresShipping && (
                   <>
+                    {(!(Number(formData.weightGrams) > 0) || ['lengthCm', 'breadthCm', 'heightCm'].some(k => !(Number(formData[k]) > 0.5))) &&
+                      <Alert severity="warning" sx={{ mb: 2 }}>Enter a positive weight and three dimensions above 0.5 cm. Use Shipping health to apply verified measurements in bulk.</Alert>}
                     <FormControlLabel
                       control={
                         <Checkbox

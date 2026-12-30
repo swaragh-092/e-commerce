@@ -13,7 +13,15 @@ const calculate = async (req, res, next) => {
         const quote = await ShippingService.createQuote(userId, { ...req.validated, sessionId });
         return success(res, quote, 'Shipping calculated successfully');
     } catch (err) {
-        next(checkoutPackagingError(err, req.id));
+        const customerError = checkoutPackagingError(err, req.id);
+        if (customerError !== err || err.code === 'SHIPPING_UNAVAILABLE') {
+            const lines = err.details?.invalidLines || [];
+            void require('../audit/audit.service').log({
+                action: 'CREATE', entity: 'ShippingBlock', entityId: req.id || 'checkout',
+                changes: { code: err.code, products: lines.map(line => line.productId).filter(Boolean) },
+            });
+        }
+        next(customerError);
     }
 };
 

@@ -42,4 +42,12 @@ router.post('/shipping/rules', ...manageShipping, validate(ruleSchema), shipping
 router.patch('/shipping/rules/:id', ...manageShipping, validate(idParamSchema, 'params'), validate(ruleUpdateSchema), shippingController.updateRule);
 router.delete('/shipping/rules/:id', ...manageShipping, validate(idParamSchema, 'params'), shippingController.deleteRule);
 
+const health = require('./shippingHealth');
+const Joi = require('joi');
+router.get('/shipping/health', ...manageShipping, authorizePermissions(PERMISSIONS.PRODUCTS_READ),
+    validate(Joi.object({ offset: Joi.number().integer().min(0).default(0) }), 'query'), health.health);
+router.post('/shipping/health/apply', ...manageShipping, authorizePermissions(PERMISSIONS.PRODUCTS_UPDATE),
+    validate(health.applySchema), health.apply);
+router.get('/shipping/health/history', ...manageShipping, authorizePermissions(PERMISSIONS.ORDERS_READ), health.history);
+
 module.exports = router;

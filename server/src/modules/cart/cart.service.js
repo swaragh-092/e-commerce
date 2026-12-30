@@ -10,6 +10,7 @@ const {
     AttributeTemplate,
     AttributeValue,
 } = require('../index');
+const readiness = require('../shipping/readiness');
 const AppError = require('../../utils/AppError');
 const { isGuestSessionId } = require('../../utils/guestSession');
 const { imageMedia, variantImages, productImages } = require('../product/lineItemImages');
@@ -98,6 +99,12 @@ const fetchCartWithItems = async (cartId, transaction) => {
             })
         : [];
 
+    const boxes = await readiness.cartBoxes(items.map(i => i.product), transaction);
+    if (boxes) {
+        for (const item of items) {
+            item.deliveryBlocked = readiness.inspect(item.product, item.variant, boxes).length > 0;
+        }
+    }
     await attachProductImageText(items.flatMap(({ product, variant }) => variant ? [product, variant] : [product]), transaction);
     const stockProducts = items.map(({ product, variant }) => ({
         ...product,
@@ -137,9 +144,12 @@ const getCart = async (userId, sessionId) => {
     });
 };
 
-const addItem = async (userId, sessionId, payload) => {
-    return sequelize.transaction(async (t) => {
-        const cart = await getActiveCartByOwner(userId, sessionId, t);
+const addItem = async (userId, sessionId, payload) => sequelize.transaction(async t => {
+    const cart = await getActiveCartByOwner(userId, sessionId, t);
+    return addToCart(cart, payload, t);
+});
+
+const addToCart = async (cart, payload, t) => {
         // Lock the cart to prevent concurrent item additions from bypassing stock limits
         await Cart.findByPk(cart.id, { transaction: t, lock: Transaction.LOCK.UPDATE });
         const { productId, variantId, quantity = 1 } = payload;
@@ -150,9 +160,10 @@ const addItem = async (userId, sessionId, payload) => {
         }
 
         let availableStock;
+        let variant = null;
         if (variantId) {
             if (product.type !== 'variable') throw new AppError('VALIDATION_ERROR', 400, 'This product uses standalone stock. Add it without a variant.');
-            const variant = await ProductVariant.findOne({
+            variant = await ProductVariant.findOne({
                 where: { id: variantId, productId, isActive: true },
                 transaction: t,
                 lock: Transaction.LOCK.UPDATE,
@@ -170,6 +181,7 @@ const addItem = async (userId, sessionId, payload) => {
 
         const download = await findCheckoutAsset(product, variantId, t, { quantity });
         if (download) availableStock = 1;
+        else await readiness.assertAvailable(product, variant, t);
 
         let item = await CartItem.findOne({
             where: { cartId: cart.id, productId, variantId: variantId || null },
@@ -195,8 +207,51 @@ const addItem = async (userId, sessionId, payload) => {
         }
 
         return fetchCartWithItems(cart.id, t);
-    });
 };
+
+const savedOwner = (userId, sessionId) => ({
+    userId: userId || null, sessionId: userId ? null : sessionId, status: 'saved',
+});
+
+const getSaved = (userId, sessionId) => sequelize.transaction(async t => {
+    const saved = await Cart.findOne({ where: savedOwner(userId, sessionId), transaction: t });
+    return saved ? (await fetchCartWithItems(saved.id, t)).items : [];
+});
+
+const moveItems = (userId, sessionId, { action, ids }) => sequelize.transaction(async t => {
+    const active = await getActiveCartByOwner(userId, sessionId, t);
+    await Cart.findByPk(active.id, { transaction: t, lock: Transaction.LOCK.UPDATE });
+    const where = savedOwner(userId, sessionId);
+    let saved = await Cart.findOne({ where, transaction: t, lock: Transaction.LOCK.UPDATE });
+    const conflict = () => new AppError('CONFLICT', 409, 'Your cart changed. Refresh and try again.');
+    if (action === 'save') {
+        const current = await fetchCartWithItems(active.id, t);
+        const blocked = current.items.filter(item => item.deliveryBlocked);
+        if (!ids.length || blocked.length !== ids.length || !blocked.every(item => ids.includes(item.id))) throw conflict();
+        if (!saved) saved = await Cart.create(where, { transaction: t });
+        for (const item of blocked) {
+            const previous = await CartItem.findOne({ where: {
+                cartId: saved.id, productId: item.productId, variantId: item.variantId || null,
+            }, transaction: t });
+            const source = { id: item.id, cartId: active.id, quantity: item.quantity };
+            if (previous) {
+                await previous.update({ quantity: previous.quantity + item.quantity }, { transaction: t });
+                if (await CartItem.destroy({ where: source, transaction: t }) !== 1) throw conflict();
+            } else {
+                const [count] = await CartItem.update({ cartId: saved.id }, { where: source, transaction: t });
+                if (count !== 1) throw conflict();
+            }
+        }
+    } else {
+        if (!saved || ids.length !== 1) throw conflict();
+        const item = await CartItem.findOne({ where: { cartId: saved.id, id: ids[0] }, transaction: t, lock: Transaction.LOCK.UPDATE });
+        if (!item) throw conflict();
+        if (action === 'restore') await addToCart(active, item, t);
+        else if (action !== 'discard') throw conflict();
+        await item.destroy({ transaction: t });
+    }
+    return fetchCartWithItems(active.id, t);
+});
 
 const updateItem = async (userId, sessionId, itemId, quantity) => {
     return sequelize.transaction(async (t) => {
@@ -250,6 +305,7 @@ const updateItem = async (userId, sessionId, itemId, quantity) => {
             ? Number(variant.stockQty || 0) - Number(variant.reservedQty || 0)
             : Number(product.quantity || 0) - Number(product.reservedQty || 0);
         const download = await findCheckoutAsset(product, item.variantId, t, { quantity });
+        if (!download && quantity > item.quantity) await readiness.assertAvailable(product, variant, t);
         if (!download && quantity > availableStock) {
              throw new AppError('CONFLICT', 409, 'Insufficient stock');
         }
@@ -341,6 +397,7 @@ const mergeGuestCart = async (guestSessionId, userId) => {
 };
 
 module.exports = {
+    getSaved, moveItems,
     getActiveCartByOwner,
     getCart,
     addItem,

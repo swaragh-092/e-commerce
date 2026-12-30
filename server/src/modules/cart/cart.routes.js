@@ -13,6 +13,12 @@ const { featureGate } = require('../../middleware/featureGate.middleware');
 
 router.use(featureGate('cart'));
 
+const Joi = require('joi');
+router.get('/saved', optionalAuth, cartController.savedItems);
+router.post('/saved', optionalAuth, validate(Joi.object({
+    action: Joi.string().valid('save', 'restore', 'discard').required(),
+    ids: Joi.array().items(Joi.string().uuid()).unique().min(1).max(500).required(),
+})), cartController.savedItems);
 router.get('/', optionalAuth, cartController.getCart);
 router.post('/items', optionalAuth, validate(addItemSchema), cartController.addItem);
 router.put('/items/:id', optionalAuth, validate(idParamSchema, 'params'), validate(updateItemSchema), cartController.updateItem);

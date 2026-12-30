@@ -4,6 +4,9 @@ const axios = require('axios');
 const crypto = require('crypto');
 const Joi = require('joi');
 const { fitsCourierDimensions } = require('../shipping.packages');
+const { validRate } = require('../ratePolicy');
+// A malformed rate must not qualify for the merchant's missing-rate policy.
+const readRate = value => value == null || value === '' ? null : validRate(value) ? Number(value) : NaN;
 const BaseShippingProvider = require('./base.provider');
 const shippingPhone = require('../../../../../shared/shipping-phone.json');
 const mobilePattern = new RegExp(shippingPhone.mobilePattern);
@@ -469,7 +472,7 @@ class ShiprocketProvider extends BaseShippingProvider {
                             const result = {
                                 serviceable: true,
                                 codAvailable: false,
-                                rate: prepaidRecommended.rate !== null && prepaidRecommended.rate !== undefined && prepaidRecommended.rate !== '' && Number.isFinite(Number(prepaidRecommended.rate)) ? Number(prepaidRecommended.rate) : null,
+                                rate: readRate(prepaidRecommended.rate),
                                 currency: 'INR',
                                 courierName: prepaidRecommended.courier_name || null,
                                 courierCompanyId: prepaidRecommended.courier_company_id || null,
@@ -488,7 +491,7 @@ class ShiprocketProvider extends BaseShippingProvider {
                 const result = {
                     serviceable,
                     codAvailable,
-                    rate: recommended && recommended.rate !== null && recommended.rate !== undefined && recommended.rate !== '' && Number.isFinite(Number(recommended.rate)) ? Number(recommended.rate) : null,
+                    rate: readRate(recommended?.rate),
                     currency: 'INR',
                     courierName: recommended?.courier_name || null,
                     courierCompanyId: recommended?.courier_company_id || null,
@@ -511,7 +514,7 @@ class ShiprocketProvider extends BaseShippingProvider {
                     setCacheEntry(cacheKey, result, false);
                     return result;
                 }
-                throw new Error(`Shiprocket serviceability failed: ${err.response?.data?.message || err.message}`);
+                throw Object.assign(new Error(`Shiprocket serviceability failed: ${err.response?.data?.message || err.message}`), { code: err.code });
             }
         };
 

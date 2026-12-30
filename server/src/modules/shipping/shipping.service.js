@@ -184,44 +184,10 @@ const calculateShippingTax = (shippingCost, { originState = '', destinationState
 
 const lower = (value) => String(value || '').trim().toLowerCase();
 
+const { validRate, rateSummary, checkServiceability } = require('./ratePolicy');
 const { mapConcurrent, withDeadline } = require('./shipping.pool');
 
-// Variant dimensions inherit from the product only when the whole tuple is
-// absent. A partial tuple or a zero/negative/NaN override fails fast instead
-// of silently mixing variant and product sides.
-const resolveUnitDimensions = (variant, product, { productId, variantId } = {}) => {
-    const isAbsent = (v) => v == null || v === '';
-    const vRaw = [variant?.lengthCm, variant?.breadthCm, variant?.heightCm];
-    const presentCount = vRaw.filter((v) => !isAbsent(v)).length;
-    if (presentCount === 0) {
-        return {
-            lengthCm: product?.lengthCm,
-            breadthCm: product?.breadthCm,
-            heightCm: product?.heightCm,
-        };
-    }
-    const nums = vRaw.map(Number);
-    if (presentCount !== 3 || nums.some((n) => !Number.isFinite(n) || n <= 0)) {
-        throw new AppError('MISSING_PRODUCT_MEASUREMENTS', 400, 'A product variant has incomplete or invalid shipping dimensions. Complete all three dimensions or clear the override.', { productId, variantId: variantId || null });
-    }
-    return { lengthCm: vRaw[0], breadthCm: vRaw[1], heightCm: vRaw[2] };
-};
-
-const resolveUnitWeight = (variant, product, { productId, variantId } = {}) => {
-    const isAbsent = (v) => v == null || v === '';
-    if (isAbsent(variant?.weightGrams)) {
-        const pWeight = Number(product?.weightGrams);
-        if (!Number.isFinite(pWeight) || pWeight <= 0) {
-            return 0;
-        }
-        return pWeight;
-    }
-    const vWeight = Number(variant.weightGrams);
-    if (!Number.isFinite(vWeight) || vWeight <= 0) {
-        throw new AppError('MISSING_PRODUCT_MEASUREMENTS', 400, 'A product variant has incomplete or invalid shipping weight. Enter a positive weight or clear the override.', { productId, variantId: variantId || null });
-    }
-    return vWeight;
-};
+const { resolveUnitDimensions, resolveUnitWeight } = require('./readiness');
 
 // ─── Volumetric weight helpers ────────────────────────────────────────────────
 
@@ -1139,7 +1105,11 @@ const serializeQuote = (quote) => {
             : null,
         providerCode: decision.providerCode || 'manual',
         providerName: decision.providerName || 'Manual Shipping',
-        message: decision.message || (quote.serviceable ? 'Delivery available' : 'Delivery unavailable'),
+        message: quote.serviceable ? 'Delivery available' : decision.customerIssue === 'package'
+            ? 'We can’t ship these items together. Review your cart or contact support.'
+            : decision.customerIssue === 'temporary' ? 'Delivery checking is temporarily unavailable. Please retry shortly.'
+                : 'Delivery is unavailable for this address. Please try a different address.',
+        customerIssue: decision.customerIssue || null,
         quoteId: quote.id,
         checkoutSessionId: quote.checkoutSessionId,
         expiresAt: quote.expiresAt,
@@ -1157,7 +1127,7 @@ const quotePolicyHash = settings => hashObject({
     packingVersion: PACKING_VERSION,
     production: process.env.NODE_ENV === 'production',
     values: Object.fromEntries(Object.entries(settings).filter(([key]) =>
-        key.startsWith('shipping.') || ['general.currency', 'general.state', 'tax.rate', 'tax.inclusive',
+        (key.startsWith('shipping.') && key !== 'shipping.itemProfiles') || ['general.currency', 'general.state', 'tax.rate', 'tax.inclusive',
             'tax.originState', 'tax.enableCGST', 'tax.enableSGST', 'tax.enableIGST', 'tax.cgstRate',
             'tax.sgstRate', 'tax.igstRate'].includes(key))),
 });
@@ -1329,6 +1299,13 @@ const createQuote = async (userId, payload, previewPin) => {
         };
     }
 
+    if (!decision.serviceable && (overweightParcel || quoteParcels.some(parcel => !fitsCourierDimensions(parcel, selectedProvider)))) {
+        decision.customerIssue = 'package';
+    } else if (!decision.serviceable && settings['shipping.pricingMode'] === 'carrier' &&
+        (!selectedProvider?.enabled || selectedProvider.code !== 'shiprocket')) {
+        decision.customerIssue = 'temporary';
+    }
+
     let liveProviderResponse = null;
     if (decision.serviceable && !context.isAllDigital && selectedProvider?.code === 'shiprocket' && selectedProvider.enabled) {
         try {
@@ -1340,7 +1317,7 @@ const createQuote = async (userId, payload, previewPin) => {
                 const parcelDeclaredValue = Array.isArray(parcel.items) && parcel.items.length
                     ? parcel.items.reduce((sum, it) => sum + (Number(it.unitPrice || it.currentPrice || 0) * Number(it.quantity || 1)), 0)
                     : Math.round(context.subtotal / quoteParcels.length);
-                const res = await providerAdapter.getServiceability({
+                const res = await checkServiceability(providerAdapter, {
                     pincode: deliveryPincode,
                     pickupPincode: selectedOrigin.pincode,
                     weightGrams: parcel.chargeableWeightGrams,
@@ -1349,7 +1326,7 @@ const createQuote = async (userId, payload, previewPin) => {
                     lengthCm: parcel.lengthCm,
                     breadthCm: parcel.breadthCm,
                     heightCm: parcel.heightCm,
-                });
+                }, signal);
                 return {
                     parcelId: parcel.parcelId || `parcel-${index + 1}`,
                     packageId: parcel.packageId,
@@ -1359,10 +1336,10 @@ const createQuote = async (userId, payload, previewPin) => {
                     heightCm: parcel.heightCm,
                     actualWeightGrams: parcel.actualWeightGrams,
                     chargeableWeightGrams: parcel.chargeableWeightGrams,
-                    serviceable: Boolean(res.serviceable),
-                    codAvailable: Boolean(res.codAvailable),
+                    serviceable: res.serviceable === true,
+                    codAvailable: res.codAvailable === true,
                     rate: res.rate,
-                    carrierCost: Number.isFinite(Number(res.rate)) ? normalizeMoney(res.rate) : null,
+                    carrierCost: validRate(res.rate) ? normalizeMoney(res.rate) : null,
                     courierName: res.courierName || null,
                     courierCompanyId: res.courierCompanyId || null,
                     estimatedDeliveryDays: res.estimatedDeliveryDays || null,
@@ -1378,7 +1355,9 @@ const createQuote = async (userId, payload, previewPin) => {
             }
             const allParcelsServiceable = parcelQuotes.every((pq) => pq.serviceable);
             const allParcelsCod = parcelQuotes.every((pq) => pq.codAvailable);
-            const totalCarrierCost = normalizeMoney(parcelQuotes.reduce((sum, pq) => sum + (Number(pq.rate) || 0), 0));
+            const pricingMode = settings['shipping.pricingMode'] || 'legacy';
+            const { carrierCost: totalCarrierCost, fee, usedFallback } = rateSummary(parcelQuotes,
+                pricingMode === 'carrier' ? settings['shipping.missingRateFee'] : null);
             const estDeliveryDays = Math.max(0, ...parcelQuotes.map(pq => Number(pq.estimatedDeliveryDays) || 0)) || null;
             const courierNames = [...new Set(parcelQuotes.map((pq) => pq.courierName).filter(Boolean))];
             const primaryCourier = courierNames.length === 1 ? courierNames[0] : (courierNames.join(', ') || null);
@@ -1394,25 +1373,22 @@ const createQuote = async (userId, payload, previewPin) => {
                 parcels: parcelQuotes,
             };
 
-            const allHaveRates = parcelQuotes.every((pq) => pq.rate !== null && pq.rate !== undefined && pq.rate !== '' && Number.isFinite(Number(pq.rate)) && Number(pq.rate) >= 0);
-            if (settings['shipping.pricingMode'] === 'carrier' && !allHaveRates) {
-                decision = { ...decision, serviceable: false, codAvailable: false, shippingCost: 0, message: 'The courier did not return a delivery rate for all packages. Please try another delivery address or contact support.' };
+            if (pricingMode === 'carrier' && allParcelsServiceable && fee === null) {
+                decision = { ...decision, customerIssue: 'temporary', serviceable: false, codAvailable: false, shippingCost: 0, message: 'We couldn’t confirm the delivery fee. Please try again shortly.' };
             } else if (!allParcelsServiceable) {
-                const failedParcel = parcelQuotes.find((pq) => !pq.serviceable);
                 decision = {
                     ...decision,
                     serviceable: false,
                     codAvailable: false,
                     shippingCost: 0,
-                    message: failedParcel?.reason || 'Shiprocket cannot deliver every package to this address.',
+                    message: 'Delivery is unavailable for this address. Please try a different address.',
                     liveServiceability: liveProviderResponse,
                 };
             } else {
-                const pricingMode = settings['shipping.pricingMode'] || 'legacy';
                 const perParcelPlan = quoteParcels.map((parcel, index) => ({
                     ...parcel,
                     parcelId: parcel.parcelId || `parcel-${index + 1}`,
-                    carrierRate: Number(parcelQuotes[index].rate) || 0,
+                    carrierRate: parcelQuotes[index].carrierCost,
                     courierName: parcelQuotes[index].courierName || null,
                     courierCompanyId: parcelQuotes[index].courierCompanyId || null,
                 }));
@@ -1421,9 +1397,9 @@ const createQuote = async (userId, payload, previewPin) => {
                     serviceable: Boolean(decision.serviceable && liveProviderResponse.serviceable),
                     codAvailable: Boolean(decision.codAvailable && liveProviderResponse.codAvailable),
                     ...(pricingMode === 'carrier' ? {
-                        shippingCost: totalCarrierCost,
-                        pricingSource: 'carrier',
-                        pricingReason: `Carrier quote for ${perParcelPlan.length} package${perParcelPlan.length === 1 ? '' : 's'}`,
+                        shippingCost: fee,
+                        pricingSource: usedFallback ? 'merchant_fallback' : 'carrier',
+                        pricingReason: usedFallback ? 'Saved fee applied to packages with missing rates' : `Carrier quote for ${perParcelPlan.length} package${perParcelPlan.length === 1 ? '' : 's'}`,
                     } : {}),
                     estimatedMinDays: liveProviderResponse.estimatedDeliveryDays ?? decision.estimatedMinDays,
                     estimatedMaxDays: liveProviderResponse.estimatedDeliveryDays ?? decision.estimatedMaxDays,
@@ -1469,13 +1445,14 @@ const createQuote = async (userId, payload, previewPin) => {
         decision.taxBreakdown = shippingTax.taxBreakdown;
     }
 
-    const expiresAt = new Date(Date.now() + QUOTE_TTL_MINUTES * 60 * 1000);
+    // Never cache a transient failure under the active checkout key.
+    const expiresAt = new Date(Date.now() + (decision.customerIssue === 'temporary' ? 0 : QUOTE_TTL_MINUTES * 60 * 1000));
 
     // Truthful quote basis (never present a merchant estimate as a proven
     // multi-parcel carrier rate). `verified_mps` is reserved for a future
     // documented group adapter and is never set here.
     const effectivePricingMode = settings['shipping.pricingMode'] || 'legacy';
-    const pricingBasis = quoteParcels.length <= 1
+    const pricingBasis = decision.pricingSource === 'merchant_fallback' ? 'merchant_rule' : quoteParcels.length <= 1
         ? 'ordinary_single'
         : effectivePricingMode === 'carrier'
             ? 'separate_shipments'

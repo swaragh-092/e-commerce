@@ -281,6 +281,25 @@ describe('Customer delivery policies through quote creation and order validation
         expect(await ShippingService.createQuote('user-1', payload)).toMatchObject({ serviceable: false, shippingCost: 0 });
     });
 
+    it('uses an approved fee only after positive carrier confirmation and keeps missing costs unknown', async () => {
+        settings['shipping.pricingMode'] = 'carrier';
+        settings['shipping.missingRateFee'] = 55;
+        carrier.mockResolvedValue({ serviceable: true, codAvailable: true, rate: null });
+        const quote = await ShippingService.createQuote('user-1', payload);
+        expect(quote).toMatchObject({ serviceable: true, shippingCost: 55, pricingSource: 'merchant_fallback' });
+        expect(quote.parcelPlan[0].carrierRate).toBeNull();
+        expect(await ShippingService.validateQuoteForOrder('user-1', { ...payload, shippingQuoteId: quote.quoteId })).toMatchObject({ shippingCost: 55 });
+    });
+
+    it('does not override a negative serviceability result with a fallback fee', async () => {
+        settings['shipping.pricingMode'] = 'carrier';
+        settings['shipping.missingRateFee'] = 0;
+        carrier.mockResolvedValue({ serviceable: false, codAvailable: false, rate: null, reason: 'Internal reason' });
+        const quote = await ShippingService.createQuote('user-1', payload);
+        expect(quote.serviceable).toBe(false);
+        expect(quote.message).not.toContain('Internal');
+    });
+
     it('returns a retryable error when the live carrier check fails', async () => {
         settings['shipping.pricingMode'] = 'carrier';
         carrier.mockRejectedValue(new Error('timeout'));

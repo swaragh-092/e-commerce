@@ -41,7 +41,7 @@ export function useProductPurchase(product) {
         : product?.type === 'variable'
             ? activeVariants.reduce((total, variant) => total + getAvailableStock(variant, 'stockQty'), 0)
             : getAvailableStock(product, 'quantity');
-    const stockAvailable = maxStock > 0;
+    const stockAvailable = maxStock > 0 && !(selectedVariant || product)?.deliveryBlocked;
 
     const handleVariantSelect = (variant) => {
         const variantKey = variant?.sku || variant?.id;

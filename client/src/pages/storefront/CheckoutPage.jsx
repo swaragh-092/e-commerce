@@ -210,7 +210,7 @@ const CheckoutPage = () => {
         ...overrides,
         sx: { ...badgeChipProps.sx, ...(overrides.sx || {}) },
     });
-    const { cart } = useCart();
+    const { cart, fetchCart } = useCart();
 
     const buyNowItem = useMemo(() => {
         return location.state?.fromBuyNow ? normalizeBuyNowItem(location.state?.buyNowItem) : null;
@@ -444,8 +444,9 @@ const CheckoutPage = () => {
     ), [items]);
     const appliedCouponCodes = useMemo(() => appliedCoupons.map((coupon) => coupon.code).sort().join('|'), [appliedCoupons]);
 
+    const cartBlocked = !isBuyNowFlow && items.some(item => item.deliveryBlocked);
     const { quote: shippingQuote, loading: shippingLoading, error: quoteError } = useShippingQuote(
-        hasPhysicalItems && selectedAddressId && !shippingPhoneError && items.length ? {
+        hasPhysicalItems && !cartBlocked && selectedAddressId && !shippingPhoneError && items.length ? {
             shippingAddressId: selectedAddressId,
             checkoutSessionId,
             paymentMethod,
@@ -459,13 +460,14 @@ const CheckoutPage = () => {
         } : null,
         [user?.id, selectedAddress?.updatedAt, selectedAddress?.postalCode, itemSignature, shippingRetryTrigger, subtotal]
     );
-    const shippingErrorCode = quoteError?.response?.data?.error?.code;
+    const shippingErrorCode = cartBlocked ? 'MISSING_PRODUCT_MEASUREMENTS' : quoteError?.response?.data?.error?.code;
     const blockedIds = quoteError?.response?.data?.error?.details?.cartItemIds;
-    const blockedNames = !isBuyNowFlow && shippingErrorCode === 'MISSING_PRODUCT_MEASUREMENTS' && Array.isArray(blockedIds)
-        ? items.filter(item => blockedIds.includes(item.id)).map(item => item.product?.name).filter(Boolean)
+    const blockedNames = !isBuyNowFlow && shippingErrorCode === 'MISSING_PRODUCT_MEASUREMENTS'
+        ? items.filter(item => item.deliveryBlocked || (Array.isArray(blockedIds) && blockedIds.includes(item.id)))
+            .map(item => [item.product?.name, item.variant && getVariantOptionLabel(item.variant)].filter(Boolean).join(' ')).filter(Boolean)
         : [];
     const shippingErrorStatus = quoteError ? quoteError.response?.status || 500 : null;
-    const shippingError = quoteError
+    const shippingError = cartBlocked || quoteError
         ? (checkoutPackagingError.codes.includes(shippingErrorCode)
             ? blockedNames.length
                 ? `We can’t ship the following right now: ${blockedNames.join(', ')}. Review your cart or contact support.`
@@ -517,7 +519,7 @@ const CheckoutPage = () => {
     const onlineDuePaise = totalPaise - giftAppliedPaise;
     const splitUnavailable = giftCard && onlineDuePaise > 0 && (giftPolicy?.splitPaymentAvailable === false
         || !enabledPaymentMethods.some(method => method.id === 'razorpay'));
-    const isShippingSetupError = checkoutPackagingError.codes.includes(shippingErrorCode);
+    const isShippingSetupError = checkoutPackagingError.codes.includes(shippingErrorCode) || shippingQuote?.customerIssue === 'package';
     const hasShippingIssue = hasPhysicalItems && Boolean(shippingError || shippingQuote?.serviceable === false);
     const isTemporaryShippingError = !isShippingSetupError && (shippingErrorStatus === 503 ||
         (typeof shippingError === 'string' && shippingError.toLowerCase().includes('temporarily')));
@@ -530,7 +532,7 @@ const CheckoutPage = () => {
     }, [quoteError, shippingQuote, isShippingSetupError]);
 
     useEffect(() => {
-        if (!shippingQuote?.expiresAt || !shippingQuote?.quoteId) return undefined;
+        if (!shippingQuote?.serviceable || !shippingQuote?.expiresAt || !shippingQuote?.quoteId) return undefined;
         const expiresMs = new Date(shippingQuote.expiresAt).getTime() - Date.now();
         // If already expired (e.g. slept tab or clock skew), refresh on next tick; otherwise schedule 1s after expiry
         const delay = expiresMs <= 0 ? 0 : Math.min(expiresMs + 1000, 2147483647);
@@ -727,8 +729,8 @@ const CheckoutPage = () => {
                                             Retry
                                         </Button>
                                     )}
-                                    {blockedNames.length > 0 && (
-                                        <Button color="inherit" size="small" onClick={() => navigate('/cart')}>
+                                    {isShippingSetupError && !isBuyNowFlow && (
+                                        <Button color="inherit" size="small" onClick={() => { fetchCart?.(); navigate('/cart'); }}>
                                             Review cart
                                         </Button>
                                     )}

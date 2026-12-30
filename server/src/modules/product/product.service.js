@@ -37,6 +37,7 @@ const AppError = require('../../utils/AppError');
 const logger = require('../../utils/logger');
 const { ACTIONS, ENTITIES } = require('../../config/constants');
 const { getCategoryAndDescendantIds } = require('../category/category.service');
+const readiness = require('../shipping/readiness');
 const { normalizeSalePayload, serializeProductPricing } = require('./product.pricing');
 const { markUnlimitedStock, validateDownloadProduct } = require('../digitalDownload/digitalDownload.service');
 const {
@@ -419,6 +420,10 @@ const createVariantsWithOptions = async (productId, variants, transaction) => {
       {
         productId,
         sku: variant.sku ?? null,
+        weightGrams: variant.weightGrams ?? null,
+        lengthCm: variant.lengthCm ?? null,
+        breadthCm: variant.breadthCm ?? null,
+        heightCm: variant.heightCm ?? null,
         price: variant.price,
         stockQty: variant.stockQty ?? 0,
         isActive: variant.isActive ?? true,
@@ -797,8 +802,13 @@ exports.getProducts = async (filters, page, limit, isAdmin = false) => {
     });
   }
 
+  const boxes = !isAdmin && features.shipping && rows.some(row => row.requiresShipping && row.type !== 'variable')
+    ? await readiness.getBoxes() : null;
   const serializedRows = rows.map((row) => {
     const serialized = serializeProductPricing(row, { adminView: isAdmin, features }, labelPresets);
+    if (boxes && serialized.requiresShipping && serialized.type !== 'variable') {
+      serialized.deliveryBlocked = readiness.inspect(serialized, null, boxes).length > 0;
+    }
     if (filters.sort === 'arrivals') delete serialized.discoveryArrival;
     return brandsVisible ? serialized : stripBrandFields(serialized);
   });
@@ -844,6 +854,16 @@ exports.getProductBySlug = async (slug, { adminView = false } = {}) => {
   if (!product) throw new AppError('NOT_FOUND', 404, 'Product not found');
   const labelPresets = await getLabelPresets();
   const serialized = serializeProductPricing(product, { adminView, features }, labelPresets);
+  if (!adminView && features.shipping && serialized.requiresShipping && !serialized.downloadEnabled) {
+    const boxes = await readiness.getBoxes();
+    if (serialized.type === 'variable') {
+      for (const variant of serialized.variants || []) {
+        variant.deliveryBlocked = readiness.inspect(serialized, variant, boxes).length > 0;
+      }
+    } else {
+      serialized.deliveryBlocked = readiness.inspect(serialized, null, boxes).length > 0;
+    }
+  }
   if (!adminView) {
     await attachProductImageText([serialized]);
     await applyContentImages([
@@ -911,6 +931,12 @@ const validateShippingReadiness = (data, existingProduct = null, shippingEnabled
     missing.push('height (greater than 0.5 cm)');
   }
 
+  const base = { weightGrams, lengthCm, breadthCm, heightCm };
+  for (const variant of data.variants || []) {
+    if (variant.isActive !== false && readiness.inspect(base, variant).length && !missing.length) {
+      missing.push('complete variant measurements or blank overrides');
+    }
+  }
   if (missing.length > 0) {
     const productName = data.name || existingProduct?.name || 'Product';
     throw new AppError(
@@ -918,6 +944,30 @@ const validateShippingReadiness = (data, existingProduct = null, shippingEnabled
       400,
       `Cannot publish "${productName}": physical products requiring shipping must have ${missing.join(', ')} before becoming purchasable.`
     );
+  }
+};
+
+const checkPublishedShipping = async (data, product, enabled, transaction, catalog) => {
+  validateShippingReadiness(data, product, enabled);
+  if (!enabled || (data.status ?? product?.status) !== 'published' ||
+      (data.requiresShipping ?? product?.requiresShipping) === false ||
+      (data.isEnabled ?? product?.isEnabled) === false) return;
+  const base = { ...(product?.toJSON?.() || product), ...data };
+  const variable = base.type === 'variable';
+  const variants = variable && product && !data.variants
+    ? await ProductVariant.findAll({ where: { productId: product.id, isActive: true }, transaction })
+    : (data.variants || []);
+  const boxes = catalog ?? await readiness.getBoxes(transaction);
+  const active = variants.filter(v => v.isActive !== false);
+  for (const variant of variable && active.length ? active : [null]) {
+    const issues = readiness.inspect(base, variant, boxes);
+    if (issues.length) {
+      const reason = issues.includes('noMatchingBox')
+        ? 'No enabled package fits. Check the unit weight, dimensions and packaging capacity.'
+        : 'Complete the variant measurements or clear the overrides.';
+      throw new AppError('SHIPPING_READINESS_ERROR', 400,
+        `Cannot publish "${base.name || 'Product'}"${variant?.sku ? ' (' + variant.sku + ')' : ''}. ${reason}`);
+    }
   }
 };
 
@@ -961,7 +1011,7 @@ exports.createProduct = async (data, auditContext = null) => {
     validateProductStock(data);
     await validateDownloadProduct(data, null, createFeatures.pricing, transaction);
     validateSellingReadiness(data, null, createFeatures.pricing);
-    validateShippingReadiness(data, null, createFeatures.shipping);
+    await checkPublishedShipping(data, null, createFeatures.shipping, transaction);
     if (data.images) await validateProductImages(data.images);
 
     const product = await Product.create({ ...data, slug }, { transaction });
@@ -1070,7 +1120,7 @@ exports.updateProduct = async (id, data, auditContext = null) => {
     validateProductStock(data, product);
     await validateDownloadProduct(data, product, updateFeatures.pricing, transaction);
     validateSellingReadiness(data, product, updateFeatures.pricing);
-    validateShippingReadiness(data, product, updateFeatures.shipping);
+    await checkPublishedShipping(data, product, updateFeatures.shipping, transaction);
     if (data.images) await validateProductImages(data.images);
 
     // Log inventory ADJUSTMENT if quantity is being manually changed
@@ -1253,12 +1303,13 @@ exports.bulkUpdateProducts = async (ids, data, actingUserId = null, auditContext
     }
 
     if (updatePayload.status === 'published' || updatePayload.isEnabled === true) {
+      const boxes = bulkFeatures.shipping ? await readiness.getBoxes(transaction) : null;
       for (const product of products) {
         await validateDownloadProduct(updatePayload, product, bulkFeatures.pricing, transaction);
         if (updatePayload.status === 'published') {
           validateSellingReadiness(updatePayload, product, bulkFeatures.pricing);
-          validateShippingReadiness(updatePayload, product, bulkFeatures.shipping);
         }
+        await checkPublishedShipping(updatePayload, product, bulkFeatures.shipping, transaction, boxes);
       }
     }
 
