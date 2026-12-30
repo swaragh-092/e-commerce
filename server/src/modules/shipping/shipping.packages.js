@@ -432,5 +432,25 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
     return bestParcels;
 };
 
-module.exports = { getProfileItemCapacity, getItemDimensions, planParcels, validatePackageProfiles, fitsCourierDimensions };
+// Extend a parcel one physical unit at a time. Each yielded prefix is a
+// complete, independently bookable option for the rate optimizer.
+function* parcelOptions(units, start, profile, divisor, provider) {
+    const parcel = makeParcel(profile, null, divisor);
+    const group = item => item.mixGroup?.trim().toLowerCase() || '';
+    const separate = item => item.packingMode === 'separate';
+    for (let end = start; end < units.length; end++) {
+        const item = units[end];
+        if (end > start && (separate(item) || separate(units[start]) || group(item) !== group(units[start]))) break;
+        const dims = getItemDimensions(item);
+        const weight = Number(item.weightGrams);
+        if (!getAvailableInParcel(parcel, item, weight, dims) || !placeUnits(parcel._spaces, dims.sortedSides, 1)) break;
+        addToParcel(parcel, item, 1, weight, dims.volumeCm3);
+        if (parcel.chargeableWeightGrams > (Number(provider.maxWeightKg) || 20) * 1000) break;
+        const option = Object.fromEntries(Object.entries(parcel).filter(([key]) => !key.startsWith('_')));
+        option.items = parcel.items.map(line => ({ ...line }));
+        yield { end: end + 1, parcel: option };
+    }
+}
+
+module.exports = { parcelOptions, getProfileItemCapacity, getItemDimensions, planParcels, validatePackageProfiles, fitsCourierDimensions };
 
