@@ -325,7 +325,7 @@ const OrderSummary = ({ visibleCount, subtotal, shippingCost, shippingPending, s
                             <Box sx={{ ...row('flex-end', 'space-between'), mb: 0.25 }}>
                                 <Box>
                                     <Typography sx={{ fontSize: '0.8rem', fontWeight: 700 }}>Estimated Total</Typography>
-                                    <Typography sx={{ fontSize: '0.68rem', color: 'text.disabled' }}>{showShipping ? 'Final delivery fee and tax confirmed at checkout' : 'Final tax confirmed at checkout'}</Typography>
+                                    <Typography sx={{ fontSize: '0.68rem', color: 'text.disabled' }}>{shippingPending ? 'Delivery charges and any delivery tax are added at checkout' : showShipping ? 'Final delivery fee and tax confirmed at checkout' : 'Final tax confirmed at checkout'}</Typography>
                                 </Box>
                                 <Typography sx={{ fontSize: '1.55rem', fontWeight: 900, letterSpacing: -1, color: 'primary.main', lineHeight: 1.1 }}>
                                     {formatPrice(estimatedTotal)}
