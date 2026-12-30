@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -7,7 +8,7 @@ const categoryService = require('../../src/modules/category/category.service');
 const settings = require('../../src/modules/settings/settings.service');
 const featureGate = require('../../src/middleware/featureGate.middleware');
 const root = '/demo-orbis-seeds-v1-html';
-const { resolve: resolveRoute } = require('../../../demo-orbis-seeds-v1-html/js/seo-routes');
+const hasStorefront = existsSync(new URL('../../../demo-orbis-seeds-v1-html/', import.meta.url));
 const escapeHtml = (text) => text.replaceAll('&', '&amp;').replaceAll("'", '&#39;');
 let router;
 let api;
@@ -57,7 +58,12 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe('Orbi storefront SEO', () => {
+it.skipIf(hasStorefront)('leaves the React deployment running without Orbi routes even when a legacy URL is configured', () => {
+  expect(router).toBeUndefined();
+  expect(api).toBeUndefined();
+});
+
+describe.skipIf(!hasStorefront)('Orbi storefront SEO', () => {
   it('keeps the storefront available with SEO disabled and preserves noindex for utility pages', async () => {
     featureGate.getResolvedFeature.mockImplementation(async (feature) => feature !== 'seo');
     const home = await get('/index.html');
@@ -89,6 +95,7 @@ describe('Orbi storefront SEO', () => {
     }]);
 
     const url = new URL(target, 'https://seeds.test');
+    const { resolve: resolveRoute } = require('../../../demo-orbis-seeds-v1-html/js/seo-routes');
     const { approvedCopy } = resolveRoute(url.pathname.slice(1), url.searchParams);
     const res = await get(target);
     expect(res.statusCode).toBe(200);
@@ -315,9 +322,8 @@ describe('Orbi storefront SEO', () => {
     expect(db.Gallery.findAll.mock.calls[0][0].where).toEqual({ isActive: true, isShowcase: true });
     expect((await get('/robots.txt')).body).toContain('Sitemap: https://seeds.test/store/sitemap.xml');
   });
-});
 
- it('uses saved gallery SEO ahead of approved fallback copy', async () => {
+  it('uses saved gallery SEO ahead of approved fallback copy', async () => {
     db.Gallery.findAll.mockResolvedValue([{ toJSON: () => ({ title: 'Vegetables', slug: 'vegetables', metaTitle: 'Merchant album title', metaDescription: 'Merchant album description', metaKeywords: 'custom vegetables', ogImage: '/uploads/custom-album.jpg', items: [] }) }]);
     const res = await get('/gallery-detail.html?album=vegetables');
     expect(res.body).toContain('Merchant album title');
@@ -325,3 +331,4 @@ describe('Orbi storefront SEO', () => {
     expect(res.body).toContain('https://backend.test/uploads/custom-album.jpg');
     expect(db.Gallery.findAll.mock.calls[0][0].attributes).toEqual(expect.arrayContaining(['metaTitle', 'metaDescription', 'metaKeywords', 'ogImage']));
   });
+});

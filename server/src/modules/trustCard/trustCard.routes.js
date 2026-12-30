@@ -45,7 +45,7 @@ router.get('/product/:id', publicApiLimiter, validate(Joi.object({ id: uuid.requ
             WHERE o.product_id = $id
         )
         SELECT id, icon, title, details, link FROM resolved
-        WHERE active AND EXISTS (SELECT 1 FROM products WHERE id = $id AND status = 'published')
+        WHERE active AND EXISTS (SELECT 1 FROM products WHERE id = $id AND status = 'published' AND is_enabled AND deleted_at IS NULL)
         ORDER BY position, id`, req.params);
     return success(res, rows);
 }));
@@ -108,7 +108,8 @@ router.get('/products', ...manage, validate(Joi.object({
             FROM product_categories pc JOIN categories c ON c.id = pc.category_id
             WHERE pc.product_id = p.id
         ) links
-        WHERE ($search = '' OR strpos(lower(p.name), lower($search)) > 0
+        WHERE p.deleted_at IS NULL
+          AND ($search = '' OR strpos(lower(p.name), lower($search)) > 0
             OR strpos(lower(coalesce(p.sku, '')), lower($search)) > 0)
           AND ($status = 'all' OR p.status::text = $status)
           AND ($category = 'all' OR links.category_state = $category)
@@ -120,13 +121,14 @@ router.get('/products', ...manage, validate(Joi.object({
 router.get('/review', ...manage,
     validate(Joi.object({ offset: Joi.number().integer().min(0).default(0) }), 'query'),
     handle(async (req, res) => success(res, await query(`
-    SELECT p.id, p.name FROM products p WHERE NOT EXISTS (
+    SELECT p.id, p.name FROM products p WHERE p.deleted_at IS NULL AND NOT EXISTS (
         SELECT 1 FROM product_categories pc WHERE pc.product_id = p.id AND pc.is_primary
     ) ORDER BY p.name, p.id LIMIT 101 OFFSET $offset`, { offset: Number(req.query.offset || 0) }))));
 
 router.get('/assignment/:id', ...manage, validate(Joi.object({ id: uuid.required() }), 'params'),
     handle(async (req, res) => {
-        const [links, overrides, defaults] = await Promise.all([
+        const [[product], links, overrides, defaults] = await Promise.all([
+            query('SELECT name, slug, status, is_enabled AS "isEnabled" FROM products WHERE id = $id AND deleted_at IS NULL', req.params),
             query('SELECT c.id, c.name, pc.is_primary FROM product_categories pc JOIN categories c ON c.id = pc.category_id WHERE pc.product_id = $id ORDER BY c.name', req.params),
             query('SELECT policy_group, card_id FROM product_trust_overrides WHERE product_id = $id ORDER BY position', req.params),
             query(`SELECT a.category_id, c.id, c.title, c.policy_group
@@ -134,7 +136,8 @@ router.get('/assignment/:id', ...manage, validate(Joi.object({ id: uuid.required
                 JOIN trust_cards c ON c.id = a.card_id
                 WHERE pc.product_id = $id AND c.active ORDER BY a.position`, req.params),
         ]);
-        return success(res, { links, overrides, defaults });
+        if (!product) return error(res, 'Product not found.', 404, 'NOT_FOUND');
+        return success(res, { product, links, overrides, defaults, storefrontEnabled: process.env.TRUST_CARDS_STOREFRONT !== 'false' });
     }));
 
 router.put('/assignment/:id', ...manage, validate(Joi.object({ id: uuid.required() }), 'params'),
@@ -148,7 +151,7 @@ router.put('/assignment/:id', ...manage, validate(Joi.object({ id: uuid.required
         const { id } = req.params;
         const { primaryCategoryId, overrides } = req.body;
         const saved = await sequelize.transaction(async (tx) => {
-            const [product] = await query('SELECT id FROM products WHERE id = $id FOR UPDATE', { id }, tx);
+            const [product] = await query('SELECT id FROM products WHERE id = $id AND deleted_at IS NULL FOR UPDATE', { id }, tx);
             if (!product) return false;
             const links = await query('SELECT category_id FROM product_categories WHERE product_id = $id FOR UPDATE', { id }, tx);
             const primary = links.length === 1 ? links[0].category_id : primaryCategoryId;

@@ -27,7 +27,6 @@ COPY server/.sequelizerc ./
 COPY server/public/ ./public/
 COPY shared/ /app/shared/
 COPY config/ /app/config/
-COPY demo-orbis-seeds-v1-html/ /app/demo-orbis-seeds-v1-html/
 RUN mkdir -p /app/server/uploads && chown -R node:node /app
 USER node
 RUN printf '%s\n' 'Digital download scanner smoke test' | clamscan --no-summary --alert-exceeds-max=yes -

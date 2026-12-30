@@ -1,11 +1,66 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { vi, it, expect } from 'vitest';
+import { beforeEach, vi, it, expect } from 'vitest';
 import Page from '../../../pages/admin/TrustCardsPage';
 import api from '../../../services/api';
+import { SettingsContext } from '../../../context/ThemeContext';
 vi.mock('../../../services/api', () => ({ default: { get: vi.fn(), put: vi.fn() } }));
 vi.mock('../../../services/categoryService', () => ({ getCategoryTree: async () => ({ data: [] }) }));
-vi.mock('../../../services/productService', () => ({ getProducts: async () => ({ data: [] }) }));
+
+beforeEach(() => {
+    api.get.mockReset();
+    api.put.mockReset();
+});
+
+it('links to the saved product and explains when its assigned template hides cards', async () => {
+    const productPage = { alternateTemplates: [
+        { productSlugs: ['shirt'], settings: { sections: [{ type: 'value-props', hideOnMobile: true }] } },
+    ] };
+    const assignment = {
+        product: { name: 'Summer shirt', slug: 'shirt', status: 'published', isEnabled: true },
+        links: [{ id: 'c', name: 'Summer', is_primary: true }], overrides: [],
+        defaults: [{ category_id: 'c', policy_group: 'returns', title: '14-day returns' }],
+    };
+    api.get.mockImplementation(async path => {
+        if (path.endsWith('/products')) return { data: { data: { products: [], hasNext: false } } };
+        return { data: { data: path.endsWith('/assignment/1') ? assignment : [] } };
+    });
+    render(<MemoryRouter initialEntries={['/admin/trust-cards?product=1']}>
+        <SettingsContext.Provider value={{ settings: { productPage } }}><Page /></SettingsContext.Provider>
+    </MemoryRouter>);
+    expect(await screen.findByRole('link', { name: 'View on storefront' })).toHaveAttribute('href', expect.stringMatching(/\/products\/shirt$/));
+    expect(screen.getByText(/hides trust cards on mobile/)).toBeVisible();
+    expect(screen.getByText('14-day returns · Inherited')).toBeVisible();
+});
+it('refreshes the product search and library usage after saving an assignment', async () => {
+    let saved;
+    api.get.mockImplementation(async path => {
+        if (path.endsWith('/products')) return { data: { data: { products: [
+            { id: '1', name: 'Shirt', status: 'published', primary_category: saved?.primaryCategoryId === 'c' ? 'Summer' : 'Winter' },
+        ], hasNext: false } } };
+        if (path.endsWith('/library')) return { data: { data: [
+            { id: 'card', title: 'Returns', active: true, policy_group: 'returns', usage: saved?.overrides.length ?? 0 },
+        ] } };
+        return { data: { data: {
+            links: [{ id: 'w', name: 'Winter', is_primary: true }, { id: 'c', name: 'Summer' }],
+            defaults: [], overrides: [],
+        } } };
+    });
+    api.put.mockImplementation(async (_, body) => { saved = body; });
+    render(<MemoryRouter initialEntries={['/admin/trust-cards?view=products']}><Page /></MemoryRouter>);
+    expect(await screen.findByText('Published · Winter')).toBeVisible();
+    fireEvent.click(screen.getByRole('link', { name: 'Manage trust cards for Shirt' }));
+    fireEvent.mouseDown(await screen.findByRole('combobox', { name: /Primary category/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Summer' }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /returns/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Returns' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save assignments' }));
+    expect(await screen.findByText('Product assignments saved.')).toBeVisible();
+    fireEvent.click(screen.getByRole('link', { name: 'Back to products' }));
+    expect(await screen.findByText('Published · Summer')).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'Card library' }));
+    expect(await screen.findByText('returns · 1 assignment')).toBeVisible();
+});
 it('shows loading until the library request resolves', async () => {
     let finish;
     api.get.mockImplementation(path => path.endsWith('/library')
@@ -21,7 +76,6 @@ it('updates the library from the save response without a follow-up read', async 
     api.get.mockImplementation(path => Promise.resolve({ data: { data: path.endsWith('/library') ? [
         { id: '1', title: 'Returns', policy_group: 'returns', details: 'Within seven days', icon: 'return', active: true, usage: 1 },
     ] : [] } }));
-    api.get.mockClear();
     api.put.mockResolvedValue({ data: { data: {
         id: '1', title: 'Updated Returns', policy_group: 'returns', details: 'Within seven days', icon: 'return', active: true,
     } } });

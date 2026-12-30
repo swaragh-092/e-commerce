@@ -92,6 +92,18 @@ export const getPageProductRows = (settings, page) => {
   return Array.isArray(rows) ? rows : [];
 };
 
+// Product assignments and the storefront must agree about template visibility.
+export function getProductTrustVisibility(productPage) {
+  const section = getPageSections({ productPage }, 'product')
+    .find(({ type }) => type === 'value-props' || type === 'trust-badges');
+  const enabled = productPage?.showTrustBadges !== false && section?.enabled !== false;
+  return {
+    sectionId: section?.id,
+    desktop: enabled && !section?.hideOnDesktop,
+    mobile: enabled && !section?.hideOnMobile,
+  };
+}
+
 export const PAGE_TEMPLATE_ASSIGNMENT_KEYS = {
   product: 'productSlugs',
   category: 'categorySlugs',

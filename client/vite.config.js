@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+import { existsSync } from 'node:fs';
+import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { storefrontWorkshop } from './workshop/archive.mjs';
 
@@ -21,6 +22,10 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.js',
+    // The static suites exercise only the optional Orbi HTML bundle.
+    exclude: existsSync(new URL('../demo-orbis-seeds-v1-html/', import.meta.url))
+      ? configDefaults.exclude
+      : [...configDefaults.exclude, 'src/test/static/*.test.js'],
     testTimeout: 20000,
     fileParallelism: false,
   },
