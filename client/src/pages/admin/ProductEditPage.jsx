@@ -199,7 +199,7 @@ const validate = (formData) => {
   }
 
   // Shipping Readiness Validation for purchasable (published) products
-  if (shippingEnabled && formData.requiresShipping && formData.status === 'published') {
+  if (shippingEnabled && !formData.downloadEnabled && formData.requiresShipping && formData.status === 'published') {
     if (!formData.weightGrams || Number(formData.weightGrams) <= 0) {
       errs.weightGrams = 'Weight (> 0 g) is required before publishing.';
     }
@@ -826,14 +826,15 @@ const ProductEditPage = () => {
   const previewPrice = getProductBasePrice(formData, new Date());
   const previewPriceLabel = previewPrice < Number(formData.price) ? 'Active sale price' : 'MRP';
   const storefrontState = getProductStorefrontState(formData);
-  const isSimpleDownload = formData.type === 'simple' && formData.downloadEnabled;
-  const editorProductType = pricingCapability && isSimpleDownload ? 'digital-download' : formData.type;
-  const productTypeLabel = isSimpleDownload ? 'Digital Download' : formData.type === 'variable' ? 'Variable' : formData.type === 'combo' ? 'Combo' : 'Simple';
+  const editorProductType = pricingCapability && formData.downloadEnabled
+    ? (formData.type === 'variable' ? 'digital-variable' : 'digital-download')
+    : formData.type;
+  const productTypeLabel = formData.downloadEnabled ? 'Digital Download' : formData.type === 'variable' ? 'Variable' : formData.type === 'combo' ? 'Combo' : 'Simple';
 
   const pricingLabel = pricingEnabled ? 'Pricing & Tax' : 'Selling Price';
   const canSetUpDigitalFiles = pricingCapability && canSaveProduct && canUploadMedia && !isNew
     && dbProduct?.downloadEnabled && formData.downloadEnabled && dbProduct.requiresShipping === false
-    && formData.requiresShipping === false && formData.type === dbProduct.type && dbProduct.type !== 'combo';
+    && formData.type === dbProduct.type && dbProduct.type !== 'combo';
   const hasInventorySection = formData.type !== 'combo' || !isNew;
   const inventoryLabel = formData.downloadEnabled
     ? (formData.type === 'variable' ? 'SKU & Variants' : 'SKU')
@@ -1104,28 +1105,29 @@ const ProductEditPage = () => {
                 value={editorProductType}
                 label="Product Type"
                 onChange={(e) => {
-                  const isDigitalDownload = e.target.value === 'digital-download';
-                  const newType = isDigitalDownload ? 'simple' : e.target.value;
+                  const selection = e.target.value;
+                  const isDigitalDownload = selection === 'digital-download' || selection === 'digital-variable';
+                  const newType = selection === 'digital-download' ? 'simple' : selection === 'digital-variable' ? 'variable' : selection;
                   if (newType !== 'variable' && variantCount > 0 && !(newType === 'simple' && dbProduct?.type === 'simple')) { notify('Remove all variants, including inactive ones, before changing to Simple or Combo.', 'warning'); return; }
                   if (newType !== 'combo' && dbProduct?.comboItems?.length > 0) { notify('Clear the bundle items before changing this product type.', 'warning'); return; }
                   setFormData((previous) => ({
                     ...previous,
                     type: newType,
-                    downloadEnabled: isDigitalDownload || (newType === 'variable' && previous.downloadEnabled),
+                    downloadEnabled: isDigitalDownload,
                     ...(isDigitalDownload ? {
-                      requiresShipping: false,
                       status: dbProduct?.downloadEnabled ? previous.status : 'draft',
-                    } : {}),
+                    } : previous.downloadEnabled && dbProduct?.downloadEnabled && shippingCapability ? { requiresShipping: true } : {}),
                   }));
                 }}
               >
                 <MenuItem value="simple">Simple Product</MenuItem>
                 <MenuItem value="variable">Variable Product</MenuItem>
                 {pricingCapability && <MenuItem value="digital-download">Digital Download</MenuItem>}
+                {pricingCapability && <MenuItem value="digital-variable">Digital Download with Variants</MenuItem>}
                 <MenuItem value="combo" disabled={formData.downloadEnabled}>Combo / Bundle</MenuItem>
               </Select>
               {errors.type && <FormHelperText>{errors.type}</FormHelperText>}
-              <FormHelperText>{isSimpleDownload ? 'A private file buyers can download after payment. No shipping required.' : formData.type === 'variable' ? 'Customers choose a variant. Manage each combination in Inventory & Variants.' : formData.type === 'combo' ? 'Bundle existing products. Stock depends on the included products.' : 'One version with its own price and stock quantity.'}</FormHelperText>
+              <FormHelperText>{formData.downloadEnabled ? 'Buyers download private files after payment. No shipping required.' : formData.type === 'variable' ? 'Customers choose a variant. Manage each combination in Inventory & Variants.' : formData.type === 'combo' ? 'Bundle existing products. Stock depends on the included products.' : 'One version with its own price and stock quantity.'}</FormHelperText>
             </FormControl>
               {pricingCapability && formData.downloadEnabled && (
                 <FormHelperText>
@@ -1406,31 +1408,6 @@ const ProductEditPage = () => {
                     error={errors.taxConfig}
                   />
                 )}
-              </Paper>
-            )}
-
-            {pricingCapability && formData.type === 'variable' && (
-              <Paper variant="outlined" sx={editorPanelSx}>
-                <Typography variant="h6" component="h2" gutterBottom>Digital delivery</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Standard fulfillment is for products without a downloadable file. Check shipping settings for physical items.
-                  Digital downloads skip shipping. Save as a draft, then attach a private file to the product or each active variant before publishing.
-                </Typography>
-                <TextField select size="small" label="Delivery type"
-                  value={formData.downloadEnabled ? 'download' : 'standard'}
-                  disabled={saving || !canSaveProduct}
-                  onChange={(event) => {
-                    const downloadEnabled = event.target.value === 'download';
-                    setFormData((previous) => ({
-                      ...previous,
-                      downloadEnabled,
-                      ...(downloadEnabled ? { requiresShipping: false, status: dbProduct?.downloadEnabled ? previous.status : 'draft' } : {}),
-                    }));
-                  }}
-                  sx={{ minWidth: 220 }}>
-                  <MenuItem value="standard">Standard fulfillment</MenuItem>
-                  <MenuItem value="download">Digital download</MenuItem>
-                </TextField>
               </Paper>
             )}
 

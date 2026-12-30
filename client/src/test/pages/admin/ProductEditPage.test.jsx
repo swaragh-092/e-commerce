@@ -123,6 +123,26 @@ describe('product editor section navigation', () => {
     expect(screen.getByRole('button', { name: 'Add storefront preview' })).toBeInTheDocument();
   });
 
+  it('converts a variable product to downloads without changing its variant structure', async () => {
+    const variable = { ...product, type: 'variable', requiresShipping: true, variants: [{ id: 'color', isActive: true }] };
+    getProductById.mockResolvedValue({ data: variable });
+    updateProduct.mockResolvedValue({ data: { ...variable, downloadEnabled: true, requiresShipping: false, status: 'draft' } });
+    mount();
+    await loaded();
+    expect(screen.queryByRole('combobox', { name: 'Delivery type' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Shipping & Dimensions' })).toBeInTheDocument();
+    await type('Digital Download with Variants');
+    expect(screen.queryByRole('heading', { name: 'Shipping & Dimensions' })).not.toBeInTheDocument();
+    await type('Variable Product');
+    expect(screen.getByRole('checkbox', { name: 'This product requires shipping' })).toBeChecked();
+    await type('Digital Download with Variants');
+    fireEvent.click(screen.getByRole('button', { name: 'Save Product' }));
+    await waitFor(() => expect(updateProduct).toHaveBeenCalledWith('product', expect.objectContaining({
+      type: 'variable', downloadEnabled: true, requiresShipping: false, status: 'draft',
+    })));
+    expect(await screen.findByRole('region', { name: 'Digital file setup' })).toBeInTheDocument();
+  });
+
   it('exposes every edit section and moves focus without resetting the product form', async () => {
     disabledFeatures.delete('seo');
     mount();
