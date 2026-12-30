@@ -129,7 +129,7 @@ describe('product profile details', () => {
     expect(screen.getByRole('button', { name: /Storage, Selected Storage/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('displays each characteristic once, including those after the first six', async () => {
+  it('displays each specification once, including those after the first six', async () => {
     const characteristics = [
       ['Plant Habit', 'Vigorous'],
       ['Fruit Shape', 'Round'],
@@ -156,7 +156,7 @@ describe('product profile details', () => {
 
     renderProductPage('muskmelon', { storefrontDesign: { document } });
 
-    const heading = await screen.findByRole('heading', { name: 'Characteristics' });
+    const heading = await screen.findByRole('heading', { name: 'Specifications' });
     expect(screen.queryByRole('heading', { name: 'At a glance' })).not.toBeInTheDocument();
     for (const [label, value] of characteristics) {
       expect(heading.closest('section')).toContainElement(screen.getByText(label));
@@ -166,7 +166,18 @@ describe('product profile details', () => {
     expect(screen.getByText('Orange-fleshed muskmelon.')).toBeVisible();
   });
 
-  it('groups the brand and product tags with the other characteristics and keeps their destinations distinct', async () => {
+  it.each([
+    ['default', {}],
+    ['React theme', { storefrontDesign: { reactTheme: 'aster-vale' } }],
+    ['editorial', { storefrontDesign: { document: {
+      schemaVersion: 1, routes: { product: 'profile' },
+      templates: { profile: { route: 'product', blocks: [
+        { id: 'summary', type: 'product-summary' },
+        { id: 'purchase', type: 'product-purchase', props: { purchaseStyle: 'editorial' } },
+        { id: 'details', type: 'product-details', props: { detailStyle: 'profile' } },
+      ] } },
+    } } }],
+  ])('separates the brand byline, specifications and related tags in the %s layout', async (_, settings) => {
     getProduct.mockResolvedValue({ data: { product: {
       id: 'laptop', slug: 'laptop', name: 'OmniBook', type: 'simple',
       attributes: [{ id: 'ram', customName: 'RAM', customValue: '8GB' }],
@@ -174,26 +185,24 @@ describe('product profile details', () => {
       tags: [{ name: 'HP Inc', slug: 'hp-inc' }, { name: 'Work & study', slug: 'work-study' }],
       description: '<p>Lightweight laptop.</p>',
     } } });
-    renderProductPage('laptop', { storefrontDesign: { document: {
-      schemaVersion: 1, routes: { product: 'profile' },
-      templates: { profile: { route: 'product', blocks: [
-        { id: 'purchase', type: 'product-purchase', props: { purchaseStyle: 'editorial' } },
-        { id: 'details', type: 'product-details', props: { detailStyle: 'profile' } },
-      ] } },
-    } } }, { brands: true, tags: true });
+    renderProductPage('laptop', settings, { brands: true, tags: true });
 
-    const panel = (await screen.findByRole('heading', { name: 'Characteristics' })).closest('section');
-    const details = screen.getByText('RAM').closest('dl');
-    expect(panel).toContainElement(details);
+    const title = await screen.findByRole('heading', { name: 'OmniBook' });
     const brand = screen.getByRole('link', { name: 'Browse products by HP' });
     expect(brand).toHaveAttribute('href', '/brands/hp');
-    expect(brand.closest('dd').previousElementSibling).toHaveTextContent('Brand');
-    expect(details).toContainElement(brand);
+    expect(title.parentElement).toContainElement(brand);
+    const specs = screen.getByRole('heading', { name: 'Specifications' }).nextElementSibling;
+    expect(specs).toHaveTextContent('RAM');
+    expect(specs).toHaveTextContent('8GB');
+    expect(specs.querySelectorAll('dt')).toHaveLength(1);
+    expect(specs.querySelector('a')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Characteristics' })).toBeNull();
+    const tags = screen.getByRole('navigation', { name: 'Related tags' });
+    expect(tags).not.toContainElement(brand);
     const tag = screen.getByRole('link', { name: 'Browse products tagged HP Inc' });
     expect(tag).toHaveAttribute('href', '/tags/hp-inc');
-    expect(tag.closest('dd').previousElementSibling).toHaveTextContent('Product tags');
-    expect(details).toContainElement(tag);
-    expect(screen.getByText('Work & study')).toHaveAttribute('href', '/tags/work-study');
+    expect(tags).toContainElement(tag);
+    expect(screen.getByRole('link', { name: 'Browse products tagged Work & study' })).toHaveAttribute('href', '/tags/work-study');
     expect(screen.getAllByText('HP Inc')).toHaveLength(1);
   });
 
@@ -232,16 +241,26 @@ describe('product layout settings', () => {
   const features = { pricing: true, showPrice: true, cart: true, checkout: true };
   afterEach(() => vi.unstubAllGlobals());
 
-  it('keeps a tag discoverable without attributes or a visible brand, ahead of the description', async () => {
+  it('shows a tag after the description without creating an empty specifications panel', async () => {
     getProduct.mockResolvedValue({ data: {
       ...item, description: 'Sample description', brand: { name: 'Hidden brand', slug: 'hidden' },
       tags: [{ name: 'HP Inc', slug: 'hp-inc' }],
     } });
     renderProductPage('sample', {}, { brands: false, tags: true });
     const tag = await screen.findByRole('link', { name: 'Browse products tagged HP Inc' });
-    expect(tag.closest('dl')).toContainElement(screen.getByText('Product tags'));
-    expect(tag.compareDocumentPosition(screen.getByText('Sample description')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Related tags' })).toContainElement(tag);
+    expect(screen.getByText('Sample description').compareDocumentPosition(tag) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Specifications|Product information/ })).toBeNull();
     expect(screen.queryByText('Hidden brand')).toBeNull();
+  });
+
+  it('keeps the brand near the title when there are no attributes or tags', async () => {
+    getProduct.mockResolvedValue({ data: { ...item, brand: { name: 'OnePlus', slug: 'oneplus' } } });
+    renderProductPage('sample', {}, { brands: true });
+    const brand = await screen.findByRole('link', { name: 'Browse products by OnePlus' });
+    expect(brand).toHaveAttribute('href', '/brands/oneplus');
+    expect(screen.queryByRole('navigation', { name: 'Related tags' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Specifications|Product information/ })).toBeNull();
   });
 
   it('omits the whole specifications block when there are no usable details or links', async () => {
@@ -252,7 +271,7 @@ describe('product layout settings', () => {
     renderProductPage('sample', {}, { brands: true, tags: true });
     expect(await screen.findByRole('heading', { name: item.name })).toBeVisible();
     expect(screen.queryByRole('heading', { name: /Specifications|Product information/ })).toBeNull();
-    expect(screen.queryByText(/Product tags|Retired|No link/)).toBeNull();
+    expect(screen.queryByText(/Related tags|Retired|No link/)).toBeNull();
   });
 
   it.each([true, false])('uses file readiness even with leftover stock and hidden badges (ready = %s)', async (ready) => {

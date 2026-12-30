@@ -49,7 +49,8 @@ async function run() {
     const recipient = delivered.find(message => message.to === 'new@example.org');
     const receipt = delivered.find(message => message.to === 'buyer@example.org');
     assert.ok(recipient.text.includes(code) && recipient.html.includes(code));
-    assert.ok(recipient.inlineJpeg.length && recipient.html.includes('cid:card@store'));
+    assert.ok(recipient.inlineJpeg.length && recipient.html.includes(`<img src="cid:${recipient.inlineJpegCid}"`));
+    assert.match(recipient.html, /Classic gift card/);
     assert.ok(!recipient.html.includes(receiptToken) && !recipient.text.includes(receiptToken));
     assert.ok(!receipt.text.includes(code) && !receipt.html && !receipt.inlineJpeg);
     assert.equal((await gifts.purchaseStatus(id, receiptToken)).canChangeRecipient, false);
@@ -119,7 +120,8 @@ async function run() {
     await gifts.deliverOne();
     assert.equal((await gifts.purchaseStatus(scheduled, token)).delivery, 'sent');
     assert.equal(delivered.at(-1).to, 'fixed@example.org');
-    assert.match(delivered.at(-1).html, /Happy<br>Birthday/);
+    assert.match(delivered.at(-1).html, /Birthday gift card — Happy Birthday/);
+    assert.ok(delivered.at(-1).html.includes(`<img src="cid:${delivered.at(-1).inlineJpegCid}"`));
     assert.match(delivered.at(-1).html, /A &amp; B/);
     assert.match(delivered.at(-1).html, /&lt;b&gt;Cheers/);
     assert.match(delivered.at(-1).text, /Happy Birthday/);
@@ -159,6 +161,13 @@ async function run() {
     await assert.rejects(gifts.resume(designed), failure);
     await assert.rejects(gifts.verify({ ...designed, paymentId: 'pay_denied' }), failure);
     assert.ok(await gifts.one('SELECT id FROM gift_card_purchases WHERE provider_order IS NULL AND failed_at IS NOT NULL'));
+    await gifts.capture(designed.id, { ...payment, id: 'pay_designed', order_id: designed.providerOrder, amount: designed.amount });
+    await gifts.deliverOne();
+    await gifts.deliverOne();
+    const selected = delivered.find(message => message.to === purchaseInput.recipientEmail);
+    assert.match(selected.html, /Thank you gift card/);
+    assert.ok(selected.inlineJpeg.length && selected.html.includes(`<img src="cid:${selected.inlineJpegCid}"`));
+    assert.ok(selected.html.includes('₹850.00'));
     await gifts.query('UPDATE gift_card_policy SET enabled = false');
     const staff = await User.create({ email: randomUUID() + '@example.test', password: randomUUID(), role: 'admin' });
     const manual = {

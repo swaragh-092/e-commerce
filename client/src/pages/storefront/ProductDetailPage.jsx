@@ -58,19 +58,47 @@ import { getProductShareImage } from '../../utils/seo/productShareImage';
 import { getBadgeChipProps, variantLabelChipSx } from '../../utils/componentStyles';
 import StorefrontButton from '../../components/storefront/StorefrontButton';
 
-function ProductBrowseLink({ to, label, children }) {
+function ProductBrand({ brand }) {
+    const enabled = useFeature('brands');
+    if (!enabled || !brand?.name?.trim() || !brand.slug?.trim() || brand.isActive === false) return null;
+
     return (
-        <Link component={RouterLink} to={to} aria-label={label} color="inherit" underline="always"
-            sx={{
-                display: 'inline-flex', alignItems: 'center', gap: 0.5, maxWidth: '100%',
-                minHeight: { xs: 32, sm: 24 }, my: { xs: -0.5, sm: 0 }, fontWeight: 600, overflowWrap: 'anywhere',
-                textUnderlineOffset: '0.2em', textDecorationColor: 'currentColor',
-                '&:hover': { textDecorationThickness: '2px' },
-                '&:focus-visible': { outline: '2px solid currentColor', outlineOffset: 2, borderRadius: '2px' },
-            }}>
-            {children}
-            <ArrowForwardRoundedIcon fontSize="inherit" />
-        </Link>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            By{' '}
+            <Link component={RouterLink} to={`/brands/${encodeURIComponent(brand.slug)}`}
+                aria-label={`Browse products by ${brand.name}`} color="text.primary" underline="always"
+                sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, maxWidth: '100%', verticalAlign: 'middle',
+                    minHeight: { xs: 32, sm: 24 }, fontWeight: 600, overflowWrap: 'anywhere', textUnderlineOffset: '0.2em',
+                    '&:hover': { textDecorationThickness: '2px' },
+                    '&:focus-visible': { outline: '2px solid currentColor', outlineOffset: 2 } }}>
+                {brand.name}<ArrowForwardRoundedIcon fontSize="inherit" />
+            </Link>
+        </Typography>
+    );
+}
+
+function ProductTags({ tags }) {
+    const links = Array.isArray(tags) ? tags.filter(tag => tag?.name?.trim() && tag.slug?.trim()) : [];
+    if (!links.length) return null;
+
+    return (
+        <Box component="nav" aria-label="Related tags" sx={{
+            display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 2, mb: 1,
+        }}>
+            <Typography variant="body2" fontWeight={600} sx={{ mr: 0.5 }}>Related tags</Typography>
+            {links.map(tag => (
+                <Link key={tag.slug} component={RouterLink} to={`/tags/${encodeURIComponent(tag.slug)}`}
+                    aria-label={`Browse products tagged ${tag.name}`} color="text.primary" underline="hover"
+                    variant="body2" sx={{
+                        px: 1.5, py: 0.75, border: 1, borderColor: 'divider', borderRadius: '20px',
+                        bgcolor: 'background.paper', maxWidth: '100%', overflowWrap: 'anywhere',
+                        '&:hover': { bgcolor: 'action.hover', borderColor: 'currentColor' },
+                        '&:focus-visible': { outline: '2px solid currentColor', outlineOffset: 2 },
+                    }}>
+                    {tag.name}
+                </Link>
+            ))}
+        </Box>
     );
 }
 
@@ -94,7 +122,6 @@ const ProductDetailPage = () => {
     const showPricePreference = useFeature('showPrice');
     const showPrice = pricingEnabled && showPricePreference;
     const wishlistEnabled = useFeature('wishlist');
-    const brandsEnabled = useFeature('brands');
     const enquiryEnabled = useFeature('enquiry');
     const pp = settings?.productPage || {};
     const theme = useTheme();
@@ -425,40 +452,16 @@ const ProductDetailPage = () => {
         fontSize: { xs: '0.875rem', sm: '0.9375rem' }, lineHeight: 1.35, fontWeight: 700, overflowWrap: 'anywhere',
     };
 
-    const specifications = [...displayAttributes];
-    const { brand } = product;
-    if (brandsEnabled && brand?.name?.trim() && brand.slug?.trim() && brand.isActive !== false) {
-        specifications.unshift({
-            id: 'product-brand',
-            displayLabel: 'Brand',
-            displayValue: <ProductBrowseLink to={`/brands/${encodeURIComponent(brand.slug)}`} label={`Browse products by ${brand.name}`}>
-                {brand.name}
-            </ProductBrowseLink>,
-        });
-    }
-    const tags = Array.isArray(product.tags) ? product.tags.filter(tag => tag?.name?.trim() && tag.slug?.trim()) : [];
-    if (tags.length) {
-        specifications.push({
-            id: 'product-tags',
-            displayLabel: 'Product tags',
-            fullWidth: tags.length > 1,
-            displayValue: <Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: { xs: 1.5, sm: 0.5 } }}>
-                {tags.map(tag => (
-                    <ProductBrowseLink key={tag.slug} to={`/tags/${encodeURIComponent(tag.slug)}`} label={`Browse products tagged ${tag.name}`}>
-                        {tag.name}
-                    </ProductBrowseLink>
-                ))}
-            </Box>,
-        });
-    }
-
     const content = {
         title: <Box sx={{
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 0.5,
+            display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1, mb: 0.5,
         }}>
-             <Typography variant="h2" component="h1" fontWeight={600} sx={productTitleSx}>
-                 {product.name}
-             </Typography>
+             <Box sx={{ minWidth: 0 }}>
+                 <Typography variant="h2" component="h1" fontWeight={600} sx={productTitleSx}>
+                     {product.name}
+                 </Typography>
+                 <ProductBrand brand={product.brand} />
+             </Box>
              <Box sx={{ display: 'flex', flexShrink: 0 }}>
                  {wishlistEnabled && (
                      <WishlistButton productId={product.id} variantId={selectedVariant?.id || null} />
@@ -657,40 +660,21 @@ const ProductDetailPage = () => {
 
         'before-specifications': (!orderedDetails || (isComposedProduct && !ReactProductPage)) && renderProductBlocks('before-specifications'),
 
-        specifications: specifications.length > 0 && (
+        specifications: displayAttributes.length > 0 && (
              <>
-                 <Typography variant="h6" component="h2" fontWeight={900} gutterBottom>
-                     {displayAttributes.length ? (editorialDetails ? 'Characteristics' : 'Specifications') : 'Product information'}
-                 </Typography>
-                 {editorialDetails && isComposedProduct ? (
-                     <dl className="editorial-product-characteristics">
-                         {specifications.map(({ id, displayLabel, displayValue, fullWidth }) => (
-                             <div key={id} className={fullWidth ? 'editorial-product-tags' : undefined}>
-                                 <dt>{displayLabel}</dt>
-                                 <dd>{displayValue}</dd>
-                             </div>
-                         ))}
-                     </dl>
-                 ) : (
-                     <Box component="dl" sx={{ display: 'grid', m: 0, mb: 1.5 }}>
-                         {specifications.map(({ id, displayLabel, displayValue }) => (
-                             <Box
-                                 key={id}
-                                 sx={{
-                                     display: 'grid',
-                                     gridTemplateColumns: 'min(38%, 160px) minmax(0, 1fr)', overflowWrap: 'anywhere',
-                                     gap: 1, alignItems: 'baseline',
-                                     py: 1,
-                                     borderBottom: '1px solid',
-                                     borderColor: 'divider',
-                                 }}
-                             >
-                                 <Typography component="dt" variant="body2" color="text.secondary">{displayLabel}</Typography>
-                                 <Typography component="dd" variant="body2" fontWeight={500} sx={{ m: 0 }}>{displayValue}</Typography>
-                             </Box>
-                         ))}
-                     </Box>
-                 )}
+                 <Typography variant="h6" component="h2" fontWeight={900} gutterBottom>Specifications</Typography>
+                 <Box component="dl" sx={{ m: 0, mb: editorialDetails ? 0 : 1.5 }}>
+                     {displayAttributes.map(({ id, displayLabel, displayValue }) => (
+                         <Box key={id} sx={{
+                             display: 'grid', gridTemplateColumns: 'min(38%, 160px) minmax(0, 1fr)',
+                             gap: 1.5, alignItems: 'baseline', overflowWrap: 'anywhere', py: 1.25,
+                             '&:not(:last-child)': { borderBottom: 1, borderColor: 'divider' },
+                         }}>
+                             <Typography component="dt" variant="body2" color="text.secondary">{displayLabel}</Typography>
+                             <Typography component="dd" variant="body2" fontWeight={600} sx={{ m: 0 }}>{displayValue}</Typography>
+                         </Box>
+                     ))}
+                 </Box>
              </>
           ),
 
@@ -779,8 +763,13 @@ const ProductDetailPage = () => {
         />
     );
 
-    const productTabs = Array.isArray(product.tabs) && product.tabs.length > 0 && (
-        <ProductTabsAccordion productId={product.id} tabs={product.tabs} />
+    const productExtras = (
+        <>
+            {Array.isArray(product.tabs) && product.tabs.length > 0 && (
+                <ProductTabsAccordion productId={product.id} tabs={product.tabs} />
+            )}
+            <ProductTags tags={product.tags} />
+        </>
     );
 
     const renderReviews = (placement) => showReviews && reviewPlacement === placement && (
@@ -835,11 +824,11 @@ const ProductDetailPage = () => {
             'product-purchase': <>{content.price}{content['before-options']}{content.variants}{content.purchase}</>,
             'product-details': <>
                 {content['before-specifications']}
-                {editorialDetails ? <div className="editorial-product-information">
+                {editorialDetails && (content.specifications || content.description) ? <div className="editorial-product-information">
                     {content.specifications && <section>{content.specifications}</section>}
                     {content.description && <section>{content.description}</section>}
                 </div> : <>{content.specifications}{content.description}</>}
-                {content['after-details']}{productTabs}
+                {content['after-details']}{productExtras}
             </>,
             'product-reviews': renderReviews('details'),
             'product-related': productRelated,
@@ -873,7 +862,7 @@ const ProductDetailPage = () => {
                             purchase: order ? null : renderDetails(['price', 'before-options', 'variants', 'purchase']),
                             details: <>{order
                                 ? renderDetails(order.slice(firstDetail), { allowInsertion: true })
-                                : renderDetails(['before-specifications', 'specifications', 'description', 'after-details'])}{productTabs}</>,
+                                : renderDetails(['before-specifications', 'specifications', 'description', 'after-details'])}{productExtras}</>,
                             reviews: slots['product-reviews'], recommendations: slots['product-related'],
                         }}
                         fallback={<Container>{Object.entries(slots).map(([name, node]) => <Box key={name}>{node}</Box>)}</Container>}
@@ -933,7 +922,7 @@ const ProductDetailPage = () => {
                 <Grid item xs={12} md={layoutGrid.details} sx={isGalleryTopLayout ? { maxWidth: { md: 780 }, mx: 'auto', width: '100%' } : undefined}>
                     <Box data-store-section={designerPreview ? productInfo?.id : undefined} sx={{ overflowWrap: 'anywhere' }}>
                         {renderDetails(inlineDetails, { allowInsertion: true, insertFirst: true })}
-                        {productTabs}
+                        {productExtras}
                         {renderReviews('details')}
                     </Box>
                 </Grid>
