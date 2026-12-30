@@ -26,7 +26,7 @@ const { getVariantUnitPrice } = require('../product/product.pricing');
 const { resolveProvider } = require('./providers');
 const { validateDefaultPackage } = require('./shipping.package');
 const { parseLanes } = require('./shipping.settings');
-const { planParcels, fitsCourierDimensions } = require('./shipping.packages');
+const { planParcels, fitsCourierDimensions, getItemDimensions } = require('./shipping.packages');
 
 const QUOTE_TTL_MINUTES = Number(process.env.SHIPPING_QUOTE_TTL_MINUTES || 10);
 const EMPTY_HASH = hashObject(null);
@@ -561,7 +561,7 @@ const buildCheckoutContext = async (userId, payload, previewPin, settings) => {
         checkoutItems = [{
             productId: product.id,
             variantId: variant?.id || null,
-            quantity: Number(payload.buyNowItem.quantity || 1),
+            quantity: Number(payload.buyNowItem.quantity ?? 1),
             product,
             variant,
         }];
@@ -606,15 +606,31 @@ const buildCheckoutContext = async (userId, payload, previewPin, settings) => {
     const hasPhysicalItems = checkoutItems.some(item => item.product?.requiresShipping !== false);
 
     let subtotal = 0;
+    const invalidLines = [];
     const items = checkoutItems.map((item) => {
         if (!item.product) {
             throw new AppError('VALIDATION_ERROR', 400, 'One or more products are no longer available.');
         }
         const unitPrice = getVariantUnitPrice(item.product, item.variant || null);
-        const quantity = Number(item.quantity || 1);
+        const quantity = Number(item.quantity);
         subtotal += unitPrice * quantity;
-        const unitDims = resolveUnitDimensions(item.variant, item.product, { productId: item.productId, variantId: item.variantId || item.variant?.id || null });
-        const weightGrams = resolveUnitWeight(item.variant, item.product, { productId: item.productId, variantId: item.variantId || item.variant?.id || null });
+        const ids = { productId: item.productId, variantId: item.variantId || item.variant?.id || null };
+        let unitDims = {};
+        let weightGrams = 0;
+        if (item.product.requiresShipping !== false) {
+            const fields = [];
+            try {
+                unitDims = resolveUnitDimensions(item.variant, item.product, ids);
+                weightGrams = resolveUnitWeight(item.variant, item.product, ids);
+                if (!weightGrams) fields.push('weightGrams');
+                if (!getItemDimensions(unitDims).hasValidDims) fields.push('dimensions');
+            } catch (error) {
+                if (error.code !== 'MISSING_PRODUCT_MEASUREMENTS') throw error;
+                fields.push(error.message);
+            }
+            if (!Number.isSafeInteger(quantity) || quantity < 1) fields.push('quantity');
+            if (fields.length) invalidLines.push({ ...ids, cartItemId: item.id, fields });
+        }
         return {
             productId: item.productId,
             variantId: item.variantId || item.variant?.id || null,
@@ -651,6 +667,11 @@ const buildCheckoutContext = async (userId, payload, previewPin, settings) => {
         if (address) addressSnapshot = buildAddressSnapshot(address);
     } else if (hasPhysicalItems) {
         throw new AppError('NOT_FOUND', 404, 'Shipping address not found');
+    }
+
+    if (invalidLines.length) {
+        throw new AppError('MISSING_PRODUCT_MEASUREMENTS', 400,
+            'Invalid physical checkout lines', { invalidLines });
     }
 
     const cartSnapshot = buildCartSnapshot(items);

@@ -432,5 +432,5 @@ const planParcels = (items, profiles, { volumetricDivisor = 5000, defaultPackage
     return bestParcels;
 };
 
-module.exports = { planParcels, validatePackageProfiles, fitsCourierDimensions };
+module.exports = { getItemDimensions, planParcels, validatePackageProfiles, fitsCourierDimensions };
 

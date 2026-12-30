@@ -460,10 +460,16 @@ const CheckoutPage = () => {
         [user?.id, selectedAddress?.updatedAt, selectedAddress?.postalCode, itemSignature, shippingRetryTrigger, subtotal]
     );
     const shippingErrorCode = quoteError?.response?.data?.error?.code;
+    const blockedIds = quoteError?.response?.data?.error?.details?.cartItemIds;
+    const blockedNames = !isBuyNowFlow && shippingErrorCode === 'MISSING_PRODUCT_MEASUREMENTS' && Array.isArray(blockedIds)
+        ? items.filter(item => blockedIds.includes(item.id)).map(item => item.product?.name).filter(Boolean)
+        : [];
     const shippingErrorStatus = quoteError ? quoteError.response?.status || 500 : null;
     const shippingError = quoteError
         ? (checkoutPackagingError.codes.includes(shippingErrorCode)
-            ? checkoutPackagingError.message
+            ? blockedNames.length
+                ? `We can’t ship the following right now: ${blockedNames.join(', ')}. Review your cart or contact support.`
+                : checkoutPackagingError.message
             : getApiErrorMessage(quoteError, 'Could not calculate delivery for this address.'))
         : shippingQuote && !shippingQuote.serviceable
             ? shippingQuote.message || 'Delivery is not available for this address.' : '';
@@ -719,6 +725,11 @@ const CheckoutPage = () => {
                                             sx={{ fontWeight: 600, textTransform: 'none' }}
                                         >
                                             Retry
+                                        </Button>
+                                    )}
+                                    {blockedNames.length > 0 && (
+                                        <Button color="inherit" size="small" onClick={() => navigate('/cart')}>
+                                            Review cart
                                         </Button>
                                     )}
                                     {!isShippingSetupError && (<Button

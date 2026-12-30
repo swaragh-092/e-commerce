@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const { Op } = require('sequelize');
-const { Product, Address, Setting, ShippingProvider, ShippingRule, ShippingQuote } = require('../../src/modules');
+const { Cart, Product, Address, Setting, ShippingProvider, ShippingRule, ShippingQuote } = require('../../src/modules');
 const ShippingService = require('../../src/modules/shipping/shipping.service');
 const ShiprocketProvider = require('../../src/modules/shipping/providers/shiprocket.provider');
 
@@ -20,6 +20,56 @@ describe('Customer delivery policies through quote creation and order validation
         id: 'rule-1', name: 'Regional fee', rateType: 'flat', rateConfig: { amount: 70 },
         conditions: {}, zone: null, provider: null, codAllowed: true,
     };
+
+    it('identifies only invalid physical lines and quotes again after measurements are restored', async () => {
+        const product = await Product.findByPk('product-1');
+        const items = [
+            { id: 'a', productId: 'p1', product: { ...product, weightGrams: null }, quantity: 4 },
+            { id: 'b', productId: 'p2', product: { ...product, lengthCm: null }, quantity: 1 },
+            { id: 'c', productId: 'p3', product: { ...product, weightGrams: null }, variant: { weightGrams: 20 }, quantity: 1 },
+            { id: 'd', productId: 'p4', product: { ...product, requiresShipping: false, weightGrams: null }, quantity: 1 },
+        ];
+        vi.spyOn(Cart, 'findOne').mockResolvedValue({ items });
+        const request = { ...payload, buyNowItem: undefined };
+        const error = await ShippingService.createQuote('user-1', request).catch(err => err);
+        expect(error.details.invalidLines).toMatchObject([
+            { productId: 'p1', fields: ['weightGrams'] },
+            { productId: 'p2', fields: ['dimensions'] },
+        ]);
+        const mapError = require('../../src/modules/shipping/checkoutPackagingError');
+        expect(mapError(error).details).toEqual({ cartItemIds: ['a', 'b'] });
+        expect(carrier).not.toHaveBeenCalled();
+        expect(savedQuote).toBeNull();
+        items[0].product.weightGrams = 100;
+        items[1].product.lengthCm = 10;
+        expect(await ShippingService.createQuote('user-1', request)).toMatchObject({ serviceable: true });
+    });
+
+    it.each([
+        [0, null, 'quantity'],
+        [1.5, null, 'quantity'],
+        [1, { weightGrams: 0 }, 'variant has incomplete or invalid shipping weight'],
+        [1, { lengthCm: 12 }, 'variant has incomplete or invalid shipping dimensions'],
+    ])('blocks invalid COD lines before carrier lookup (%s, %j)', async (quantity, variant, field) => {
+        const product = await Product.findByPk('product-1');
+        vi.spyOn(Cart, 'findOne').mockResolvedValue({ items: [
+            { id: 'a', productId: product.id, product, quantity, variant },
+        ] });
+        const request = { ...payload, paymentMethod: 'cod', buyNowItem: undefined };
+        await expect(ShippingService.createQuote('user-1', request)).rejects.toMatchObject({
+            code: 'MISSING_PRODUCT_MEASUREMENTS',
+            details: { invalidLines: [{ cartItemId: 'a', fields: [expect.stringContaining(field)] }] },
+        });
+        expect(carrier).not.toHaveBeenCalled();
+        expect(savedQuote).toBeNull();
+    });
+
+    it('does not return internal product identifiers for Buy Now errors', async () => {
+        Product.findByPk.mockResolvedValueOnce({ ...await Product.findByPk('product-1'), weightGrams: 0 });
+        const error = await ShippingService.createQuote('user-1', payload).catch(err => err);
+        expect(error.code).toBe('MISSING_PRODUCT_MEASUREMENTS');
+        expect(require('../../src/modules/shipping/checkoutPackagingError')(error).details).toBeNull();
+    });
 
     beforeEach(() => {
         savedQuote = null;
