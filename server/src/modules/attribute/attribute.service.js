@@ -572,6 +572,17 @@ const getProductVariants = async (productId) => {
     return orderProductPresentation({ attributes: attributes.map(plain), variants: variants.map(plain) }).variants;
 };
 
+const assertShippingOverride = async (product, variant, enabled, transaction) => {
+    if (!enabled || product.status !== 'published' || !product.requiresShipping || variant.isActive === false) return;
+    const { getBoxes, inspect } = require('../shipping/readiness');
+    const issues = inspect(product, variant, await getBoxes(transaction));
+    if (issues.length) {
+        throw new AppError('SHIPPING_READINESS_ERROR', 400, issues.includes('noMatchingBox')
+            ? 'No enabled box fits this variant. Check its measurements and package capacity.'
+            : 'Enter a positive weight and complete dimensions or clear overrides to inherit the product measurements.');
+    }
+};
+
 const addProductVariant = async (productId, data) => {
     const product = await Product.findByPk(productId, { attributes: ['id', 'type'] });
     if (!product) throw new AppError('NOT_FOUND', 404, 'Product not found');
@@ -604,6 +615,7 @@ const addProductVariant = async (productId, data) => {
         const currentProduct = await Product.findByPk(productId, { transaction: t, lock: t.LOCK.UPDATE });
         if (!currentProduct) throw new AppError('NOT_FOUND', 404, 'Product not found');
         assertVariableProduct(currentProduct);
+        await assertShippingOverride(currentProduct, data, features.shipping, t);
         const assignments = await ProductAttribute.findAll({ where: { productId, isVariantAttr: true }, transaction: t });
         if (!data.options.length || new Set(data.options.map((option) => option.attributeId)).size !== data.options.length
             || data.options.some((option) => !assignments.some((row) => row.attributeId === option.attributeId && row.valueId === option.valueId))) {
@@ -670,6 +682,10 @@ const updateProductVariant = async (productId, variantId, data, auditContext = n
         }
     }
 
+    if (['weightGrams', 'lengthCm', 'breadthCm', 'heightCm', 'isActive'].some(k => k in updates)) {
+        const { features } = await SettingsService.getFeatures();
+        await assertShippingOverride(product, { ...(variant.toJSON?.() || variant), ...updates }, features.shipping);
+    }
     // Stock-only edits do not need feature resolution; price/activation changes
     // must not make a zero-priced variant purchasable in ecommerce mode.
     if (data.price !== undefined || data.isActive !== undefined) {

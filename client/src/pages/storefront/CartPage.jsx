@@ -19,6 +19,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { useOptimisticCart } from '../../storefront/features/cart/useOptimisticCart';
 import { getAvailableStock, isDownloadItem, isUnavailableDownload } from '../../storefront/features/product/availableStock';
+import cartService from '../../services/cartService';
 import { useCart } from '../../hooks/useCart';
 import { useSettings, useCurrency, useFeature, useFeatureVisible, useFeaturesResolved, useComponentStyles } from '../../hooks/useSettings';
 import { useNotification } from '../../context/NotificationContext';
@@ -324,7 +325,7 @@ const OrderSummary = ({ visibleCount, subtotal, shippingCost, shippingPending, s
                             <Box sx={{ ...row('flex-end', 'space-between'), mb: 0.25 }}>
                                 <Box>
                                     <Typography sx={{ fontSize: '0.8rem', fontWeight: 700 }}>Estimated Total</Typography>
-                                    <Typography sx={{ fontSize: '0.68rem', color: 'text.disabled' }}>{showShipping ? 'Final delivery fee and tax confirmed at checkout' : 'Final tax confirmed at checkout'}</Typography>
+                                    <Typography sx={{ fontSize: '0.68rem', color: 'text.disabled' }}>{shippingPending ? 'Delivery charges and any delivery tax are added at checkout' : showShipping ? 'Final delivery fee and tax confirmed at checkout' : 'Final tax confirmed at checkout'}</Typography>
                                 </Box>
                                 <Typography sx={{ fontSize: '1.55rem', fontWeight: 900, letterSpacing: -1, color: 'primary.main', lineHeight: 1.1 }}>
                                     {formatPrice(estimatedTotal)}
@@ -397,7 +398,7 @@ const OrderSummary = ({ visibleCount, subtotal, shippingCost, shippingPending, s
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 const CartPage = () => {
-    const { cart, loading, error, fetchCart, updateItem, removeItem, clearCart } = useCart();
+    const { cart, loading, error, fetchCart, updateItem, removeItem, clearCart, moveItems } = useCart();
     const { notify } = useNotification();
     const { formatPrice } = useCurrency();
     const { settings } = useSettings();
@@ -481,7 +482,46 @@ const CartPage = () => {
         finally { setClearing(false); }
     };
 
+    const blocked = items.filter(item => item.deliveryBlocked);
+    const available = items.filter(item => !item.deliveryBlocked);
+    const [saved, setSaved] = useState([]);
+    const [moving, setMoving] = useState(false);
+    const [savedError, setSavedError] = useState(false);
+    useEffect(() => {
+        let active = true;
+        setSaved([]);
+        if (cartEnabled) cartService.getSaved().then(res => {
+            if (active) { setSaved(res.data.data); setSavedError(false); }
+        }).catch(() => { if (active) setSavedError(true); });
+        return () => { active = false; };
+    }, [cart, user?.id, cartEnabled]);
+
+    const move = async (action, ids, proceed = false) => {
+        setMoving(true);
+        try {
+            const next = await moveItems(action, ids);
+            if (proceed && next.items.length && !next.items.some(i => i.deliveryBlocked || isUnavailableDownload(i))) {
+                navigate('/checkout');
+            }
+        } catch (err) {
+            notify(getApiErrorMessage(err, 'Could not update your cart. Please try again.'), 'error');
+            await fetchCart();
+        } finally { setMoving(false); }
+    };
+    const savedPanel = savedError ? <Alert severity="warning">Could not load saved items. Refresh to try again.</Alert> :
+        saved.length > 0 && <Paper variant="outlined" sx={{ p: 2, my: 2 }}>
+            <Typography variant="h6">Saved for later</Typography>
+            {saved.map(item => <Box key={item.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography sx={{ flex: 1 }}>{item.product.name} {item.variant && getVariantOptionLabel(item.variant)} × {item.quantity}</Typography>
+                <Button disabled={moving || item.deliveryBlocked} onClick={() => move('restore', [item.id])}>
+                    {item.deliveryBlocked ? 'Temporarily unavailable' : 'Move to cart'}
+                </Button>
+                <Button disabled={moving} onClick={() => move('discard', [item.id])}>Remove</Button>
+            </Box>)}
+        </Paper>;
+
     const handleCheckout = () => {
+        if (blocked.length || moving) return;
         const itemNeedingOption = items.find(
             (item) => !item.variantId && (item.product?.hasVariants || (Array.isArray(item.product?.variants) && item.product.variants.length > 0))
         );
@@ -501,6 +541,7 @@ const CartPage = () => {
         </Container>
     );
     if (items.length === 0) return <>
+        <Container>{savedPanel}</Container>
         <EmptyCart
             showTitle={showCartTitle}
             showProducts={showCartProducts}
@@ -518,6 +559,18 @@ const CartPage = () => {
         <Container maxWidth={isCompactCart ? 'md' : 'lg'} sx={{ py: { xs: 3, md: 5 } }}>
             <PageSEO title="Cart" type="noindex" />
 
+            {blocked.length > 0 && <Alert severity="info" sx={{ mb: 2 }}>
+                <Typography>Temporarily unavailable</Typography>
+                {blocked.map(item => <div key={item.id}>{item.product.name} {item.variant && getVariantOptionLabel(item.variant)} × {item.quantity}</div>)}
+                <Button disabled={moving || updatingIds.size > 0 || removingIds.size > 0}
+                    onClick={() => move('save', blocked.map(item => item.id))}>Save for later</Button>
+                {checkoutEnabled && available.length > 0 && !available.some(isUnavailableDownload) &&
+                    <Button disabled={moving || updatingIds.size > 0 || removingIds.size > 0}
+                        onClick={() => move('save', blocked.map(item => item.id), true)}>
+                        Save for later and check out {available.reduce((n, item) => n + item.quantity, 0)} available units
+                    </Button>}
+            </Alert>}
+            {savedPanel}
             {/* Header */}
             <Box sx={{ mb: { xs: 3, md: 4 }, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
                 {showCartTitle && <Box>
@@ -592,7 +645,7 @@ const CartPage = () => {
                     estimatedTotal={estimatedTotal} offerSummary={offerSummary}
                     formatPrice={formatPrice} onCheckout={handleCheckout}
                     setEnquiryOpen={setEnquiryOpen}
-                    checkoutEnabled={checkoutEnabled && !items.some(isUnavailableDownload)}
+                    checkoutEnabled={checkoutEnabled && !moving && !blocked.length && !items.some(isUnavailableDownload)}
                     enquiryEnabled={enquiryEnabled}
                     showEnquiryButton={showEnquiryButton}
                     checkoutButtonLabel={cartPage.checkoutButtonLabel || 'Proceed to Checkout'}

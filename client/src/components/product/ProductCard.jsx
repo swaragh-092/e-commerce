@@ -69,7 +69,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
   const priceText = `${variantPricing?.varies ? 'From ' : ''}${formatPrice(displayPrice)}`;
   // Quick-add always adds the base product with no variant, so gate it on the
   // product-level stock the same way ProductDetailPage gates its no-variant path.
-  const quickAddStockAvailable = getAvailableStock(product, 'quantity') > 0;
+  const quickAddStockAvailable = !product.deliveryBlocked && getAvailableStock(product, 'quantity') > 0;
   const hasSale = variantPricing
     ? variantPricing.compareAt !== null
     : product.isSaleActive ?? (product.salePrice && parseFloat(product.salePrice) < parseFloat(product.price));
@@ -451,7 +451,7 @@ const ProductCard = React.memo(({ product, fromCategory, fromCatalog, compact = 
             onClick={handleAddToCart}
             sx={{ flexGrow: 1, height: 44, borderRadius: 'var(--store-radius-button, 8px)', fontWeight: 700 }}
           >
-            {hasVariants ? 'Select Options' : quickAddStockAvailable ? 'Add to Cart' : product.downloadEnabled ? 'Download unavailable' : 'Out of Stock'}
+            {hasVariants ? 'Select Options' : quickAddStockAvailable ? 'Add to Cart' : product.deliveryBlocked ? 'Temporarily unavailable' : product.downloadEnabled ? 'Download unavailable' : 'Out of Stock'}
           </Button>
         )}
       </CardActions>

@@ -81,6 +81,7 @@ const processOperation = async (operationId) => {
 
     const { operation, recovering } = claimed;
     let providerResult;
+    let rateCheck;
     let creationStarted = false;
     const reconcileOnly = recovering || operation.responsePayload?.reconcileOnly === true;
 
@@ -132,7 +133,7 @@ const processOperation = async (operationId) => {
                 };
                 const parcel = operation.requestPayload.shipment;
                 const cod = inputs.paymentMode === 'cod';
-                const eligible = result => result.serviceable && (!cod || result.codAvailable);
+                const eligible = result => result?.serviceable === true && (!cod || result.codAvailable === true);
                 let serviceability = await adapter.getServiceability({ ...inputs, courierCompanyId: parcel?.courierCompanyId });
                 // Measured repacks can invalidate a saved courier selection.
                 // Only try another courier before the remote booking exists.
@@ -141,9 +142,15 @@ const processOperation = async (operationId) => {
                 }
                 if (parcel && eligible(serviceability)) {
                     parcel.courierCompanyId = serviceability.courierCompanyId || null;
+                    const { validRate } = require('./ratePolicy');
+                    if (validRate(serviceability.rate)) {
+                        const quoted = validRate(parcel.quotedRate) ? Number(parcel.quotedRate) : null;
+                        const measured = Number(serviceability.rate);
+                        rateCheck = { quoted, measured, difference: quoted === null ? null : Number((measured - quoted).toFixed(2)) };
+                    }
                 }
-                if (!serviceability.serviceable || (operation.requestPayload.order?.paymentMethod === 'cod' && !serviceability.codAvailable)) {
-                    throw new Error(`Shipping provider cannot fulfill this shipment: ${serviceability.reason || 'unserviceable destination'}`);
+                if (!eligible(serviceability)) {
+                    throw new Error(`Shipping provider cannot fulfill this shipment: ${serviceability?.reason || 'unconfirmed serviceability'}`);
                 }
             }
             creationStarted = true;
@@ -187,6 +194,12 @@ const processOperation = async (operationId) => {
             }, { where: { id: operation.id }, transaction: t });
             return true;
         });
+        if (committed && rateCheck) {
+            await require('../audit/audit.service').log({
+                entity: 'ShippingRateCheck', entityId: operation.shipmentId, action: 'CREATE',
+                changes: { ...rateCheck, shipmentId: operation.shipmentId },
+            });
+        }
         if (!committed) {
             logger.warn('[shippingOperation] Late booking result requires reconciliation', { operationId: operation.id });
             return { success: false, skipped: true };

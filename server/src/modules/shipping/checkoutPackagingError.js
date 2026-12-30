@@ -13,5 +13,9 @@ module.exports = (error, requestId) => {
         reason: error.message,
         details: error.details,
     });
-    return new AppError(error.code, error.statusCode, message);
+    // Return only line IDs already present in this checkout's cart.
+    const cartItemIds = error.code === 'MISSING_PRODUCT_MEASUREMENTS'
+        ? error.details?.invalidLines?.map(line => line.cartItemId).filter(Boolean)
+        : null;
+    return new AppError(error.code, error.statusCode, message, cartItemIds?.length ? { cartItemIds } : null);
 };

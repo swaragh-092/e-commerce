@@ -2975,6 +2975,7 @@ const createFulfillment = async (orderId, payload, actingUserId, auditContext = 
                     breadthCm: dims.maxB,
                     heightCm: dims.totalH,
                     volumetricWeightGrams: Math.ceil((dims.volumeCm3 / (Number(shippingSettings.volumetricDivisor) || 5000)) * 1000),
+                    quotedRate: selectedPlannedParcel?.carrierRate ?? null,
                     courierCompanyId: selectedPlannedParcel?.courierCompanyId || null,
                     hasMissingMeasurements: Boolean(dims.hasMissingMeasurements),
                 },

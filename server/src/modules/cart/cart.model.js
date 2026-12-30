@@ -17,7 +17,7 @@ module.exports = (sequelize, DataTypes) => {
             type: DataTypes.STRING(20),
             defaultValue: 'active',
             validate: {
-                isIn: [['active', 'merged', 'converted', 'expired']],
+                isIn: [['active', 'saved', 'merged', 'converted', 'expired']],
             },
         },
     }, {

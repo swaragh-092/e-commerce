@@ -9,7 +9,7 @@ import { useCart } from '../../../hooks/useCart';
 
 const { notify, settingsState } = vi.hoisted(() => ({ notify: vi.fn(), settingsState: { current: {} } }));
 vi.mock('../../../services/cartService', () => ({ default: {
-  getCart: vi.fn(), addItem: vi.fn(), updateItem: vi.fn(), removeItem: vi.fn(), clearCart: vi.fn(),
+  getSaved: vi.fn(), moveItems: vi.fn(), getCart: vi.fn(), addItem: vi.fn(), updateItem: vi.fn(), removeItem: vi.fn(), clearCart: vi.fn(),
 } }));
 vi.mock('../../../hooks/useSettings', () => ({
   useSettings: () => ({ settings: settingsState.current }),
@@ -40,6 +40,7 @@ const mount = () => render(
 
 beforeEach(() => {
   vi.resetAllMocks();
+  cartService.getSaved.mockResolvedValue({ data: { data: [] } });
   cartService.getCart.mockResolvedValue(response([item]));
 });
 
@@ -184,4 +185,30 @@ describe('cart designer settings', () => {
     expect(screen.queryByText('WE ACCEPT')).not.toBeInTheDocument();
     expect(screen.queryByText('256-BIT SSL ENCRYPTED CHECKOUT')).not.toBeInTheDocument();
   });
+});
+
+it('saves only unavailable lines after consent and restores them through the cart API', async () => {
+  const blocked = { ...item, id: 'blocked', deliveryBlocked: true, product: { ...item.product, name: 'Unavailable item' } };
+  cartService.getCart.mockResolvedValue(response([item, blocked]));
+  cartService.moveItems.mockResolvedValueOnce(response([item])).mockResolvedValueOnce(response([item, { ...blocked, deliveryBlocked: false }]));
+  mount();
+  const save = await screen.findByRole('button', { name: 'Save for later' });
+  expect(cartService.moveItems).not.toHaveBeenCalled();
+  expect(screen.getByText(/check out 2 available units/)).toBeVisible();
+  cartService.getSaved.mockResolvedValue({ data: { data: [{ ...blocked, deliveryBlocked: false }] } });
+  fireEvent.click(save);
+  const restore = await screen.findByRole('button', { name: 'Move to cart' });
+  expect(cartService.moveItems).toHaveBeenCalledWith('save', ['blocked']);
+  cartService.getSaved.mockResolvedValue({ data: { data: [] } });
+  fireEvent.click(restore);
+  await waitFor(() => expect(screen.queryByText('Saved for later')).not.toBeInTheDocument());
+  expect(cartService.moveItems).toHaveBeenCalledWith('restore', ['blocked']);
+  expect(cartService.removeItem).not.toHaveBeenCalled();
+});
+
+it('never offers checkout with an empty remaining cart', async () => {
+  cartService.getCart.mockResolvedValue(response([{ ...item, deliveryBlocked: true }]));
+  mount();
+  await screen.findByText('Temporarily unavailable');
+  expect(screen.queryByText(/check out .*available units/)).not.toBeInTheDocument();
 });

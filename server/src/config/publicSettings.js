@@ -54,7 +54,8 @@ const PUBLIC_SETTING_GROUP_NAMES = Object.freeze([
   ...Object.keys(PUBLIC_SETTING_KEYS),
 ]);
 
-const isPublicSetting = (group, key) => (
+const privateShippingKeys = new Set(['itemProfiles', 'missingRateFee']);
+const isPublicSetting = (group, key) => !(group === 'shipping' && privateShippingKeys.has(key)) && (
   PUBLIC_SETTING_GROUPS.includes(group)
   || (PUBLIC_SETTING_KEYS[group] || []).includes(key)
 );
@@ -66,7 +67,7 @@ const pickPublicSettings = (allSettings = {}) => {
     if (!values || typeof values !== 'object' || Array.isArray(values)) continue;
 
     if (PUBLIC_SETTING_GROUPS.includes(group)) {
-      result[group] = { ...values };
+      result[group] = pickPublicGroup(group, values);
       continue;
     }
 
@@ -81,7 +82,9 @@ const pickPublicGroup = (group, values = {}) => {
     return null;
   }
   if (PUBLIC_SETTING_GROUPS.includes(group)) {
-    return { ...(values || {}) };
+    const safe = { ...(values || {}) };
+    if (group === 'shipping') for (const key of privateShippingKeys) delete safe[key];
+    return safe;
   }
   const picked = {};
   const activeConfig = reactThemes.configPrefix + values?.[reactThemes.selection];

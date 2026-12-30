@@ -1,3 +1,4 @@
+import ShippingHealth from '../../components/admin/ShippingHealth';
 import { useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -71,7 +72,7 @@ const ShippingPage = () => {
   const [defaultPackageId, setDefaultPackageId] = useState('');
   const [packageDialogOpen, setPackageDialogOpen] = useState(false);
   const [packageDraft, setPackageDraft] = useState(null);
-  const [deliverySettings, setDeliverySettings] = useState({ pricingMode: '', method: 'flat_rate', flatRate: '', freeThreshold: '', serviceablePincodes: '', blockedPincodes: '', laneOverrides: '' });
+  const [deliverySettings, setDeliverySettings] = useState({ missingRateFee: '', pricingMode: '', method: 'flat_rate', flatRate: '', freeThreshold: '', serviceablePincodes: '', blockedPincodes: '', laneOverrides: '' });
   const [savingDelivery, setSavingDelivery] = useState(false);
   const enabledRules = rules.filter((rule) => rule.enabled);
   const setDeliveryField = (key, value) => setDeliverySettings((current) => ({ ...current, [key]: value }));
@@ -90,6 +91,10 @@ const ShippingPage = () => {
       return;
     }
     const settings = ['pricingMode', ...(deliverySettings.pricingMode === 'standard' ? ['method'] : []), 'serviceablePincodes', 'blockedPincodes', 'laneOverrides', ...keys].map((key) => ({ group: 'shipping', key, value: keys.includes(key) ? Number(deliverySettings[key]) : deliverySettings[key] }));
+    if (deliverySettings.pricingMode === 'carrier') {
+      const fee = deliverySettings.missingRateFee;
+      settings.push({ group: 'shipping', key: 'missingRateFee', value: fee === '' || fee === false ? false : Number(fee) });
+    }
     setSavingDelivery(true);
     try {
       await updateSettingsBulk(settings);
@@ -681,13 +686,14 @@ const ShippingPage = () => {
           <Tab value={3} id="shipping-tab-3" aria-controls="shipping-tabpanel-3" label="Shipping Rules" />
           <Tab value={4} id="shipping-tab-4" aria-controls="shipping-tabpanel-4" label="Test Panel" />
           <Tab value={5} id="shipping-tab-5" aria-controls="shipping-tabpanel-5" label="Operations & Failures" />
+          <Tab value={7} id="shipping-tab-7" aria-controls="shipping-tabpanel-7" label="Shipping health" />
           <Tab value={6} id="shipping-tab-6" aria-controls="shipping-tabpanel-6" label="Packaging" />
         </Tabs>
 
         <Box sx={{ p: 3 }}>
           <TabPanel value={tabIndex} index={0} idPrefix="shipping">
             <Typography variant="subtitle1" fontWeight={600}>Customer delivery fee</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Choose one checkout policy. Standard and rules charge your configured customer fee; carrier-calculated uses a live Shiprocket quote for a supported single parcel.</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Choose one checkout policy. Standard and rules charge your configured customer fee; carrier-calculated checks each parcel with Shiprocket.</Typography>
             {!deliverySettings.pricingMode && <Alert severity="warning" sx={{ mb: 2 }}>Existing pricing is preserved until you choose and save a pricing policy. Previously, matching rules could override the standard fee.</Alert>}
             {deliverySettings.pricingMode === 'rules' && <Alert severity={enabledRules.length ? 'info' : 'warning'} sx={{ mb: 2 }}>Only matching advanced rules set the customer fee. Orders without a matching rule cannot proceed. {enabledRules.length} rule(s) enabled.<Button size="small" onClick={() => setTabIndex(3)}>Manage rules</Button></Alert>}
             <Stack spacing={2} sx={{ mb: 3 }}>
@@ -697,7 +703,13 @@ const ShippingPage = () => {
                 <MenuItem value="rules">Advanced shipping rules — regional or weight-based fees</MenuItem>
                 <MenuItem value="carrier">Carrier-calculated — live Shiprocket parcel rates</MenuItem>
               </TextField>
-              {deliverySettings.pricingMode === 'carrier' && <Alert severity="warning">Checkout will block orders that need multiple parcels until Shiprocket confirms the MPS API request for your account. Account activation alone does not confirm the API flow.</Alert>}
+              {deliverySettings.pricingMode === 'carrier' && <>
+                <Alert severity="info">Each parcel is rated separately. Checkout adds the rates for all parcels.</Alert>
+                <TextField label={`Optional fee per missing parcel rate (${symbol})`} type="number" inputProps={{ min: 0, step: 0.01 }}
+                  value={deliverySettings.missingRateFee === false ? '' : deliverySettings.missingRateFee} disabled={savingDelivery}
+                  onChange={event => setDeliveryField('missingRateFee', event.target.value)}
+                  helperText="Leave blank to require live rates. Zero means free. Applies only when delivery is confirmed and a rate is missing. Outages and unsupported destinations still block checkout." />
+              </>}
               {deliverySettings.pricingMode === 'standard' && <TextField select label="Delivery fee method" value={deliverySettings.method} disabled={savingDelivery} onChange={(event) => setDeliveryField('method', event.target.value)}>
                 <MenuItem value="flat_rate">Fixed fee per order</MenuItem>
                 <MenuItem value="free_above_threshold">Free above an order amount</MenuItem>
@@ -715,6 +727,9 @@ const ShippingPage = () => {
             </Stack>
             <Stack direction="row" spacing={2}><Button variant="contained" disabled={savingDelivery} onClick={handleSaveDelivery}>{savingDelivery ? 'Saving…' : 'Save pricing and coverage'}</Button><Button onClick={() => setTabIndex(4)}>Check which fee applies</Button></Stack>
           </TabPanel>
+          <TabPanel value={tabIndex} index={7} idPrefix="shipping">
+            {tabIndex === 7 && <ShippingHealth />}
+          </TabPanel>
           <TabPanel value={tabIndex} index={6} idPrefix="shipping">
             <Typography variant="subtitle1" fontWeight={600}>Measured package types</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -722,7 +737,7 @@ const ShippingPage = () => {
             </Typography>
             <Alert severity="warning" sx={{ mb: 2 }}>Do not enter a package until you have measured its outside dimensions and empty weight. Every shippable product also needs its actual item weight. This does not confirm Shiprocket MPS API booking eligibility.</Alert>
             <Stack spacing={1} sx={{ mb: 2 }}>
-              {packageProfiles.length === 0 && <Alert severity="info">No measured package types yet. Checkout will use the existing single-package settings, if enabled.</Alert>}
+              {packageProfiles.length === 0 && <Alert severity="info">No measured package types yet. Physical items cannot be purchased until an enabled box fits them.</Alert>}
               {packageProfiles.map((profile) => {
                 const isDefault = profile.id === defaultPackageId || Boolean(profile.isDefault);
                 return (

@@ -12,6 +12,9 @@ const withSessionHeader = (config = {}) => ({
 });
 
 const cartService = {
+  getSaved: () => api.get('/cart/saved', withSessionHeader()),
+  moveItems: (action, ids) => api.post('/cart/saved', { action, ids }, withSessionHeader()),
+
   getCart: () => api.get('/cart', withSessionHeader()),
 
   addItem: (productId, quantity = 1, variantId = null) =>

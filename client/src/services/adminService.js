@@ -72,6 +72,9 @@ const confirmCodPayment = (orderId, data = {}) => api.post(`/payments/cod/confir
 const addOrderNote = (orderId, note) => api.post(`/orders/${orderId}/history/notes`, { note });
 
 // Shipping administration
+const getShippingHealth = offset => api.get(`/${A}/shipping/health`, { params: { offset } });
+const applyItemProfile = body => api.post(`/${A}/shipping/health/apply`, body);
+const getShippingHistory = () => api.get(`/${A}/shipping/health/history`);
 const getShippingProviders = () => api.get(`/${A}/shipping/providers`);
 const updateShippingProvider = (id, data) => api.patch(`/${A}/shipping/providers/${id}`, data);
 const getShippingZones = () => api.get(`/${A}/shipping/zones`);
@@ -171,6 +174,7 @@ const exportAnalyticsCsv = (metric, params = {}) => {
 };
 
 export {
+  getShippingHealth, applyItemProfile, getShippingHistory,
   getCatalogOverview,
   getStats, getSalesChart, getLowStock, getInventoryAlerts, updateInventoryAlert, getRecentOrders,
   getInventoryAlertConfig, saveInventoryAlertConfig, testInventoryAlertEmail,
