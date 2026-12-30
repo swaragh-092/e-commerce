@@ -79,6 +79,11 @@ async function checkMixedOrder(download, id) {
     status: 'published', isEnabled: true, requiresShipping: true,
     weightGrams: 150, lengthCm: 12, breadthCm: 9, heightCm: 2,
   });
+  // Physical lines must fit an enabled box when they enter the cart.
+  await Setting.upsert({ group: 'shipping', key: 'packageProfiles', value: [{
+    id: 'test-box', name: 'Test box', enabled: true, lengthCm: 20, breadthCm: 15, heightCm: 8,
+    emptyWeightGrams: 80, maxItems: 2, maxContentsWeightGrams: 300,
+  }] });
   await cart.addItem(buyer.id, null, { productId: download.id, quantity: 1 });
   const mixed = await cart.addItem(buyer.id, null, { productId: print.id, quantity: 2 });
   assert.equal(mixed.items.find((item) => item.productId === print.id).quantity, 2);
@@ -94,10 +99,6 @@ async function checkMixedOrder(download, id) {
   await Setting.upsert({ group: 'shipping', key: 'pricingMode', value: 'standard' });
   await Setting.upsert({ group: 'shipping', key: 'method', value: 'flat_rate' });
   await Setting.upsert({ group: 'shipping', key: 'flatRate', value: 30 });
-  await Setting.upsert({ group: 'shipping', key: 'packageProfiles', value: [{
-    id: 'test-box', name: 'Test box', enabled: true, lengthCm: 20, breadthCm: 15, heightCm: 8,
-    emptyWeightGrams: 80, maxItems: 2, maxContentsWeightGrams: 300,
-  }] });
   const { order } = await placeOrder(buyer.id, checkout);
   assert.equal(order.shippingAddressSnapshot.state, address.state);
   assert.equal(order.billingLocationSnapshot.state, checkout.billingState);
