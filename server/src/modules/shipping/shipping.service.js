@@ -32,7 +32,7 @@ const QUOTE_TTL_MINUTES = Number(process.env.SHIPPING_QUOTE_TTL_MINUTES || 10);
 const EMPTY_HASH = hashObject(null);
 // Single planner revision for staged rollout (`shipping.packingVersion`).
 // Historical quotes keep whatever version is stored in their snapshot.
-const PACKING_VERSION = 'placement_v4';
+const PACKING_VERSION = 'placement_v7';
 
 function stableStringify(value) {
     if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -185,7 +185,7 @@ const calculateShippingTax = (shippingCost, { originState = '', destinationState
 const lower = (value) => String(value || '').trim().toLowerCase();
 
 const { validRate, rateSummary, checkServiceability } = require('./ratePolicy');
-const { mapConcurrent, withDeadline } = require('./shipping.pool');
+const { quotePackingPlans } = require('./shipping.planRates');
 
 const { resolveUnitDimensions, resolveUnitWeight } = require('./readiness');
 
@@ -1312,12 +1312,11 @@ const createQuote = async (userId, payload, previewPin) => {
             const carrierStarted = Date.now();
             const providerAdapter = resolveProvider(selectedProvider);
 
-            const parcelQuotes = await withDeadline(15000, signal => mapConcurrent(quoteParcels, 3, async (parcel, index) => {
-                signal.throwIfAborted();
+            const carrierInput = parcel => {
                 const parcelDeclaredValue = Array.isArray(parcel.items) && parcel.items.length
                     ? parcel.items.reduce((sum, it) => sum + (Number(it.unitPrice || it.currentPrice || 0) * Number(it.quantity || 1)), 0)
                     : Math.round(context.subtotal / quoteParcels.length);
-                const res = await checkServiceability(providerAdapter, {
+                return {
                     pincode: deliveryPincode,
                     pickupPincode: selectedOrigin.pincode,
                     weightGrams: parcel.chargeableWeightGrams,
@@ -1326,25 +1325,34 @@ const createQuote = async (userId, payload, previewPin) => {
                     lengthCm: parcel.lengthCm,
                     breadthCm: parcel.breadthCm,
                     heightCm: parcel.heightCm,
-                }, signal);
-                return {
-                    parcelId: parcel.parcelId || `parcel-${index + 1}`,
-                    packageId: parcel.packageId,
-                    packageName: parcel.packageName,
-                    lengthCm: parcel.lengthCm,
-                    breadthCm: parcel.breadthCm,
-                    heightCm: parcel.heightCm,
-                    actualWeightGrams: parcel.actualWeightGrams,
-                    chargeableWeightGrams: parcel.chargeableWeightGrams,
-                    serviceable: res.serviceable === true,
-                    codAvailable: res.codAvailable === true,
-                    rate: res.rate,
-                    carrierCost: validRate(res.rate) ? normalizeMoney(res.rate) : null,
-                    courierName: res.courierName || null,
-                    courierCompanyId: res.courierCompanyId || null,
-                    estimatedDeliveryDays: res.estimatedDeliveryDays || null,
-                    reason: res.reason || null,
                 };
+            };
+            const chosen = await quotePackingPlans({
+                baseline: quoteParcels,
+                profiles: settings['shipping.pricingMode'] === 'carrier' && !previewPin
+                    ? settings['shipping.packageProfiles'] : [],
+                provider: selectedProvider, volumetricDivisor, carrierInput,
+                lookup: (input, signal) => checkServiceability(providerAdapter, input, signal),
+            });
+            quoteParcels = chosen.map(entry => entry.parcel);
+            const parcelQuotes = chosen.map(({ parcel, response: res }) => ({
+                parcelId: parcel.parcelId,
+                packageId: parcel.packageId,
+                packageName: parcel.packageName,
+                lengthCm: parcel.lengthCm,
+                breadthCm: parcel.breadthCm,
+                heightCm: parcel.heightCm,
+                actualWeightGrams: parcel.actualWeightGrams,
+                chargeableWeightGrams: parcel.chargeableWeightGrams,
+                serviceable: res.serviceable === true,
+                codAvailable: res.codAvailable === true,
+                rate: res.rate,
+                codFee: validRate(res.codFee) ? Number(res.codFee) : null,
+                carrierCost: validRate(res.rate) ? normalizeMoney(res.rate) : null,
+                courierName: res.courierName || null,
+                courierCompanyId: res.courierCompanyId || null,
+                estimatedDeliveryDays: res.estimatedDeliveryDays || null,
+                reason: res.reason || null,
             }));
 
             if (Date.now() - quoteStarted > 3000) {
@@ -1389,6 +1397,7 @@ const createQuote = async (userId, payload, previewPin) => {
                     ...parcel,
                     parcelId: parcel.parcelId || `parcel-${index + 1}`,
                     carrierRate: parcelQuotes[index].carrierCost,
+                    codFee: parcelQuotes[index].codFee,
                     courierName: parcelQuotes[index].courierName || null,
                     courierCompanyId: parcelQuotes[index].courierCompanyId || null,
                 }));

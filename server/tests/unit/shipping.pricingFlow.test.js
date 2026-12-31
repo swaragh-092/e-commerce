@@ -137,6 +137,62 @@ describe('Customer delivery policies through quote creation and order validation
     });
     afterEach(() => vi.restoreAllMocks());
 
+    it.each([
+        [true, 30, 60, 2],
+        [false, 30, 120, 1],
+        [true, null, 120, 1],
+        [true, 75, 120, 1],
+    ])('compares complete COD plans with eligibility %s and small parcel rate %s', async (codAvailable, rate, expected, count) => {
+        settings['shipping.pricingMode'] = 'carrier';
+        settings['shipping.packageProfiles'].push({
+            id: 'small', name: 'Small', lengthCm: 10, breadthCm: 10, heightCm: 10,
+            emptyWeightGrams: 20, maxItems: 1, maxContentsWeightGrams: 500,
+        });
+        carrier.mockImplementation(async ({ lengthCm }) => lengthCm === 10
+            ? { serviceable: true, codAvailable, rate }
+            : { serviceable: true, codAvailable: true, rate: 120 });
+        const request = { ...payload, paymentMethod: 'cod', buyNowItem: { productId: 'product-1', quantity: 2 } };
+        const quote = await ShippingService.createQuote('user-1', request);
+        expect(quote.shippingCost).toBe(expected);
+        expect(quote.parcelPlan).toHaveLength(count);
+        expect(quote.parcelPlan.flatMap(p => p.items).reduce((n, item) => n + item.quantity, 0)).toBe(2);
+    });
+
+    it.each([9, 101])('mixes box sizes for %i units and shares repeated carrier lookups', async quantity => {
+        settings['shipping.pricingMode'] = 'carrier';
+        const [large] = settings['shipping.packageProfiles'];
+        settings['shipping.packageProfiles'] = [
+            { ...large, id: 'pair', maxItems: 2 },
+            { ...large, id: 'single', lengthCm: 10, maxItems: 1 },
+        ];
+        carrier.mockImplementation(async ({ lengthCm }) => ({
+            serviceable: true, codAvailable: true, rate: lengthCm === 10 ? 60 : 90,
+        }));
+        const request = { ...payload, paymentMethod: 'cod', buyNowItem: { productId: 'product-1', quantity } };
+        const quote = await ShippingService.createQuote('user-1', request);
+        const pairs = Math.floor(quantity / 2);
+        expect(quote.shippingCost).toBe(pairs * 90 + 60);
+        expect(quote.parcelPlan.filter(p => p.packageId === 'pair')).toHaveLength(pairs);
+        expect(quote.parcelPlan.filter(p => p.packageId === 'single')).toHaveLength(1);
+        expect(new Set(quote.parcelPlan.map(p => p.parcelId)).size).toBe(pairs + 1);
+        expect(carrier).toHaveBeenCalledTimes(3);
+        expect(carrier.mock.calls.map(([input]) => input.declaredValue).sort()).toEqual([1000, 1000, 2000]);
+    });
+
+    it('chooses a cheaper four-parcel alternative even when a single parcel fits', async () => {
+        settings['shipping.pricingMode'] = 'carrier';
+        const [large] = settings['shipping.packageProfiles'];
+        settings['shipping.packageProfiles'].push({ ...large, id: 'single', lengthCm: 10, maxItems: 1 });
+        carrier.mockImplementation(async ({ lengthCm }) => ({
+            serviceable: true, codAvailable: true, rate: lengthCm === 10 ? 12.25 : 100,
+        }));
+        const request = { ...payload, buyNowItem: { productId: 'product-1', quantity: 4 } };
+        const quote = await ShippingService.createQuote('user-1', request);
+        expect(quote.shippingCost).toBe(49);
+        expect(quote.parcelPlan).toHaveLength(4);
+        expect(quote.parcelPlan.every(p => p.packageId === 'single')).toBe(true);
+    });
+
     it('quotes six separately packed COD units at six carrier rates, and one rate when they fit together', async () => {
         settings['shipping.pricingMode'] = 'carrier';
         settings['shipping.packageProfiles'] = [
@@ -160,7 +216,7 @@ describe('Customer delivery policies through quote creation and order validation
             shippingCost: 1939.32, taxAmount: 349.08, pricingBasis: 'separate_shipments', pricingSource: 'carrier',
         });
         expect(separate.parcelPlan).toHaveLength(6);
-        expect(carrier).toHaveBeenCalledTimes(6);
+        expect(carrier).toHaveBeenCalledTimes(2); // Two distinct box quotes for six identical units.
         for (const [parcel] of carrier.mock.calls) {
             expect(parcel).toMatchObject({ paymentMode: 'cod', weightGrams: 1500 });
         }
@@ -169,7 +225,7 @@ describe('Customer delivery policies through quote creation and order validation
         const combined = await ShippingService.createQuote('user-1', request);
         expect(combined).toMatchObject({ shippingCost: 427.25, taxAmount: 76.91, pricingBasis: 'ordinary_single' });
         expect(combined.parcelPlan).toHaveLength(1);
-        expect(carrier).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ paymentMode: 'cod', weightGrams: 6500 }));
+        expect(carrier).toHaveBeenCalledWith(expect.objectContaining({ paymentMode: 'cod', weightGrams: 6500 }));
     });
 
     it.each([[1500, 'wide', [1500]], [2000, 'narrow', [1000, 1000]]])(

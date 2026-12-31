@@ -20,6 +20,26 @@ const base = {
 const mount = () => render(<MemoryRouter initialEntries={['/admin/orders/order']}><Routes><Route path="/admin/orders/:id" element={<OrderDetailPage />} /></Routes></MemoryRouter>);
 beforeEach(() => { vi.clearAllMocks(); getOrderById.mockResolvedValue({ data: { data: base } }); });
 describe('admin order status and editing', () => {
+  it('distinguishes variants sharing a SKU and requires a fresh confirmation after quantity changes', async () => {
+    getOrderById.mockResolvedValue({ data: { data: {
+      ...base, status: 'ready_for_shipment', orderShippingStatus: 'not_shipped',
+      Payment: { status: 'paid_online' },
+      items: ['Red S', 'Black L'].map(optionLabel => ({
+        ...base.items[0], id: optionLabel, snapshotName: 'Polo', snapshotSku: 'shared', variantInfo: { optionLabel },
+      })),
+    } } });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Shipment' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Create Shipment' }));
+    const row = dialog.getByRole('row', { name: /Red S/ });
+    expect(dialog.getByRole('row', { name: /Black L/ })).toBeInTheDocument();
+    const confirmation = dialog.getByRole('checkbox', { name: /Packed weight verified/ });
+    fireEvent.click(confirmation);
+    expect(confirmation).toBeChecked();
+    fireEvent.change(within(row).getByRole('spinbutton'), { target: { value: '0' } });
+    expect(confirmation).not.toBeChecked();
+    expect(dialog.getByRole('button', { name: /^(Book Courier|Create Shipment)$/ })).toBeDisabled();
+  });
   it('keeps cancelled orders locked and clearly labels conflicting lifecycle and shipping records', async () => {
     mount();
     expect(await screen.findByRole('button', { name: 'Edit Order' })).toBeDisabled();

@@ -121,10 +121,14 @@ const processOperation = async (operationId) => {
         }
         if (!providerResult) {
             if (typeof adapter.getServiceability === 'function') {
+                const scaleWeight = Number(operation.requestPayload.shipment?.actualWeightGrams);
+                if (!Number.isFinite(scaleWeight) || scaleWeight <= 0) {
+                    throw new Error('A verified packed weight is required before booking.');
+                }
                 const inputs = {
                     pincode: operation.requestPayload.address?.postalCode,
                     pickupPincode: dispatchOrigin.pincode || null,
-                    weightGrams: operation.requestPayload.shipment?.actualWeightGrams || 500,
+                    weightGrams: scaleWeight,
                     declaredValue: operation.requestPayload.order?.subtotal || 0,
                     paymentMode: operation.requestPayload.order?.paymentMethod === 'cod' ? 'cod' : 'prepaid',
                     lengthCm: operation.requestPayload.shipment?.lengthCm,
